@@ -140,9 +140,10 @@ impl InstructionKind {
             K::RemapKey { from, to, .. } => {
                 format!("remap key {} to {}", key_combo(from), key_combo(to))
             }
-            K::WhenWindow { pattern, focused } => {
+            K::WhenWindow { pattern, by, focused } => {
                 format!(
-                    "when window {} is {}",
+                    "when {} {} is {}",
+                    if by == "App" { "app" } else { "window" },
                     show(pattern),
                     if *focused { "focused" } else { "unfocused" }
                 )

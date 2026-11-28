@@ -418,7 +418,7 @@ QtObject {
     }
     // Triggers (the When... headers).
     function eventRows(p) {
-        const { label, value, signalPieces, whenTimeHead, direction, keyValue, onlyWhenComponent, flagComponent, appPattern } = p;
+        const { label, value, signalPieces, whenTimeHead, direction, keyValue, onlyWhenComponent, flagComponent, appPattern, windowTarget } = p;
         const blockComponent = flagComponent("block", qsTr("and block it"), "hand");
         return {
             WhenNativeUiChanged: {shape: "header",icon:"scan",head:[label(qsTr("WHEN NATIVE ELEMENT")),Object.assign(value("NativeUiSelector","selector"),{pick:{action:"pickNativeUi",icon:"scan",display:t=>nativeUiLabel(t)}}),
@@ -458,7 +458,10 @@ QtObject {
             WhenSignal: { shape: "header", icon: "corner-down-right", head: [label(qsTr("WHEN I RECEIVE")), ...signalPieces] },
             WhenWebhook: { shape: "header", icon: "link", head: [label(qsTr("WHEN WEBHOOK")), value("WebhookPath", "path"), label(qsTr("IS CALLED, BODY IN")),
                 { kind: "dropdown", key: "variable", options: () => page.variableChoices(), placeholder: qsTr("(no variable)") }] },
-            WhenWindow: { shape: "header", icon: "app-window", head: [label(qsTr("WHEN WINDOW")), value("WindowPattern", "pattern"), label(qsTr("IS")),
+            // Older blocks have no `by` and match the title or the app.
+            WhenWindow: { shape: "header", icon: "app-window", head: [label(qsTr("WHEN")),
+                { kind: "dropdown", key: "by", options: [{ value: "Any", label: qsTr("window or app") }].concat(windowMatchOptions), decode: v => v || "Any" },
+                ...windowTarget(), label(qsTr("IS")),
                 { kind: "dropdown", key: "focused", options: [{ value: "focused", label: qsTr("focused") }, { value: "unfocused", label: qsTr("unfocused") }],
                   encode: v => v === "focused", decode: v => v ? "focused" : "unfocused" }] },
             WhenFileChanged: { shape: "header", icon: "file", head: [label(qsTr("WHEN FILE")), value("WatchedFilePath", "path"), label(qsTr("CHANGES"))] },
@@ -965,7 +968,7 @@ QtObject {
             AskYesNo: () => ({ prompt: textValue(qsTr("Continue?")), name: page.firstVariableName() }),
             AskChoice: () => ({ prompt: textValue(qsTr("Pick one")), list: page.firstListName(), name: page.firstVariableName() }),
             ShowMessage: { message: textValue(qsTr("Done!")) },
-            WhenWindow: { pattern: textValue("Firefox"), focused: true },
+            WhenWindow: { pattern: textValue("Firefox"), by: "Any", focused: true },
             WhenFileChanged: { path: textValue("~/notes.txt") },
             WhenTyped: { text: textValue(";addr"), erase: true },
             WhenApp: { pattern: textValue("firefox"), started: true },

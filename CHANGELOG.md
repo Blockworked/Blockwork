@@ -25,6 +25,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - The KWin plugin installs from Blockwork itself, for your user only and without a password: Settings > Integrations > Background input (or an In window block that needs it) downloads the build for your KWin, or builds it on your computer when there isn't one, and offers an update after Plasma updates.
 - Input diagnostics in Settings > Integrations, to copy into a bug report.
 - Blocks that name an app (window blocks matching by app, In window, Wait for app, When app, and the app running and process ID reporters) choose it from the installed apps, like Open app. The picker can still use typed text that matches part of a name.
+- When window trigger can match by window or app, app, exact title or regex, like the other window blocks. Existing triggers keep matching title or app.
 - Starter templates: Controller to keyboard, Touch swipe and Startup notice.
 - Key and mouse button triggers can block the input from reaching other apps ("and block it"). Key triggers can also fire on a double press or a long hold, ignore other keys held with them, and tell left and right modifiers apart (LeftControl, RightShift).
 - Remap key block: turns one key or combo into another while Blockwork runs, with optional blocks to run on each press. A held remapped key repeats at the system's key repeat rate. The Copilot key can be remapped or blocked too, without opening the start menu.

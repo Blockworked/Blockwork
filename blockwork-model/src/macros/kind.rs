@@ -501,11 +501,13 @@ pub enum InstructionKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error_timeout: Option<Value>,
     },
-    /// Header for a strand fired when a window whose title or app contains
-    /// `pattern` gains (`focused`) or loses focus. Driven by `watch::window`
-    /// in the desktop app, like the other `When*` watcher headers.
+    /// Header for a strand fired when a window matching `pattern` gains
+    /// (`focused`) or loses focus; an empty `by` matches its title or app.
+    /// Driven by `watch::window` in the desktop app, like the other `When*` watcher headers.
     WhenWindow {
         pattern: Value,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        by: String,
         focused: bool,
     },
     /// Header for a strand fired when the file at the path is created,
