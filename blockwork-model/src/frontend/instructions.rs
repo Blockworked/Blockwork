@@ -177,7 +177,7 @@ wire_blocks! {
         HttpRequest { method: String, url: Value, body: Value, headers: Value, variable: String },
         Notify { title: Value, message: Value },
         TryCatch { body: Vec<InstructionDto>, catch_body: Vec<InstructionDto> },
-        WhenWindow { pattern: Value, focused: bool },
+        WhenWindow { pattern: Value, #[serde(default, skip_serializing_if = "String::is_empty")] by: String, focused: bool },
         Retry { count: Value, delay: Value, body: Vec<InstructionDto> },
         WindowAction { action: String, pattern: Value, #[serde(default = "match_by_title")] by: String },
         MoveWindow { pattern: Value, #[serde(default = "match_by_title")] by: String, resize: bool, x: Value, y: Value },

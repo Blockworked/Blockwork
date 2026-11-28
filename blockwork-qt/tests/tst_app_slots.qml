@@ -40,7 +40,7 @@ Item {
         }
         function test_window_blocks_pick_an_app_while_matching_by_app() {
             createTemporaryObject(editorComponent, scene);
-            for (const type of ["WindowAction", "SetWindow", "UseCoordinates", "InWindow", "MoveWindow", "DetectObjectsInWindow", "WaitForDetection", "AimStep"]) {
+            for (const type of ["WindowAction", "SetWindow", "UseCoordinates", "InWindow", "MoveWindow", "DetectObjectsInWindow", "WaitForDetection", "AimStep", "WhenWindow"]) {
                 const pieces = patternPieces(type);
                 compare(pieces.length, 2, type);
                 const byApp = { type: type, by: "App", window: true };
@@ -48,6 +48,9 @@ Item {
                 compare(pieces.filter(p => p.when(byApp)).map(p => !!p.pick), [true], type);
                 compare(pieces.filter(p => p.when(byTitle)).map(p => !!p.pick), [false], type);
             }
+            const by = BlockRegistry.row("WhenWindow").head.find(p => p.key === "by");
+            compare(by.decode(undefined), "Any");
+            compare(by.options[0].value, "Any");
             compare(patternPieces("UseCoordinates").filter(p => p.when({ by: "App", window: false })).length, 0);
         }
         function test_the_slot_shows_the_apps_name() {

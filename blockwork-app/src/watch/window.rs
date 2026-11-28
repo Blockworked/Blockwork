@@ -16,6 +16,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 struct Watched {
     target: Target,
     pattern: String,
+    by: blockwork_core::window::MatchBy,
     focused: bool,
 }
 
@@ -41,7 +42,7 @@ fn run(shared_state: SharedState, app: AppHandle) {
             for mac in scheduled_run::live_macros(&s) {
                 let env = variable_env(mac);
                 for strand in &mac.strands {
-                    let Some(InstructionKind::WhenWindow { pattern, focused }) =
+                    let Some(InstructionKind::WhenWindow { pattern, by, focused }) =
                         strand.instructions.first().map(|i| &i.kind)
                     else {
                         continue;
@@ -49,6 +50,8 @@ fn run(shared_state: SharedState, app: AppHandle) {
                     watched.push(Watched {
                         target: Target::new(mac, strand),
                         pattern: pattern.resolve_vars(&env).eval_text().unwrap_or_default(),
+                        // An unknown match (a newer build's) still matches title or app.
+                        by: by.parse().unwrap_or(blockwork_core::window::MatchBy::Any),
                         focused: *focused,
                     });
                 }
@@ -67,7 +70,7 @@ fn run(shared_state: SharedState, app: AppHandle) {
 
         let mut next = HashMap::with_capacity(watched.len());
         for w in watched {
-            let matched = window.matches(&w.pattern, blockwork_core::window::MatchBy::Any);
+            let matched = window.matches(&w.pattern, w.by);
             if fires_on_change(last_match.get(&w.target.key).copied(), matched, w.focused) {
                 w.target
                     .fire(&emulator, speed_multiplier, &shared_state, &app);

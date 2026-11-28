@@ -291,3 +291,12 @@ fn block_kind_walks_every_body_and_name() {
     }
     assert!(missing.is_empty(), "{}", missing.join("\n"));
 }
+
+#[test]
+fn a_window_trigger_without_a_match_keeps_matching_title_or_app() {
+    let old = serde_json::json!({"type": "WhenWindow", "pattern": {"kind": "Text", "value": "Firefox"}, "focused": true, "id": "w"});
+    let dto: InstructionDto = serde_json::from_value(old.clone()).unwrap();
+    let ins = dto_to_instruction(&dto).unwrap();
+    assert!(matches!(&ins.kind, blockwork_model::macros::InstructionKind::WhenWindow { by, .. } if by.is_empty()));
+    assert_eq!(serde_json::to_value(instruction_to_dto(&ins)).unwrap(), old);
+}
