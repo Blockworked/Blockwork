@@ -18,7 +18,7 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 
-pub use find::{Match, find, find_all};
+pub use find::{Match, find, find_all, find_detail};
 pub use image::Image;
 
 use std::sync::{Arc, Mutex};
@@ -288,6 +288,20 @@ pub fn find_image_in(
 ) -> Result<Option<(f64, f64)>, String> {
     let shot = search_area(region)?;
     Ok(find(&shot.image, needle, tolerance).map(|(px, py)| middle(&shot, needle, px, py)))
+}
+
+/// [`find_image_in`] with the match detail: where its middle is and how
+/// different its pixels are (0-255 per channel, on average).
+pub fn find_image_in_detail(
+    needle: &Image,
+    tolerance: f64,
+    region: Option<Rect>,
+) -> Result<Option<ScreenMatch>, String> {
+    let shot = search_area(region)?;
+    Ok(find_detail(&shot.image, needle, tolerance).map(|m| {
+        let (x, y) = middle(&shot, needle, m.x, m.y);
+        ScreenMatch { x, y, diff: m.diff }
+    }))
 }
 
 /// One place an image is on screen: the screen point at its middle, and

@@ -199,14 +199,21 @@ pub(super) fn arbiter(state: &SharedState, force: bool) -> Result<(), String> {
     if force {
         return Ok(());
     }
-    let any_running = {
+    let holders: Vec<String> = {
         let s = state.lock().map_err(|e| e.to_string())?;
         s.macros_list
             .iter()
-            .any(|m| blockwork_core::macros::run_registry::is_running(&m.id))
+            .filter(|m| blockwork_core::macros::run_registry::is_running(&m.id))
+            .map(|m| m.name.clone())
+            .collect()
     };
-    if any_running {
-        return Err(busy("a macro is using input; pass force:true to preempt"));
+    if !holders.is_empty() {
+        // Naming the holder saves a hunt: a listener armed in the background
+        // is otherwise indistinguishable from an unknown blocker.
+        return Err(busy(format!(
+            "{} is using input; pass force:true to preempt",
+            holders.join(", ")
+        )));
     }
     Ok(())
 }
@@ -294,6 +301,20 @@ async fn observe_focus_and_cursor() -> Value {
         v.insert("cursor".into(), json!({"x": x, "y": y}));
     }
     Value::Object(v)
+}
+
+/// PNG bytes from `data:image/png;base64,...`, so a template stored inside a
+/// macro can be searched without writing it out first.
+fn decode_png_data_uri(uri: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    let payload = uri
+        .split_once(',')
+        .map(|(_, rest)| rest)
+        .unwrap_or(uri)
+        .trim();
+    base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|e| format!("not base64: {e}"))
 }
 
 pub(crate) async fn dispatch_agent(
@@ -488,7 +509,23 @@ pub(crate) async fn dispatch_agent(
         "agent_import_macro" => {
             let path = arg_str(&args, "path")?;
             crate::commands::import_macro(state, app, path.clone())?;
-            Ok(json!({"ok": true, "path": path}))
+            // The review holds what the macros can do and which abilities will
+            // ask; a caller needs it to report or to choose `allow`.
+            let review = {
+                let s = state.lock().map_err(|e| e.to_string())?;
+                s.pending_import.as_ref().map(|(_, r)| {
+                    json!({
+                        "name": r.name,
+                        "macros": r.macros,
+                        "capabilities": r.capabilities
+                            .iter()
+                            .map(|c| json!({"kind": c.kind, "label": c.label, "risky": c.risky, "guarded": c.guarded}))
+                            .collect::<Vec<Value>>(),
+                        "custom_settings": r.custom_settings,
+                    })
+                })
+            };
+            Ok(json!({"ok": true, "path": path, "review": review}))
         }
         "agent_confirm_import" => {
             let keep: std::collections::HashMap<String, bool> =
@@ -497,8 +534,9 @@ pub(crate) async fn dispatch_agent(
             let allow: Vec<String> =
                 serde_json::from_value(args.get("allow").cloned().unwrap_or(json!([])))
                     .unwrap_or_default();
-            crate::commands::confirm_import_macro(state, app, keep, allow).await?;
-            Ok(json!({"ok": true}))
+            let ids =
+                crate::commands::confirm_import_macro(state, app, keep, allow.clone()).await?;
+            Ok(json!({"ok": true, "ids": ids, "allowed": allow}))
         }
         // Canvas
         "agent_add_strand" => {
@@ -928,7 +966,20 @@ pub(crate) async fn dispatch_agent(
         }
         "agent_run_log" => {
             let last = args.get("last").and_then(|v| v.as_u64()).unwrap_or(50) as usize;
+            let since = args.get("since_seq").and_then(|v| v.as_u64());
             let mut entries = blockwork_core::run_log::snapshot();
+            // A caller following one run asks for what is new since it last
+            // looked, so filtering comes before the `last` tail drops rows.
+            if let Some(since) = since {
+                entries.retain(|e| e.seq > since);
+            }
+            if let Some(only) = {
+                let only = opt_str(&args, "macro_id");
+                let only = only.trim().to_string();
+                (!only.is_empty()).then_some(only)
+            } {
+                entries.retain(|e| e.macro_id == only);
+            }
             if entries.len() > last {
                 entries.drain(0..entries.len() - last);
             }
@@ -983,9 +1034,17 @@ pub(crate) async fn dispatch_agent(
             if w <= 0.0 || h <= 0.0 {
                 return Err(bad_args("width/height must be positive"));
             }
+            // Pixel-exact work (template scoring, colour probes) needs the
+            // real pixels, not a model-friendly shrink.
+            let full_res = opt_bool(&args, "full_res");
             let out = blocking(move || {
                 let shot = screen::capture_fresh()?;
-                let image = shot.region(x, y, w, h)?.downscale(1024);
+                let region = shot.region(x, y, w, h)?;
+                let image = if full_res {
+                    region
+                } else {
+                    region.downscale(1024)
+                };
                 let png = image.to_png()?;
                 let dir = std::env::temp_dir();
                 let path = dir.join(format!("blockwork-crop-{}.png", uuid::Uuid::new_v4()));
@@ -1011,7 +1070,14 @@ pub(crate) async fn dispatch_agent(
             Ok(json!({"text": text}))
         }
         "agent_find_image" => {
-            let path = arg_str(&args, "path")?;
+            // A template that lives inside a macro arrives as a data URI.
+            let path_str = opt_str(&args, "path");
+            let image_str = opt_str(&args, "image");
+            let path_arg = (!path_str.trim().is_empty()).then_some(path_str);
+            let image_arg = (!image_str.trim().is_empty()).then_some(image_str);
+            if path_arg.is_none() && image_arg.is_none() {
+                return Err(bad_args("pass path or image"));
+            }
             let tolerance = args
                 .get("tolerance")
                 .and_then(|v| v.as_f64())
@@ -1067,15 +1133,27 @@ pub(crate) async fn dispatch_agent(
             };
             let all = opt_bool(&args, "all");
             let v = blocking(move || -> Result<Value, String> {
-                let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+                let bytes = match (&path_arg, &image_arg) {
+                    (Some(path), _) => std::fs::read(path).map_err(|e| e.to_string())?,
+                    (None, Some(uri)) => decode_png_data_uri(uri)?,
+                    (None, None) => return Err(bad_args("pass path or image")),
+                };
                 let needle = screen::Image::from_png(&bytes)?;
                 if all {
                     let matches = screen::find_image_all(&needle, tolerance, region)?;
                     let items: Vec<Value> = matches.iter().map(|m| json!({"x": m.x, "y": m.y, "diff": m.diff})).collect();
                     Ok(json!({"found": !matches.is_empty(), "matches": items, "self_match_possible": true }))
                 } else {
-                    match screen::find_image_in(&needle, tolerance, region)? {
-                        Some((x, y)) => Ok(json!({"found": true, "x": x, "y": y})),
+                    // The score explains a threshold miss; without it a caller
+                    // can only see found/not found.
+                    match screen::find_image_in_detail(&needle, tolerance, region)? {
+                        Some(m) => Ok(json!({
+                            "found": true,
+                            "x": m.x,
+                            "y": m.y,
+                            "diff": m.diff,
+                            "diff_percent": m.diff / 255.0 * 100.0,
+                        })),
                         None => Ok(json!({"found": false})),
                     }
                 }
@@ -1183,7 +1261,11 @@ pub(crate) async fn dispatch_agent(
             let action = opt_str(&args, "action");
             let mut keys = blockwork_core::input::key_names::parse_key_combo(&combo);
             if keys.is_empty() {
-                return Err(bad_args(format!("unknown key '{combo}'")));
+                // Arrow names are the usual stumble: "Down" is not a key.
+                return Err(bad_args(format!(
+                    "unknown key '{combo}' (arrows are UpArrow, DownArrow, LeftArrow, RightArrow; \
+                     also Enter, Escape, Space, Tab, Backspace, Shift, Control, Alt, Meta, F1-F24)"
+                )));
             }
             // Normalize like the macro runner (runner/input.rs): Shift means
             // left, and in a combo the letter key is lowercase - Shift is
@@ -1289,7 +1371,9 @@ pub(crate) async fn dispatch_agent(
             let action: blockwork_core::window::Action =
                 action_str.parse().map_err(|e: String| bad_args(e))?;
             blocking(move || blockwork_core::window::act(action, &pattern, by)).await?;
-            Ok(json!({"ok": true}))
+            // A focus request can be refused or handed straight back, so
+            // report who ended up focused instead of only ok.
+            Ok(json!({"ok": true, "after": observe_focus_and_cursor().await}))
         }
         "agent_window_move" => {
             let pattern = opt_str(&args, "pattern");
@@ -1299,7 +1383,7 @@ pub(crate) async fn dispatch_agent(
             let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             blocking(move || blockwork_core::window::place(&pattern, by, false, x, y)).await?;
-            Ok(json!({"ok": true}))
+            Ok(json!({"ok": true, "after": observe_focus_and_cursor().await}))
         }
         "agent_clipboard_get" => {
             let text = blocking(blockwork_core::clipboard::get_text)
@@ -1408,6 +1492,7 @@ pub(crate) async fn dispatch_agent(
 
 #[cfg(test)]
 mod tests {
+    use super::arbiter;
     use crate::Backend;
     use serde_json::json;
 
@@ -1439,6 +1524,39 @@ mod tests {
                     .unwrap_err();
                 assert!(e.contains("FORBIDDEN"), "{key}: {e}");
             }
+        })
+    }
+
+    #[test]
+    fn busy_names_the_macro_that_holds_input() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let dir = std::env::temp_dir()
+                .join(format!("blockwork-agent-arbiter-{}", std::process::id()));
+            let backend = Backend::for_tests(dir);
+            assert!(arbiter(&backend.state, false).is_ok(), "idle arbiter");
+            backend
+                .dispatch_agent("agent_create_macro", json!({"name": "spin"}))
+                .await
+                .unwrap();
+            let id = blockwork_core::macros::run_registry::running_ids();
+            assert!(id.is_empty());
+            let listed = backend
+                .dispatch_agent("agent_list_macros", json!({}))
+                .await
+                .unwrap();
+            let id = listed["macros"][0]["id"].as_str().unwrap().to_string();
+            let flag = blockwork_core::macros::run_registry::begin_macro_run(&id);
+            // An unknown blocker is what costs a hunt, so the message names it.
+            let err = arbiter(&backend.state, false).unwrap_err();
+            assert!(err.contains("spin"), "{err}");
+            assert!(err.contains("BUSY"), "{err}");
+            assert!(arbiter(&backend.state, true).is_ok(), "force preempts");
+            blockwork_core::macros::run_registry::end_run(&flag);
+            assert!(arbiter(&backend.state, false).is_ok(), "run ended");
         })
     }
 
