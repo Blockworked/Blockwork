@@ -355,6 +355,63 @@ fn value_call_to_reporter_block_resolves_and_runs() {
     );
 }
 
+/// Phase 3: a structured record is an ordinary value for a custom block. It
+/// arrives on an input and leaves through `Return` (reporter call) or a
+/// variable read (command call) without being flattened to text or a number.
+#[test]
+fn a_structured_record_passes_through_custom_block_inputs_and_returns() {
+    use blockstitch_core::value::StructuredValue;
+    let record: StructuredValue = serde_json::from_value(serde_json::json!({
+        "label": "player",
+        "confidence": 0.9,
+        "bounds": {"x": 1.0, "y": 2.0, "width": 3.0, "height": 4.0},
+        "source": {"coordinates": "screen"},
+    }))
+    .unwrap();
+
+    let vars = empty_vars();
+    let mut reporter =
+        macro_with_double_block(vec![Instruction::new(InstructionKind::SetVariable(
+            "x".into(),
+            Value::Call {
+                block_id: "double".into(),
+                args: vec![Evaluated::Structured(record.clone()).into_value()],
+                branches: vec![],
+                saved: Box::new(Value::number(0.0)),
+            },
+        ))]);
+    reporter.graph.strands[1].instructions.truncate(1);
+    reporter.graph.strands[1]
+        .instructions
+        .push(Instruction::new(InstructionKind::Return(Value::Param {
+            name: "n".into(),
+        })));
+    reporter.run(noop_emulator(), None, 1.0, Arc::clone(&vars));
+    assert_eq!(
+        vars.lock().unwrap().get("x"),
+        Some(&Evaluated::Structured(record.clone()))
+    );
+
+    let vars = empty_vars();
+    let mut command = macro_with_double_block(vec![Instruction::new(InstructionKind::CallBlock {
+        block_id: "double".into(),
+        args: vec![Evaluated::Structured(record.clone()).into_value()],
+        branches: vec![],
+    })]);
+    command.graph.strands[1].instructions.truncate(1);
+    command.graph.strands[1]
+        .instructions
+        .push(Instruction::new(InstructionKind::SetVariable(
+            "y".into(),
+            Value::Param { name: "n".into() },
+        )));
+    command.run(noop_emulator(), None, 1.0, Arc::clone(&vars));
+    assert_eq!(
+        vars.lock().unwrap().get("y"),
+        Some(&Evaluated::Structured(record))
+    );
+}
+
 /// A reporter block whose body never hits `Return` should leave
 /// the caller's `SetVariable` un-applied rather than panicking or
 /// defaulting to some value.
