@@ -418,16 +418,17 @@ pub(super) fn run_control_block(
             args,
             branches,
         } => {
-            let mut evaluated_args = Vec::with_capacity(args.len());
-            for a in args {
-                match ctx.resolve(a, depth).and_then(|v| v.eval()) {
-                    Ok(v) => evaluated_args.push(v),
-                    Err(e) => {
-                        soft_fail(ctx, &ins.id, &format!("Call to '{block_id}'"), e)?;
-                        continue;
-                    }
+            let evaluated_args = args
+                .iter()
+                .map(|arg| ctx.resolve(arg, depth)?.eval())
+                .collect::<Result<Vec<_>, _>>();
+            let evaluated_args = match evaluated_args {
+                Ok(values) => values,
+                Err(e) => {
+                    soft_fail(ctx, &ins.id, &format!("Call to '{block_id}'"), e)?;
+                    return Ok(Next::Go);
                 }
-            }
+            };
             // A non-reporter (`Normal`/`Ending`) block's body normally
             // has no `Return`; if one sneaks in, it just ends the call
             // early.

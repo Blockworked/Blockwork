@@ -254,7 +254,7 @@ fn a_failed_middle_argument() {
 }
 
 #[test]
-fn command_call_shifts_arguments_after_a_failed_middle_argument() {
+fn command_call_is_skipped_after_a_failed_middle_argument() {
     let join_inputs = op(
         Op::Join,
         vec![op(Op::Join, vec![param("a"), param("b")]), param("c")],
@@ -285,12 +285,6 @@ fn command_call_shifts_arguments_after_a_failed_middle_argument() {
     };
 
     let (values, errors) = run_call_fixture("command-calls-middle", vec![caller, body], vec![def]);
-    assert_eq!(
-        values,
-        [
-            Some(Evaluated::Text("xz0".into())),
-            Some(Evaluated::Text("after".into()))
-        ]
-    );
+    assert_eq!(values, [None, Some(Evaluated::Text("after".into()))]);
     assert_eq!(errors, ["Call to 'join_into_variable': division by zero"]);
 }
