@@ -33,13 +33,14 @@ pub struct ControllerRecorder {
 }
 
 impl ControllerRecorder {
-    pub fn new(rest_zone: f64) -> Self {
+    pub fn new(rest_zone: f64, baseline: Vec<Controller>) -> Self {
         Self {
             rest_zone: if rest_zone.is_finite() {
                 rest_zone.clamp(0.0, 0.95)
             } else {
                 0.0
             },
+            seen: baseline,
             ..Self::default()
         }
     }
@@ -175,8 +176,7 @@ pub(super) fn start() {
     let _ = std::thread::Builder::new()
         .name("controller-recording".into())
         .spawn(move || {
-            let mut recorder = ControllerRecorder::new(zone);
-            recorder.update(&baseline);
+            let mut recorder = ControllerRecorder::new(zone, baseline);
             while super::RECORDING_ACTIVE.load(Ordering::Relaxed) {
                 if subscription.overflowed() {
                     crate::run_log::error(
@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn changes_become_blocks_and_noise_is_ignored() {
-        let mut recorder = ControllerRecorder::new(0.1);
+        let mut recorder = ControllerRecorder::new(0.1, vec![]);
         assert!(recorder.update(&[pad("a", false, 0.0, 0.0)]).is_empty());
         // Stick noise inside the rest zone doesn't pick a controller.
         assert!(recorder.update(&[pad("a", false, 0.05, 0.0)]).is_empty());
@@ -254,14 +254,16 @@ mod tests {
 
     #[test]
     fn only_the_first_controller_to_change_is_recorded() {
-        let mut recorder = ControllerRecorder::new(0.1);
-        recorder.update(&[pad("a", false, 0.0, 0.0), pad("b", false, 0.0, 0.0)]);
-        let blocks = recorder.update(&[pad("a", false, 0.0, 0.0), pad("b", true, 0.0, 0.0)]);
+        let mut recorder = ControllerRecorder::new(
+            0.1,
+            vec![pad("a", false, 0.5, 0.0), pad("b", false, 0.0, 0.0)],
+        );
+        let blocks = recorder.update(&[pad("a", false, 0.5, 0.0), pad("b", true, 0.0, 0.0)]);
         assert_eq!(blocks.len(), 1);
         let blocks = recorder.update(&[pad("a", true, 0.0, 0.0), pad("b", true, 0.0, 0.0)]);
         assert!(blocks.is_empty());
-        // A controller already held when recording starts is recorded from rest.
-        let mut recorder = ControllerRecorder::new(0.1);
+        // A controller connected mid-recording is first seen from rest.
+        let mut recorder = ControllerRecorder::new(0.1, vec![]);
         let blocks = recorder.update(&[pad("c", true, 0.0, 0.0)]);
         assert_eq!(blocks.len(), 1);
         // A disconnected recorded controller records nothing until it returns.
