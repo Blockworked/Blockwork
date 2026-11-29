@@ -60,8 +60,8 @@ impl Detection {
     }
 
     /// The saved detection item carries screen coordinates for its bounds.
-    fn observation(&self) -> Evaluated {
-        let mut fields = std::collections::BTreeMap::from([
+    fn observation(&self) -> serde_json::Map<String, serde_json::Value> {
+        let mut fields = serde_json::Map::from_iter([
             ("label".into(), json!(self.label)),
             ("confidence".into(), json!(self.score)),
             (
@@ -78,7 +78,7 @@ impl Detection {
         if let Some(id) = self.id {
             fields.insert("id".into(), json!(id));
         }
-        Evaluated::Structured(StructuredValue::Record(fields))
+        fields
     }
 
     /// The reporter's fields: `x`, `y`, `width`, `height`, `center x`,
@@ -96,10 +96,31 @@ impl Detection {
             "score" => Number((self.score * 1000.0).round() / 10.0),
             "label" => Text(self.label.clone()),
             "id" => Number(self.id.map_or(-1.0, |id| id as f64)),
-            "record" => self.observation(),
+            "record" => Evaluated::Structured(StructuredValue::Record(
+                self.observation().into_iter().collect(),
+            )),
             other => return Err(format!("detections have no '{other}'")),
         })
     }
+}
+
+/// Converts the saved detection items in order, as read by List as JSON.
+pub(crate) fn observation_list(text: &str) -> Result<Evaluated, String> {
+    use blockstitch_core::graph::{ListItem, parse_json_array};
+
+    let records = parse_json_array(text)?
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let ListItem::Text(text) = item else {
+                return Err(format!("item {} isn't a detection", index + 1));
+            };
+            Detection::from_item(&text)
+                .map(|detection| serde_json::Value::Object(detection.observation()))
+                .map_err(|_| format!("item {} isn't a detection", index + 1))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Evaluated::Structured(StructuredValue::List(records)))
 }
 
 fn short(text: &str) -> String {

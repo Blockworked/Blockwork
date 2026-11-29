@@ -319,6 +319,18 @@ static OPERATORS: &[ExtOperator] = &[
         },
     },
     ExtOperator {
+        kind: "DetectionRecords",
+        op: "DetectionRecords",
+        arity: 1,
+        default_args: || {
+            vec![Value::op(
+                Op::from_name("ListAsJson"),
+                vec![Value::text("detections")],
+            )]
+        },
+        eval: |args| crate::detect::observation_list(&args[0].as_text()),
+    },
+    ExtOperator {
         kind: "MacroRunning",
         op: "MacroRunning",
         arity: 1,
@@ -725,6 +737,21 @@ mod tests {
         assert!(
             op("x", "").is_err(),
             "an empty item (list index out of range) is an error"
+        );
+    }
+
+    #[test]
+    fn detection_records_report_empty_and_invalid_lists() {
+        register_blockwork_operators();
+        let evaluate =
+            |list| Value::op(Op::from_name("DetectionRecords"), vec![Value::text(list)]).eval();
+        let empty = evaluate("[]").unwrap();
+        assert!(matches!(empty, Evaluated::Structured(_)));
+        assert_eq!(empty.as_text(), "[]");
+        assert_eq!(evaluate("[123]"), Err("item 1 isn't a detection".into()));
+        assert_eq!(
+            evaluate(r#"["invalid"]"#),
+            Err("item 1 isn't a detection".into())
         );
     }
 

@@ -3,16 +3,17 @@
 use super::*;
 
 #[test]
-fn detection_record_reporter_reads_saved_text_items_and_survives_variable_reads() {
+fn detection_reporters_read_saved_text_items_and_survive_variable_reads() {
     use crate::input::value::{Op, register_blockwork_operators};
     use blockstitch_core::value::StructuredValue;
     use serde_json::json;
 
     register_blockwork_operators();
     let legacy = r#"{"x":120.0,"y":60.0,"w":32.0,"h":64.0,"label":"player","score":0.9,"id":7}"#;
+    let other = r#"{"x":50,"y":70,"w":40,"h":15,"label":"door","score":0.5}"#;
     let list: crate::macros::ListDef = serde_json::from_value(json!({
         "name": "detections",
-        "items": [{"kind": "Text", "value": legacy}],
+        "items": [{"kind": "Text", "value": legacy}, {"kind": "Text", "value": other}],
     }))
     .unwrap();
     let variables: VariableStore = Arc::new(Mutex::new(HashMap::new()));
@@ -29,6 +30,13 @@ fn detection_record_reporter_reads_saved_text_items_and_survives_variable_reads(
             ],
         )
     };
+    let records = Value::op(
+        Op::from_name("DetectionRecords"),
+        vec![Value::op(
+            Op::from_name("ListAsJson"),
+            vec![Value::text("detections")],
+        )],
+    );
     run_instructions_with_lists(
         vec![
             Instruction::new(InstructionKind::SetVariable(
@@ -41,6 +49,7 @@ fn detection_record_reporter_reads_saved_text_items_and_survives_variable_reads(
                     name: "record".into(),
                 },
             )),
+            Instruction::new(InstructionKind::SetVariable("records".into(), records)),
             Instruction::new(InstructionKind::SetVariable(
                 "score".into(),
                 detection("score"),
@@ -62,13 +71,25 @@ fn detection_record_reporter_reads_saved_text_items_and_survives_variable_reads(
         "id": 7,
     });
     let record =
-        Evaluated::Structured(serde_json::from_value::<StructuredValue>(expected).unwrap());
+        Evaluated::Structured(serde_json::from_value::<StructuredValue>(expected.clone()).unwrap());
     assert_eq!(variables.get("record"), Some(&record));
     assert_eq!(variables.get("copy"), Some(&record));
     assert_eq!(variables.get("score"), Some(&Evaluated::Number(90.0)));
     assert_eq!(
+        variables.get("records"),
+        Some(&Evaluated::Structured(StructuredValue::List(vec![
+            expected,
+            json!({
+                "label": "door",
+                "confidence": 0.5,
+                "bounds": {"x": 50.0, "y": 70.0, "width": 40.0, "height": 15.0},
+                "source": {"coordinates": "screen"},
+            }),
+        ]))),
+    );
+    assert_eq!(
         lists.lock().unwrap()["detections"],
-        vec![ListItem::Text(legacy.into())]
+        vec![ListItem::Text(legacy.into()), ListItem::Text(other.into())]
     );
 }
 

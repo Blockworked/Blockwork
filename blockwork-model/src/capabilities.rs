@@ -65,6 +65,7 @@ pub const UNGUARDED_OPERATORS: &[&str] = &[
     "JsonGet",
     "FormWindowOpen",
     "Detection",
+    "DetectionRecords",
     "ColorsMatch",
     "MousePosition",
     "ScreenSize",

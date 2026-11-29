@@ -85,6 +85,7 @@ QtObject {
             AimAtDetection: qsTr("Asks once per session before it moves the mouse. Follows one item of a detections list: detects again and again while gliding the mouse toward it like a hand would, until it's held at the window's center for the hold time. Gain works as in the aim step block. Puts hit, timeout or lost in the variable. Fill the list with a detect block first. Only use it where automation is allowed, never against other players."),
             WindowInfo: qsTr("The position or size of a window, or its center (where games draw the crosshair), in screen coordinates."),
             Detection: qsTr("Read a detection from a detect block's list. Choose a field or select record to get the label, confidence (0-1), screen bounds and tracking id when available."),
+            DetectionRecords: qsTr("Read all the observations from a detect block's list in order. Choose the list in the List as JSON input."),
             PixelColor: qsTr("The color of the screen at a point, as #rrggbb."),
             AverageColor: qsTr("The average color of a screen region, as #rrggbb."),
             ColorsMatch: qsTr("Whether two colors are within the given percentage of each other (0 = identical, 100 = black vs white)."),

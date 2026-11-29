@@ -144,6 +144,9 @@ Item {
             const detection = palette.operatorValue(["Detection", "text", 2]);
             compare(detection.args[1].op, "ListItem");
             compare(detection.args[1].args, [{ kind: "Number", value: 1 }, { kind: "Text", value: "detections" }]);
+            const records = palette.operatorValue(["DetectionRecords", "text", 1]);
+            compare(records.args[0].op, "ListAsJson");
+            compare(records.args[0].args, [{ kind: "Text", value: "detections" }]);
         }
     }
 }
