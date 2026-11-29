@@ -14,6 +14,7 @@ pub(super) fn run_data_block(
             match ctx.resolve(value, depth).and_then(|v| v.eval()) {
                 Ok(result) => {
                     if let Ok(mut vars) = ctx.variables.lock() {
+                        ctx.scoped_time()?;
                         vars.insert(name.clone(), result);
                     }
                 }
@@ -25,6 +26,7 @@ pub(super) fn run_data_block(
                 // Only numeric deltas change the variable.
                 Ok(Evaluated::Number(delta)) => {
                     if let Ok(mut vars) = ctx.variables.lock() {
+                        ctx.scoped_time()?;
                         // Non-numeric (or missing) current value coerces
                         // to 0 before adding, same leniency Scratch uses.
                         let current = vars

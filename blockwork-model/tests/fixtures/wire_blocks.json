@@ -494,6 +494,18 @@
   "id": "log"
  },
  {
+  "type": "RunWithin",
+  "duration": {"kind": "Number", "value": 250},
+  "body": [
+   {
+    "type": "Wait",
+    "id": "runwithin-child",
+    "duration": {"kind": "Number", "value": 25}
+   }
+  ],
+  "id": "runwithin"
+ },
+ {
   "type": "TryCatch",
   "body": [
    {

@@ -51,6 +51,9 @@ Item {
             compare(BlockRegistry.iconFor("If"), "git-branch");
             const pulse = BlockRegistry.row("GamepadStickPulse");
             compare(pulse.head.find(piece => piece.key === "duration").kind, "value");
+            const scope = BlockRegistry.row("RunWithin");
+            compare(scope.mouths, ["body"]);
+            compare(scope.head.find(piece => piece.key === "duration").kind, "value");
         }
         function test_model_and_usb_screens_use_the_shared_router() {
             const page = createTemporaryObject(editorComponent, scene);

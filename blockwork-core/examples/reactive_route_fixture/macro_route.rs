@@ -85,7 +85,7 @@ fn center(bounds: &str) -> Value {
     )
 }
 
-pub(super) fn graph(detector: &str) -> Macro {
+pub(super) fn graph(detector: &str, deadline_ms: f64) -> Macro {
     let mut miss = vec![
         number("verified", 0.0),
         number("acquired", 0.0),
@@ -289,7 +289,24 @@ pub(super) fn graph(detector: &str) -> Macro {
     let mut document = Macro::new(
         "Reactive pixel route fixture".into(),
         "Follow a fixture gate using fresh observations and controller pulses.".into(),
-        instructions(route),
+        instructions(vec![K::TryCatch {
+            body: instructions(vec![K::RunWithin {
+                duration: Value::number(deadline_ms),
+                body: instructions(route),
+            }]),
+            catch_body: instructions(vec![
+                set("route error", Value::op(Op::from_name("LastError"), vec![])),
+                either(
+                    op(
+                        Op::Eq,
+                        var("route error"),
+                        Value::text("Run within: deadline exceeded"),
+                    ),
+                    terminal("scope_deadline"),
+                    terminal("unsafe_input"),
+                ),
+            ]),
+        }]),
     );
     document.variables = counters
         .into_iter()
@@ -308,6 +325,7 @@ pub(super) fn graph(detector: &str) -> Macro {
             "clear path",
             "path",
             "path bounds",
+            "route error",
         ])
         .map(|name| VariableDef {
             name: name.into(),

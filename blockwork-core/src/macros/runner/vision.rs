@@ -680,6 +680,7 @@ pub(super) fn run_screen_block(
                 let deadline = started
                     .checked_add(timeout)
                     .ok_or("Observation timeout is outside the clock range")?;
+                let deadline = ctx.deadline.within(Deadline::at(deadline)).limit().unwrap();
                 let query = detect_query(
                     ctx, depth, pattern, by, detector, label, confidence, "Score", region,
                 )?;
@@ -691,13 +692,21 @@ pub(super) fn run_screen_block(
                     .and_then(|(query, deadline, max_age)| {
                         observe_window(ctx, query, deadline, max_age)
                     });
+            if matches!(result, Err(ObserveError::Cancelled))
+                || ctx.stop_flag.as_ref().is_some_and(stop_requested)
+            {
+                return Ok(Some(Flow::Normal));
+            }
             match result {
                 Ok(observation) => {
-                    set_variable(ctx, variable, Evaluated::Structured(observation.record()));
+                    let record = observation.record();
+                    ctx.scoped_time()?;
+                    set_variable(ctx, variable, Evaluated::Structured(record));
                 }
-                Err(ObserveError::Cancelled) => return Ok(Some(Flow::Normal)),
                 Err(error) => {
-                    set_variable(ctx, variable, Evaluated::Structured(error.record()));
+                    let record = error.record();
+                    ctx.scoped_time()?;
+                    set_variable(ctx, variable, Evaluated::Structured(record));
                     if let ObserveError::Provider(reason) = error {
                         soft_fail(ctx, &ins.id, "Observe window", reason)?;
                     }

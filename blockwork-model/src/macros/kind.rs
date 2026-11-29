@@ -394,6 +394,11 @@ pub enum InstructionKind {
     },
     /// Writes a line to the run log.
     Log(Value),
+    /// Runs deadline-aware blocks under a monotonic time limit in milliseconds.
+    RunWithin {
+        duration: Value,
+        body: Vec<Instruction>,
+    },
     /// `try { body } on error { catch_body }`: an error inside `body` stops
     /// it and runs `catch_body`, where the `LastError` reporter has the message.
     TryCatch {

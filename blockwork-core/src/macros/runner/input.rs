@@ -422,6 +422,7 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
             Arc::clone(&ctx.emulator),
             state,
             Instant::now() + duration,
+            ctx.deadline,
             cancelled,
         );
     }

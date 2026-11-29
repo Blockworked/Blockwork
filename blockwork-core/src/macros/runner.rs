@@ -8,6 +8,7 @@ use crate::macros::{
     BlockKind, ImageMatch, ImagePick, Instruction, InstructionKind, LaunchOptions, Macro, Role,
     StopScope, Strand,
 };
+use blockstitch_core::execution::Deadline;
 use blockstitch_core::graph::{
     DictStore, ListItem, ListStore, is_dict_reporter, is_list_reporter, list_index,
     resolve_dict_reporter, resolve_list_reporter,
@@ -73,6 +74,7 @@ struct ExecCtx<'a> {
     /// signals started inside one still get the desktop.
     desktop_emulator: Option<Arc<Mutex<dyn InputBackend>>>,
     gamepad: Option<crate::input::virtual_gamepad::Lease>,
+    deadline: Deadline<Instant>,
     observation: Option<(
         crate::detect::Query,
         crate::detect::bounded::ObservationWorker,
@@ -114,10 +116,21 @@ struct ExecCtx<'a> {
 }
 
 impl<'a> ExecCtx<'a> {
+    fn scoped_time(&self) -> Result<(), String> {
+        if self.deadline.limit().is_some() {
+            self.deadline
+                .check(Instant::now(), false)
+                .map_err(|_| "Run within: deadline exceeded".into())
+        } else {
+            Ok(())
+        }
+    }
+
     /// Resolves `value` into a tree `Value::eval()` can consume: macro-wide
     /// `Var` reads first (falling back to an empty environment if the lock
     /// is poisoned), then `Param` reads and any `Call` nodes.
     fn resolve(&mut self, value: &Value, depth: u32) -> Result<Value, String> {
+        self.scoped_time()?;
         let vars_resolved = match self.variables.lock() {
             Ok(guard) => value.resolve_vars(&guard),
             Err(_) => value.resolve_vars(&HashMap::new()),
@@ -177,6 +190,19 @@ fn resolve_calls_and_params(value: &Value, ctx: &mut ExecCtx, depth: u32) -> Res
             resolve_dict_reporter(name, args, &dicts)
         }
         Value::Op { op, args, saved } => {
+            if ctx.deadline.limit().is_some()
+                && let Op::Ext(name) = op
+                && !matches!(
+                    name.as_ref(),
+                    "RecordField"
+                        | "RecordHasField"
+                        | "StructuredListItem"
+                        | "StructuredListLength"
+                        | "LastError"
+                )
+            {
+                return Err(format!("Reporter {name} does not support a run deadline"));
+            }
             let args = args
                 .iter()
                 .map(|a| resolve_calls_and_params(a, ctx, depth))
@@ -346,7 +372,15 @@ fn loop_limit_hit(ctx: &mut ExecCtx, block_id: &str, iterations: &mut u64) -> Re
 /// stopped. Returns `true` if it was.
 fn sleep_unless_stopped(ctx: &ExecCtx, ms: f64) -> bool {
     let secs = (ms / ctx.speed_multiplier).max(0.0) / 1000.0;
-    let deadline = Instant::now() + Duration::from_secs_f64(secs);
+    let now = Instant::now();
+    let deadline = if let Some(limit) = ctx.deadline.limit() {
+        Duration::try_from_secs_f64(secs)
+            .ok()
+            .and_then(|duration| now.checked_add(duration))
+            .map_or(limit, |end| end.min(limit))
+    } else {
+        now + Duration::from_secs_f64(secs)
+    };
     loop {
         if ctx.stop_flag.as_ref().is_some_and(stop_requested) {
             return true;
@@ -553,7 +587,9 @@ fn set_variable(ctx: &ExecCtx, name: &str, value: Evaluated) {
     if name.is_empty() {
         return;
     }
-    if let Ok(mut vars) = ctx.variables.lock() {
+    if let Ok(mut vars) = ctx.variables.lock()
+        && ctx.scoped_time().is_ok()
+    {
         vars.insert(name.to_string(), value);
     }
 }
@@ -935,6 +971,7 @@ pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
     {
         let mut ctx = ExecCtx {
             gamepad: None,
+            deadline: Deadline::unbounded(),
             observation: None,
             emulator: Arc::clone(&emulator),
             desktop_emulator: None,
@@ -1113,11 +1150,20 @@ fn run_block_on_schedule(
         return Err("custom block call depth exceeded (possible infinite recursion)".to_string());
     }
 
+    if instructions.is_empty() && !ctx.stop_flag.as_ref().is_some_and(stop_requested) {
+        ctx.scoped_time()?;
+    }
     for ins in instructions {
         if let Some(flag) = &ctx.stop_flag
             && stop_requested(flag)
         {
             break;
+        }
+        ctx.scoped_time()?;
+        let bounded = ctx.deadline.limit().is_some();
+        if bounded && !supports_deadline(&ins.kind) {
+            ctx.error_block = ins.id.clone();
+            return Err("This block does not support a run deadline".into());
         }
         if let Some(trace) = &ctx.trace
             && !ins.kind.is_header()
@@ -1126,6 +1172,7 @@ fn run_block_on_schedule(
         }
         if !ins.kind.is_header() && !matches!(ins.kind, InstructionKind::Comment(_)) {
             let stopped = || ctx.stop_flag.as_ref().is_some_and(stop_requested);
+            let released = || stopped() || ctx.scoped_time().is_err();
             let held = |on: bool| {
                 if let Some(trace) = &ctx.trace {
                     trace.held(&ins.id, on);
@@ -1134,7 +1181,7 @@ fn run_block_on_schedule(
             let paused = crate::macros::debug::checkpoint_held(
                 &ctx.source.macro_id,
                 &ins.id,
-                &stopped,
+                &released,
                 &ctx.variables,
                 &ctx.lists,
                 &ctx.param_env,
@@ -1149,14 +1196,25 @@ fn run_block_on_schedule(
                 }
             }
         }
+        ctx.scoped_time()?;
 
+        let require = if bounded {
+            crate::permissions::require_granted
+        } else {
+            crate::permissions::require
+        };
         if let Some(Err(e)) = crate::capabilities::checked_when_run(&ins.kind)
-            .map(crate::permissions::require)
+            .map(require)
             .find(Result::is_err)
         {
+            if bounded {
+                ctx.error_block = ins.id.clone();
+                return Err(format!("Permission: {e}"));
+            }
             soft_fail(ctx, &ins.id, "Permission", e)?;
             continue;
         }
+        ctx.scoped_time()?;
 
         // `Header` and `Trigger` blocks are never reached: `run_with` leaves
         // their strands out of `entry_strands`, and a watcher starts from the
@@ -1233,6 +1291,37 @@ fn run_block_on_schedule(
     }
 
     Ok(Flow::Normal)
+}
+
+/// Admit only work whose runner can stop at a scope deadline.
+fn supports_deadline(kind: &InstructionKind) -> bool {
+    use InstructionKind as K;
+    matches!(
+        kind,
+        K::Comment(_)
+            | K::Wait(_)
+            | K::WaitUntil { .. }
+            | K::RunWithin { .. }
+            | K::If { .. }
+            | K::IfElse { .. }
+            | K::Repeat { .. }
+            | K::Forever { .. }
+            | K::While { .. }
+            | K::EscapeLoop
+            | K::ContinueLoop
+            | K::Stop { .. }
+            | K::TryCatch { .. }
+            | K::Retry { .. }
+            | K::ThrowError(_)
+            | K::CallBlock { .. }
+            | K::RunBranch(_)
+            | K::Return(_)
+            | K::Log(_)
+            | K::SetVariable(..)
+            | K::ChangeVariable(..)
+            | K::ObserveWindow { .. }
+            | K::GamepadStickPulse { .. }
+    )
 }
 
 /// `make_backend`, or an `UnavailableBackend` when there is none, so macros

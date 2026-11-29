@@ -366,6 +366,7 @@ pub(crate) fn slots_mut<'a>(
         InstructionKind::WhenTrayItem(v) => f(F::TrayLabel, v, Any),
         InstructionKind::WhenCron(v) => f(F::CronExpression, v, Any),
         InstructionKind::WithLock { name, .. } => f(F::LockName, name, Any),
+        InstructionKind::RunWithin { duration, .. } => f(F::WaitDuration, duration, Any),
         InstructionKind::WhenUsb { pattern, .. } => f(F::UsbPattern, pattern, Any),
         InstructionKind::AskYesNo { prompt, .. } | InstructionKind::AskChoice { prompt, .. } => {
             f(F::AskPrompt, prompt, Any)

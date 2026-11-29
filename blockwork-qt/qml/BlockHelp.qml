@@ -109,6 +109,7 @@ QtObject {
             Notify: qsTr("Shows a desktop notification."),
             Log: qsTr("Adds a line to the run log."),
             TryCatch: qsTr("Runs the first part. If a block in it fails, stops there and runs the 'on error' part, where 'error message' says what went wrong."),
+            RunWithin: qsTr("Sets a wall-clock time limit for this body. Use waits, control flow, variables, Observe Window, and controller pulses. A timeout exits the body and can be handled outside it."),
             ThrowError: qsTr("Fails with this message. Ends the strand unless a try block catches it."),
             Stop: qsTr("Stops all of this macro's strands (including ones other triggers started), just this strand, or its other strands. Other macros keep running."),
             TouchGesture: qsTr("Sends a real touch tap, long press, multi-finger swipe, pinch or rotation. Positions use screen pixels or percentages of the chosen monitor. Pinch and rotation use two fingers; spread is the distance between fingers. Requires native touch support: Linux uinput with one monitor (experimental), or Windows 8 and later. macOS and synchronous embedding hosts are unsupported."),

@@ -2,6 +2,115 @@
 
 use super::*;
 
+fn run_within(ms: f64, body: Vec<Instruction>) -> Instruction {
+    Instruction::new(InstructionKind::RunWithin {
+        duration: Value::number(ms),
+        body,
+    })
+}
+
+#[test]
+fn a_nested_scope_cannot_extend_its_parent_or_catch_the_expired_scope() {
+    let vars = empty_vars();
+    let started = Instant::now();
+    run_instructions(
+        vec![Instruction::new(InstructionKind::TryCatch {
+            body: vec![run_within(
+                80.0,
+                vec![
+                    Instruction::new(InstructionKind::TryCatch {
+                        body: vec![run_within(
+                            5000.0,
+                            vec![
+                                Instruction::new(InstructionKind::Wait(Value::number(2000.0))),
+                                set("late", Value::number(1.0)),
+                            ],
+                        )],
+                        catch_body: vec![set("caught inside", Value::number(1.0))],
+                    }),
+                    set("also late", Value::number(1.0)),
+                ],
+            )],
+            catch_body: vec![set("caught outside", Value::number(1.0))],
+        })],
+        noop_emulator(),
+        None,
+        2.0,
+        vars.clone(),
+    );
+    assert!(started.elapsed() < Duration::from_millis(350));
+    let vars = vars.lock().unwrap();
+    assert_eq!(vars.get("caught outside"), Some(&Evaluated::Number(1.0)));
+    assert!(!vars.contains_key("caught inside"));
+    assert!(!vars.contains_key("late"));
+    assert!(!vars.contains_key("also late"));
+}
+
+#[test]
+fn a_parent_with_time_remaining_can_handle_a_shorter_child_timeout() {
+    let vars = empty_vars();
+    run_instructions(
+        vec![run_within(
+            700.0,
+            vec![
+                Instruction::new(InstructionKind::TryCatch {
+                    body: vec![run_within(
+                        35.0,
+                        vec![Instruction::new(InstructionKind::Forever { body: vec![] })],
+                    )],
+                    catch_body: vec![set("caught inside parent", Value::number(1.0))],
+                }),
+                set("parent resumed", Value::number(1.0)),
+            ],
+        )],
+        noop_emulator(),
+        None,
+        1.0,
+        vars.clone(),
+    );
+    let vars = vars.lock().unwrap();
+    assert_eq!(
+        vars.get("caught inside parent"),
+        Some(&Evaluated::Number(1.0))
+    );
+    assert_eq!(vars.get("parent resumed"), Some(&Evaluated::Number(1.0)));
+}
+
+#[test]
+fn cancelling_a_timed_scope_ends_the_strand_without_running_a_timeout_handler() {
+    let vars = empty_vars();
+    let running = Arc::new(Mutex::new(true));
+    let flag = running.clone();
+    let stopper = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        *flag.lock().unwrap() = false;
+    });
+    let started = Instant::now();
+    run_instructions(
+        vec![
+            Instruction::new(InstructionKind::TryCatch {
+                body: vec![run_within(
+                    1000.0,
+                    vec![Instruction::new(InstructionKind::Wait(Value::number(
+                        5000.0,
+                    )))],
+                )],
+                catch_body: vec![set("caught", Value::number(1.0))],
+            }),
+            set("after scope", Value::number(1.0)),
+        ],
+        noop_emulator(),
+        Some(running),
+        1.0,
+        vars.clone(),
+    );
+    stopper.join().unwrap();
+    assert!(started.elapsed() < Duration::from_millis(400));
+    let vars = vars.lock().unwrap();
+    assert!(!vars.contains_key("caught"));
+    assert!(!vars.contains_key("after scope"));
+}
+
 #[test]
 fn try_catch_runs_catch_body_with_the_error_message() {
     crate::input::value::register_blockwork_operators();

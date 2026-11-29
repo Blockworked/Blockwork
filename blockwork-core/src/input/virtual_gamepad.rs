@@ -344,8 +344,10 @@ pub(crate) fn pulse(
     backend: Arc<Mutex<dyn InputBackend>>,
     state: GamepadState,
     deadline: Instant,
+    scope: Deadline<Instant>,
     cancelled: impl Fn() -> bool,
 ) -> Result<(), String> {
+    let deadline = scope.within(Deadline::at(deadline)).limit().unwrap();
     if Deadline::at(deadline)
         .check(Instant::now(), cancelled())
         .is_err()
@@ -368,7 +370,10 @@ pub(crate) fn pulse(
         })
         .map_err(|error| format!("Couldn't start controller pulse: {error}"))?;
 
-    let mut finish = deadline + PULSE_RESET_GRACE;
+    let mut finish = scope
+        .within(Deadline::at(deadline + PULSE_RESET_GRACE))
+        .limit()
+        .unwrap();
     let mut revoked = false;
     loop {
         let now = Instant::now();
@@ -572,23 +577,29 @@ mod tests {
         let pulse_backend = backend.clone();
         let pulse_state = held.clone();
         let caller = std::thread::spawn(move || {
-            pulse(
+            let started = Instant::now();
+            let result = pulse(
                 pulse_backend,
                 pulse_state,
-                Instant::now() + Duration::from_millis(150),
+                started + Duration::from_secs(1),
+                Deadline::at(started + Duration::from_millis(150)),
                 || false,
-            )
+            );
+            (result, started.elapsed())
         });
         in_write.recv_timeout(Duration::from_secs(1)).unwrap();
+        let (result, elapsed) = caller.join().unwrap();
         assert_eq!(
-            caller.join().unwrap().unwrap_err(),
+            result.unwrap_err(),
             "Controller pulse ended without neutral acknowledgement"
         );
+        assert!(elapsed < Duration::from_millis(350));
         assert_eq!(
             pulse(
                 backend.clone(),
                 held.clone(),
                 Instant::now() + Duration::from_secs(1),
+                Deadline::unbounded(),
                 || false,
             )
             .unwrap_err(),
@@ -609,6 +620,7 @@ mod tests {
             backend,
             held.clone(),
             Instant::now() + Duration::from_millis(150),
+            Deadline::unbounded(),
             || false,
         )
         .unwrap();

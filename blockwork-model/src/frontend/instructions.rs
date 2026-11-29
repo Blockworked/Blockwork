@@ -177,6 +177,7 @@ wire_blocks! {
         WriteFile { path: Value, text: Value, append: bool },
         HttpRequest { method: String, url: Value, body: Value, headers: Value, variable: String },
         Notify { title: Value, message: Value },
+        RunWithin { duration: Value, body: Vec<InstructionDto> },
         TryCatch { body: Vec<InstructionDto>, catch_body: Vec<InstructionDto> },
         WhenWindow { pattern: Value, #[serde(default, skip_serializing_if = "String::is_empty")] by: String, focused: bool },
         Retry { count: Value, delay: Value, body: Vec<InstructionDto> },

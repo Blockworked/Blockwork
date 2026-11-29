@@ -31,6 +31,41 @@ pub(super) fn run_control_block(
         InstructionKind::Wait(duration) => {
             return run_wait(ins, duration, ctx, depth, wait_schedule);
         }
+        InstructionKind::RunWithin { duration, body } => {
+            if host_clock::enabled() {
+                ctx.error_block = ins.id.clone();
+                return Err("Run within requires the desktop clock".into());
+            }
+            if !ctx.pressed_keys.is_empty()
+                || !ctx.pressed_buttons.is_empty()
+                || ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active())
+            {
+                ctx.error_block = ins.id.clone();
+                return Err("Run within requires a strand without held input".into());
+            }
+            let duration = ctx.resolve(duration, depth)?.eval_number()?;
+            let duration = Duration::try_from_secs_f64(duration / 1000.0)
+                .ok()
+                .filter(|duration| !duration.is_zero())
+                .and_then(|duration| Instant::now().checked_add(duration))
+                .ok_or_else(|| {
+                    ctx.error_block = ins.id.clone();
+                    "Run within requires a positive time in milliseconds".to_string()
+                })?;
+            let parent = ctx.deadline;
+            ctx.deadline = parent.within(Deadline::at(duration));
+            let result = run_block(body, ctx, depth);
+            let expired = ctx.scoped_time();
+            ctx.deadline = parent;
+            if ctx.stop_flag.as_ref().is_some_and(stop_requested) {
+                return Ok(Next::Stop);
+            }
+            expired.inspect_err(|_| ctx.error_block = ins.id.clone())?;
+            let flow = result?;
+            if flow != Flow::Normal {
+                return Ok(Next::Exit(flow));
+            }
+        }
         InstructionKind::WithLock { name, body } => {
             let name = match ctx.resolve(name, depth).and_then(|v| v.eval_text()) {
                 Ok(name) => name,
@@ -119,6 +154,12 @@ pub(super) fn run_control_block(
             ctx.try_depth += 1;
             let result = run_block(body, ctx, depth);
             ctx.try_depth -= 1;
+            if ctx.deadline.limit().is_some() {
+                if ctx.stop_flag.as_ref().is_some_and(stop_requested) {
+                    return Ok(Next::Stop);
+                }
+                ctx.scoped_time()?;
+            }
             match result {
                 Ok(Flow::Normal) => {}
                 Ok(flow) => return Ok(Next::Exit(flow)),
@@ -147,6 +188,7 @@ pub(super) fn run_control_block(
                 ctx.try_depth += 1;
                 let result = run_block(body, ctx, depth);
                 ctx.try_depth -= 1;
+                ctx.scoped_time()?;
                 let message = match result {
                     Ok(Flow::Normal) => break,
                     Ok(flow) => return Ok(Next::Exit(flow)),
@@ -170,6 +212,7 @@ pub(super) fn run_control_block(
                 if sleep_unless_stopped(ctx, delay_ms) {
                     break;
                 }
+                ctx.scoped_time()?;
             }
         }
         InstructionKind::WaitUntil {
@@ -191,6 +234,7 @@ pub(super) fn run_control_block(
             };
             let started = Instant::now();
             loop {
+                ctx.scoped_time()?;
                 match ctx
                     .resolve(condition, depth)
                     .and_then(|v| v.eval())
@@ -683,13 +727,16 @@ fn run_wait(
         }
         return Ok(Next::Go);
     }
-    let duration = Duration::from_secs_f64(actual / 1000.0);
-    let deadline = if let Some(scheduled) = wait_schedule {
-        *scheduled += duration;
-        *scheduled
-    } else {
-        Instant::now() + duration
-    };
+    let wait_start = wait_schedule.unwrap_or_else(Instant::now);
+    let deadline = Duration::try_from_secs_f64(actual / 1000.0)
+        .ok()
+        .and_then(|duration| wait_start.checked_add(duration))
+        .or(ctx.deadline.limit())
+        .ok_or("Wait duration is outside the clock range")?;
+    if let Some(scheduled) = wait_schedule {
+        *scheduled = deadline;
+    }
+    let deadline = ctx.deadline.within(Deadline::at(deadline)).limit().unwrap();
 
     if let Some(flag) = &ctx.stop_flag {
         loop {
@@ -718,6 +765,10 @@ fn run_wait(
             spin_sleeper().sleep_until(deadline);
         }
     }
+    if ctx.stop_flag.as_ref().is_some_and(stop_requested) {
+        return Ok(Next::Stop);
+    }
+    ctx.scoped_time()?;
     Ok(Next::Go)
 }
 

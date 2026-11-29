@@ -253,6 +253,17 @@ pub fn require(kind: &str) -> Result<(), String> {
     check(&source, kind, &*stopped)
 }
 
+/// A deadline-bound block can use an existing grant without opening a prompt.
+pub(crate) fn require_granted(kind: &str) -> Result<(), String> {
+    let Some((source, _)) = CURRENT.with(|c| c.borrow().clone()) else {
+        return Ok(());
+    };
+    if source.macro_id.is_empty() {
+        return Ok(());
+    }
+    decided(&source.macro_id, kind).unwrap_or_else(|| Err(denied(kind)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

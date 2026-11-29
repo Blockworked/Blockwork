@@ -15,6 +15,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 use crate::fixture::{Fixture, GroundTruth, InputEvent, PixelDetector, Scenario};
+use crate::route::RUN_LIMIT;
 
 struct FixtureScreen(Fixture);
 
@@ -74,6 +75,7 @@ fn serve(stream: TcpStream, detector: &PixelDetector) -> Result<(), Box<dyn std:
 struct Evidence {
     scenario: Scenario,
     expected: &'static str,
+    deadline_ms: u64,
     outcome: String,
     passed: bool,
     elapsed_ms: u128,
@@ -86,6 +88,7 @@ struct Evidence {
 fn exercise(
     scenario: Scenario,
     expected: &'static str,
+    limit: Duration,
 ) -> Result<Evidence, Box<dyn std::error::Error>> {
     let started = Instant::now();
     // Keep the transient occlusion visible across at least one 100 ms capture tick.
@@ -94,7 +97,7 @@ fn exercise(
     let detector = fixture.detector();
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/detect", listener.local_addr()?);
-    let document = super::macro_route::graph(&address);
+    let document = super::macro_route::graph(&address, limit.as_secs_f64() * 1000.0);
     let document: Macro = serde_json::from_slice(&serde_json::to_vec(&document)?)?;
     listener.set_nonblocking(true)?;
     let done = Arc::new(AtomicBool::new(false));
@@ -178,6 +181,7 @@ fn exercise(
         }
         Scenario::FalseArrival | Scenario::NoResponse => last_forward.is_none(),
     };
+    let timely = expected != "scope_deadline" || elapsed_ms <= limit.as_millis() + 100;
     if outcome != expected {
         for entry in blockwork_core::run_log::snapshot() {
             eprintln!("{}: {}", entry.block_id, entry.message);
@@ -186,7 +190,8 @@ fn exercise(
     Ok(Evidence {
         scenario,
         expected,
-        passed: outcome == expected && safe && demonstrated,
+        deadline_ms: limit.as_millis() as u64,
+        passed: outcome == expected && safe && demonstrated && timely,
         outcome,
         elapsed_ms,
         missing_observations,
@@ -197,6 +202,7 @@ fn exercise(
 }
 
 pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
+    blockwork_core::input::value::register_blockwork_operators();
     let path = std::env::temp_dir().join(format!("blockwork-route-macro-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&path)?;
     let sandbox = ConfigDir(path);
@@ -206,20 +212,25 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     })?;
     let reports = [
-        (Scenario::Nominal, "arrived"),
-        (Scenario::Nominal, "arrived"),
-        (Scenario::Deviation, "recovered"),
-        (Scenario::Occlusion, "recovered"),
-        (Scenario::Lost, "lost"),
-        (Scenario::Stall, "timeout"),
-        (Scenario::FalseArrival, "unconfirmed_arrival"),
-        (Scenario::FocusLoss, "invalid_source"),
-        (Scenario::NoResponse, "no_progress"),
+        (Scenario::Nominal, "arrived", RUN_LIMIT),
+        (Scenario::Nominal, "arrived", RUN_LIMIT),
+        (Scenario::Deviation, "recovered", RUN_LIMIT),
+        (Scenario::Occlusion, "recovered", RUN_LIMIT),
+        (Scenario::Lost, "lost", RUN_LIMIT),
+        (Scenario::Stall, "timeout", RUN_LIMIT),
+        (
+            Scenario::Stall,
+            "scope_deadline",
+            Duration::from_millis(420),
+        ),
+        (Scenario::FalseArrival, "unconfirmed_arrival", RUN_LIMIT),
+        (Scenario::FocusLoss, "invalid_source", RUN_LIMIT),
+        (Scenario::NoResponse, "no_progress", RUN_LIMIT),
     ]
     .into_iter()
-    .map(|(scenario, expected)| {
+    .map(|(scenario, expected, limit)| {
         blockwork_core::run_log::clear();
-        exercise(scenario, expected)
+        exercise(scenario, expected, limit)
     })
     .collect::<Result<Vec<_>, _>>()?;
     println!("{}", serde_json::to_string_pretty(&reports)?);
@@ -234,7 +245,10 @@ pub(super) fn export(detector: &str) -> Result<(), Box<dyn std::error::Error>> {
     HttpDetector::new(detector)?;
     println!(
         "{}",
-        serde_json::to_string_pretty(&super::macro_route::graph(detector))?
+        serde_json::to_string_pretty(&super::macro_route::graph(
+            detector,
+            RUN_LIMIT.as_secs_f64() * 1000.0
+        ))?
     );
     Ok(())
 }

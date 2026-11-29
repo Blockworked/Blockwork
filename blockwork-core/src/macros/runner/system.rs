@@ -145,7 +145,10 @@ pub(super) fn run_system_block(
         }
         InstructionKind::Log(value) => {
             match ctx.resolve(value, depth).and_then(|v| v.eval_text()) {
-                Ok(text) => crate::run_log::info(&ctx.source, text),
+                Ok(text) => {
+                    ctx.scoped_time()?;
+                    crate::run_log::info(&ctx.source, text);
+                }
                 Err(e) => soft_fail(ctx, &ins.id, "Log", e)?,
             }
         }

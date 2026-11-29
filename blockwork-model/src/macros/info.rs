@@ -90,6 +90,7 @@ impl InstructionKind {
             | K::Stop { .. }
             | K::ThrowError(_)
             | K::TryCatch { .. }
+            | K::RunWithin { .. }
             | K::Retry { .. }
             | K::WaitUntil { .. }
             | K::CallBlock { .. }
