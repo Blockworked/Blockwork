@@ -100,6 +100,12 @@ pub fn find(hay: &Image, needle: &Image, tolerance: f64) -> Option<(u32, u32)> {
     best_match(&Search::new(hay), needle, tolerance, false).map(|m| (m.x, m.y))
 }
 
+/// [`find`] with the difference kept, so a caller can report how close the
+/// match was to the tolerance instead of only whether it passed.
+pub fn find_detail(hay: &Image, needle: &Image, tolerance: f64) -> Option<Match> {
+    best_match(&Search::new(hay), needle, tolerance, false)
+}
+
 fn best_match(search: &Search<'_>, needle: &Image, tolerance: f64, scaled: bool) -> Option<Match> {
     let hay = search.hay;
     if needle.width == 0
@@ -695,6 +701,30 @@ mod tests {
             let needle = hay.crop(x, y, 23, 29);
             assert_eq!(find(&hay, &needle, 0.0), Some((x, y)), "at {x},{y}");
         }
+    }
+
+    #[test]
+    fn detail_reports_the_diff_behind_a_match() {
+        let hay = noise(200, 120, 5);
+        let mut needle = hay.crop(60, 40, 30, 20);
+        needle
+            .rgba
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .for_each(|p| p.iter_mut().take(3).for_each(|c| *c = c.saturating_add(12)));
+        // A caller tuning a threshold sees how close the miss was.
+        let exact = find_detail(&hay, &hay.crop(60, 40, 30, 20), 10.0).unwrap();
+        assert_eq!((exact.x, exact.y), (60, 40));
+        assert_eq!(exact.diff, 0.0);
+        let changed = find_detail(&hay, &needle, 10.0).unwrap();
+        assert_eq!((changed.x, changed.y), (60, 40));
+        assert!(
+            changed.diff > 0.0 && changed.diff < 12.0,
+            "{}",
+            changed.diff
+        );
+        assert_eq!(find_detail(&hay, &needle, 0.0), None);
     }
 
     #[test]

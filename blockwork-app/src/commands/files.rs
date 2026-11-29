@@ -190,17 +190,20 @@ pub(super) fn apply_setting_overrides(
 
 /// Saves imported macros under fresh ids (so importing never overwrites
 /// anything), restricted to the abilities in `allow`, and opens the first.
+/// Returns the new ids in import order.
 pub(super) fn commit_imported_macros(
     macros: Vec<Macro>,
     allow: &[String],
     state: &SharedState,
     app: &AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
+    let mut ids = Vec::new();
     let mut first = None;
     for mut mac in macros {
         mac.id = uuid::Uuid::new_v4().simple().to_string();
         blockwork_core::permissions::restrict(&mac.id, allow.to_vec());
         first.get_or_insert_with(|| mac.id.clone());
+        ids.push(mac.id.clone());
         mac.add()?;
     }
 
@@ -221,7 +224,7 @@ pub(super) fn commit_imported_macros(
     sync_variable_values(&mut s);
     sync_list_values(&mut s);
     emit_state_updated(app, &s);
-    Ok(())
+    Ok(ids)
 }
 
 /// Reads the macro or `.blockwork` bundle the user picked and stages it in
@@ -278,7 +281,7 @@ pub(crate) async fn confirm_import_macro(
     app: &AppHandle,
     keep_settings: HashMap<String, bool>,
     allow: Vec<String>,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let pending = {
         state
             .lock()
@@ -287,7 +290,7 @@ pub(crate) async fn confirm_import_macro(
             .take()
     };
     let Some((mut macros, _)) = pending else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     for mac in &mut macros {
         apply_setting_overrides(&mut mac.settings, &keep_settings);

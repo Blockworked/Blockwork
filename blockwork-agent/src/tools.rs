@@ -168,8 +168,14 @@ fn table() -> Vec<ToolDef> {
             "agent_confirm_import",
             "confirm_import",
             "confirm-import",
-            "Confirm a staged import",
-            obj(&[])
+            "Confirm a staged import. allow lists guarded abilities to grant now (input, screen, ...); anything else asks when first used. Returns the created macro ids.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "allow": {"type": "array", "items": {"type": "string"}},
+                    "keep_settings": {"type": "object"}
+                }
+            })
         ),
         tool!(
             "agent_add_strand",
@@ -351,8 +357,15 @@ fn table() -> Vec<ToolDef> {
             "agent_run_log",
             "run_log",
             "run-log",
-            "Recent run log",
-            obj(&[])
+            "Recent run log. last keeps the newest N (default 50); since_seq returns only entries newer than a seq you already saw, so a run can be followed without diffing.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "last": {"type": "integer"},
+                    "since_seq": {"type": "integer"},
+                    "macro_id": {"type": "string"}
+                }
+            })
         ),
         tool!(
             "agent_trace",
@@ -390,13 +403,18 @@ fn table() -> Vec<ToolDef> {
             "agent_crop",
             "crop",
             "crop",
-            "Crop a screen region to a temp PNG (use as find_image template; Read the crop PNG to confirm it shows the intended widget before searching)",
-            obj(&[
-                ("x", "number"),
-                ("y", "number"),
-                ("width", "number"),
-                ("height", "number")
-            ])
+            "Crop a screen region to a temp PNG (use as find_image template; Read the crop PNG to confirm it shows the intended widget before searching). Shrinks to a 1024 px side unless full_res: true, and reports the real size.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "x": {"type": "number"},
+                    "y": {"type": "number"},
+                    "width": {"type": "number"},
+                    "height": {"type": "number"},
+                    "full_res": {"type": "boolean"}
+                },
+                "required": ["x", "y", "width", "height"]
+            })
         ),
         tool!(
             "agent_ocr",
@@ -414,11 +432,12 @@ fn table() -> Vec<ToolDef> {
             "agent_find_image",
             "find_image",
             "find-image",
-            "Find a template image on screen (cut with crop from a *prior* screenshot, then Read the crop to confirm it shows the intended widget; same-frame crop+find returns the crop origin as a self-match - exclude it or use region/all and verify)",
+            "Find a template image on screen (cut with crop from a *prior* screenshot, then Read the crop to confirm it shows the intended widget; same-frame crop+find returns the crop origin as a self-match - exclude it or use region/all and verify). Returns diff and diff_percent, comparable to a macro's tolerance, so a miss can be tuned. Pass image (a data URI) instead of path to score a template stored inside a macro.",
             json!({
                 "type": "object",
                 "properties": {
                     "path": {"type": "string"},
+                    "image": {"type": "string"},
                     "region_x": {"type": "number"}, "region_y": {"type": "number"},
                     "region_width": {"type": "number"}, "region_height": {"type": "number"},
                     "tolerance": {"type": "number"},

@@ -58,8 +58,43 @@ fn parse_kv(tokens: &[String]) -> (Vec<String>, Value) {
     (positional, Value::Object(map))
 }
 
+/// The shell has no arrays: a comma-separated value for a field the schema
+/// declares as an array becomes one, so `--allow input,screen` works.
+fn split_arrays(schema: &Value, kv: &mut Value) {
+    let Some(args) = kv.as_object_mut() else {
+        return;
+    };
+    let Some(props) = schema.get("properties").and_then(|p| p.as_object()) else {
+        return;
+    };
+    for (name, prop) in props {
+        if prop.get("type").and_then(|t| t.as_str()) != Some("array") {
+            continue;
+        }
+        let Some(Value::String(text)) = args.get(name) else {
+            continue;
+        };
+        let items: Vec<Value> = text
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| json!(s))
+            .collect();
+        args.insert(name.clone(), Value::Array(items));
+    }
+}
+
 fn infer(text: &str) -> Value {
-    if let Some((k, v)) = text.split_once('=') {
+    // `key=value` builds structure (`--region x=1,y=2`), but a value can hold
+    // '=' too (base64 padding), so only a plain name counts as a key.
+    if let Some((k, v)) = text.split_once('=')
+        && !k.is_empty()
+        && k.len() <= 40
+        && k.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
         return json!({k: infer(v)});
     }
     if let Ok(n) = text.parse::<i64>() {
@@ -170,6 +205,7 @@ fn real_main(args: Vec<String>) -> i32 {
             let rest = args[1..].to_vec();
             let json_out = rest.iter().any(|t| t == "--json");
             let (positional, mut kv) = parse_kv(&rest);
+            split_arrays(&tool.schema, &mut kv);
             // First positional maps to `id`, second to `path`/`name` where relevant.
             let obj = kv.as_object_mut().unwrap();
             if !positional.is_empty() {
