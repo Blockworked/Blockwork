@@ -19,12 +19,13 @@ Item {
         target: root.chrome
         function onReadyChanged() { root.registerChrome(); }
     }
-    // Leave the visible-frame resize grips outside QWindowKit's drag region.
+    // Leave room for the side resize grips while the Linux window is restored.
     Item {
         id: dragArea
         objectName: "windowDragArea"
+        readonly property int sideInset: Qt.platform.os === "linux" && root.win
+            && root.win.visibility === Window.Windowed ? 7 : 0
         anchors.fill: parent
-        anchors.topMargin: Qt.platform.os === "linux" ? 7 : 0
-        anchors.leftMargin: anchors.topMargin; anchors.rightMargin: anchors.topMargin
+        anchors.leftMargin: sideInset; anchors.rightMargin: sideInset
     }
 }

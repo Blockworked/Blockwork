@@ -275,9 +275,10 @@ ApplicationWindow {
         anchors.fill: parent; anchors.margins: root.shadowMargin
         color: "transparent"; radius: root.cornerRadius; border.color: Theme.border; z: 150
     }
+    // The top edge belongs to the title bar between the corner grips.
     Repeater {
         model: root.customChrome && root.visibility === Window.Windowed ? [
-            { e: Qt.TopEdge, c: Qt.SizeVerCursor }, { e: Qt.BottomEdge, c: Qt.SizeVerCursor },
+            { e: Qt.BottomEdge, c: Qt.SizeVerCursor },
             { e: Qt.LeftEdge, c: Qt.SizeHorCursor }, { e: Qt.RightEdge, c: Qt.SizeHorCursor },
             { e: Qt.TopEdge | Qt.LeftEdge, c: Qt.SizeFDiagCursor }, { e: Qt.BottomEdge | Qt.RightEdge, c: Qt.SizeFDiagCursor },
             { e: Qt.TopEdge | Qt.RightEdge, c: Qt.SizeBDiagCursor }, { e: Qt.BottomEdge | Qt.LeftEdge, c: Qt.SizeBDiagCursor }
@@ -293,7 +294,7 @@ ApplicationWindow {
             z: 200; cursorShape: modelData.c
             x: edgeR ? root.width - root.shadowMargin - width : root.shadowMargin
             y: edgeB ? root.height - root.shadowMargin - height : root.shadowMargin
-            width: (edgeL || edgeR) ? (corner ? grip * 2 : grip) : root.width - 2 * root.shadowMargin
+            width: (edgeL || edgeR) ? (corner && edgeB ? grip * 2 : grip) : root.width - 2 * root.shadowMargin
             height: (edgeT || edgeB) ? (corner ? grip * 2 : grip) : root.height - 2 * root.shadowMargin
             onPressed: root.startSystemResize(modelData.e)
         }

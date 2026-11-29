@@ -18,7 +18,13 @@ Item {
             property alias toolbarSource: toolbarLoader.sourceComponent
             property int clicks: 0
             Chrome.WindowChrome { id: chrome; Component.onCompleted: attach(window) }
-            Loader { id: toolbarLoader; width: parent.width; height: 52; sourceComponent: toolbarComponent }
+            Loader {
+                id: toolbarLoader
+                // Match the Linux editor's inset frame when the window is restored.
+                readonly property int margin: Qt.platform.os === "linux" && window.visibility === Window.Windowed ? 18 : 0
+                x: margin; y: margin; width: parent.width - 2 * margin; height: 52
+                sourceComponent: toolbarComponent
+            }
         }
     }
     Component {
@@ -63,6 +69,17 @@ Item {
             mouseDoubleClickSequence(window.toolbar, 400, 26);
             tryCompare(window, "visibility", Window.Maximized);
             mouseDoubleClickSequence(window.toolbar, 400, 26);
+            tryCompare(window, "visibility", Window.Windowed);
+            window.close();
+        }
+        function test_linux_top_edge_is_titlebar() {
+            if (Qt.platform.os !== "linux") skip("Linux uses a custom window frame");
+            const window = editorWindow();
+            const agent = findChild(window.windowChrome, "windowAgent");
+            tryVerify(() => agent.titleBar() === findChild(window.toolbar, "windowDragArea"));
+            mouseDoubleClickSequence(window.toolbar, window.toolbar.width / 2, 0);
+            tryCompare(window, "visibility", Window.Maximized);
+            mouseDoubleClickSequence(window.toolbar, window.toolbar.width / 2, 0);
             tryCompare(window, "visibility", Window.Windowed);
             window.close();
         }
