@@ -1,6 +1,7 @@
 //! Process-wide log of what macro runs did: starts, finishes, `log` blocks
 //! and errors. Hosts poll [`revision`] and show [`snapshot`].
 
+use blockstitch_core::diagnostics::{BlockEvent, RunStrand};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -117,10 +118,24 @@ pub fn error(source: &Source, message: impl Into<String>) {
 
 /// An error a specific block caused, so the editor can mark that block.
 pub fn block_error(source: &Source, block_id: &str, message: impl Into<String>) {
+    let message = message.into();
+    if !source.macro_id.is_empty() && !block_id.is_empty() {
+        crate::macros::trace::note(BlockEvent::Error {
+            at: RunStrand::new(source.macro_id.clone(), "run"),
+            block_id: block_id.to_string(),
+            message: crate::secrets::redact(&message),
+        });
+    }
     push(source, Level::Error, block_id, None, message);
 }
 
 pub fn run_event(source: &Source, event: RunEvent, message: impl Into<String>) {
+    // A new run or firing clears the macro's old error marks.
+    if matches!(event, RunEvent::Started | RunEvent::Fired) && !source.macro_id.is_empty() {
+        crate::macros::trace::note(BlockEvent::Started {
+            document_id: source.macro_id.clone(),
+        });
+    }
     push(source, Level::Info, "", Some(event), message);
 }
 

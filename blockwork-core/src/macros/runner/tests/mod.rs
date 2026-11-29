@@ -7,6 +7,7 @@ use crate::macros::{
 use blockstitch_core::graph::resolve_list_reporters;
 
 mod apps;
+mod calls;
 mod control_flow;
 mod custom_blocks;
 mod dialogs;

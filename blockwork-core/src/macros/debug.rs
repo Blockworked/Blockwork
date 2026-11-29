@@ -210,6 +210,27 @@ pub(crate) fn checkpoint(
     lists: &ListStore,
     params: &HashMap<String, Evaluated>,
 ) -> Duration {
+    checkpoint_held(
+        macro_id,
+        block_id,
+        stopped,
+        variables,
+        lists,
+        params,
+        &|_| {},
+    )
+}
+
+/// [`checkpoint`], telling `held` when the strand starts and stops waiting.
+pub(crate) fn checkpoint_held(
+    macro_id: &str,
+    block_id: &str,
+    stopped: &dyn Fn() -> bool,
+    variables: &VariableStore,
+    lists: &ListStore,
+    params: &HashMap<String, Evaluated>,
+    held: &dyn Fn(bool),
+) -> Duration {
     if !ARMED.load(Ordering::Relaxed) || macro_id.is_empty() {
         return Duration::ZERO;
     }
@@ -241,6 +262,7 @@ pub(crate) fn checkpoint(
     d.next_key += 1;
     d.waiting.push((key, paused));
     changed(d);
+    held(true);
     while let Some(d) = guard.as_ref() {
         let released = d
             .macros
@@ -258,6 +280,7 @@ pub(crate) fn checkpoint(
         d.waiting.retain(|(k, _)| *k != key);
         changed(d);
     }
+    held(false);
     started.elapsed()
 }
 

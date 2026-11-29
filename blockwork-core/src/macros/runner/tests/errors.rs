@@ -264,3 +264,105 @@ fn run_log_errors_name_the_failing_block() {
     assert_eq!(errors[0].block_id, throw.id);
     assert_eq!(errors[0].message, "boom");
 }
+
+#[test]
+fn canvas_marks_hold_where_a_strand_runs_and_what_failed() {
+    let _log = crate::run_log::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let marks = || {
+        crate::macros::trace::canvas_marks()
+            .remove("marks-test")
+            .unwrap_or_default()
+    };
+    let source = crate::run_log::Source::for_macro("marks-test", "Marks");
+    let run = |body: Vec<Instruction>, stop: Option<Arc<Mutex<bool>>>| {
+        run_fired_strand(
+            source.clone(),
+            body,
+            noop_emulator(),
+            stop,
+            1.0,
+            empty_vars(),
+            Arc::new(Mutex::new(HashMap::new())),
+            Default::default(),
+            Arc::new(HashMap::new()),
+            0,
+        )
+    };
+    let wait = Instruction::new(InstructionKind::Wait(Value::number(5000.0)));
+    let wait_id = wait.id.clone();
+    let stop = Arc::new(Mutex::new(true));
+    let running = std::thread::scope(|scope| {
+        let worker_stop = Arc::clone(&stop);
+        let worker = scope.spawn(|| run(vec![wait], Some(worker_stop)));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while marks().running_ids != [wait_id.clone()] && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let running = marks();
+        *stop.lock().unwrap() = false;
+        worker.join().unwrap();
+        running
+    });
+    assert_eq!(running.running_ids, [wait_id], "the wait is marked running");
+    assert!(
+        marks().running_ids.is_empty(),
+        "a stopped strand is unmarked"
+    );
+
+    let throw = Instruction::new(InstructionKind::ThrowError(Value::text("boom")));
+    let throw_id = throw.id.clone();
+    run(vec![throw], None);
+    // The mark outlives the strand that failed.
+    let after = marks();
+    assert!(after.running_ids.is_empty());
+    assert_eq!(
+        after.block_marks.get(&throw_id).map(String::as_str),
+        Some("boom")
+    );
+    crate::run_log::run_event(&source, crate::run_log::RunEvent::Started, "again");
+    assert!(
+        marks().block_marks.is_empty(),
+        "a new run clears old errors"
+    );
+}
+
+#[test]
+fn canvas_marks_show_a_strand_the_debugger_holds() {
+    let marks = || {
+        crate::macros::trace::canvas_marks()
+            .remove("marks-pause-test")
+            .unwrap_or_default()
+    };
+    let say = Instruction::new(InstructionKind::Log(Value::text("held")));
+    let held_id = say.id.clone();
+    crate::macros::debug::pause("marks-pause-test");
+    let paused = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            run_fired_strand(
+                crate::run_log::Source::for_macro("marks-pause-test", "Pause"),
+                vec![say],
+                noop_emulator(),
+                None,
+                1.0,
+                empty_vars(),
+                Arc::new(Mutex::new(HashMap::new())),
+                Default::default(),
+                Arc::new(HashMap::new()),
+                0,
+            )
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while marks().paused_ids.is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let paused = marks();
+        crate::macros::debug::resume("marks-pause-test");
+        worker.join().unwrap();
+        paused
+    });
+    assert_eq!(paused.paused_ids, [held_id.clone()]);
+    assert_eq!(paused.running_ids, [held_id]);
+    assert_eq!(marks(), Default::default(), "the strand ran on and ended");
+}

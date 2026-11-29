@@ -85,7 +85,8 @@ pub enum Event {
     CloseToTray(bool),
     /// The tray menu items live macros add (`WhenTrayItem` strands) changed.
     TrayItems(Vec<TrayItem>),
-    /// The blocks running strands are on right now (`trace::snapshot`).
+    /// `{active, marks}`: the blocks running strands are on right now
+    /// (`trace::snapshot`) and each macro's canvas marks.
     Trace(serde_json::Value),
     /// The app should shut down entirely (e.g. an update was just applied).
     Quit,
@@ -414,7 +415,7 @@ impl Backend {
                 .name("trace-watch".into())
                 .spawn(move || {
                     use blockwork_core::macros::trace;
-                    let (mut seen, mut sent) = (trace::revision(), Vec::new());
+                    let (mut seen, mut sent) = (trace::revision(), Default::default());
                     loop {
                         std::thread::sleep(std::time::Duration::from_millis(100));
                         let revision = trace::revision();
@@ -422,12 +423,12 @@ impl Backend {
                             continue;
                         }
                         seen = revision;
-                        let active = trace::snapshot();
-                        if active != sent {
-                            app.send(Event::Trace(
-                                serde_json::to_value(&active).unwrap_or_default(),
-                            ));
-                            sent = active;
+                        // Blocks running strands are on, and each macro's canvas marks.
+                        let now = (trace::snapshot(), trace::canvas_marks());
+                        if now != sent {
+                            let trace = serde_json::json!({ "active": now.0, "marks": now.1 });
+                            app.send(Event::Trace(trace));
+                            sent = now;
                         }
                     }
                 });

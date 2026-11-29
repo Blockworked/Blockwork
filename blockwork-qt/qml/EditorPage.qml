@@ -664,10 +664,8 @@ Item {
                 BlockCanvas {
                     id: canvas
                     documentId: root.macro ? root.macro.id : ""
-                    runningIds: root.runningIds
+                    runMarks: root.canvasMarks
                     breakpointIds: appState.breakpoints || []
-                    pausedIds: debugBar.paused.map(p => p.block_id)
-                    blockMarks: root.blockMarks
                     onMarkClicked: instructionId => activity.showBlockError(instructionId)
                     onBreakpointClicked: instructionId => root.invoke("toggle_breakpoint", { blockId: instructionId })
                     // Covered space belongs to the sidebar, including for drag releases.
@@ -1022,30 +1020,19 @@ Item {
 
     // ---- run log ----
     readonly property var runLog: appState.run_log || []
-    // Blocks that failed since this macro last started or fired get a marker.
-    readonly property var blockMarks: {
-        const id = root.macro ? root.macro.id : "", out = {};
-        for (let i = runLog.length - 1; i >= 0; --i) {
-            const e = runLog[i];
-            if (e.macro_id !== id) continue;
-            if (e.event === "Started" || e.event === "Fired") break;
-            if (e.level === "Error" && e.block_id && !(e.block_id in out)) out[e.block_id] = e.message;
-        }
-        return out;
+    // The runner's trace: `{active, marks}` (an older daemon sends the bare list).
+    readonly property var trace: {
+        let parsed = [];
+        try { parsed = JSON.parse(root.appBridge.activeBlocksJson || "[]"); } catch (e) {}
+        return Array.isArray(parsed) ? { active: parsed, marks: {} } : parsed;
     }
-    // Blocks this macro's running strands are on, outlined live.
-    readonly property var runningIds: {
-        const id = root.macro ? root.macro.id : "";
-        let active = [];
-        try { active = JSON.parse(root.appBridge.activeBlocksJson || "[]"); } catch (e) {}
-        return active.filter(b => b.macro_id === id).map(b => b.block_id);
-    }
+    // This macro's canvas marks: blocks its strands are on, paused at, or
+    // that failed since it last started or fired.
+    readonly property var canvasMarks: root.macro && root.trace.marks ? root.trace.marks[root.macro.id] || null : null
+    readonly property var blockMarks: root.canvasMarks ? root.canvasMarks.blockMarks : ({})
+    readonly property var runningIds: root.canvasMarks ? root.canvasMarks.runningIds : []
     // Every macro with a strand running, for the library.
-    readonly property var runningMacroIds: {
-        let active = [];
-        try { active = JSON.parse(root.appBridge.activeBlocksJson || "[]"); } catch (e) {}
-        return active.map(b => b.macro_id).filter((id, i, all) => all.indexOf(id) === i);
-    }
+    readonly property var runningMacroIds: (root.trace.active || []).map(b => b.macro_id).filter((id, i, all) => all.indexOf(id) === i)
     // A block's palette name, for the debugger bar.
     function findInstruction(id) {
         const walk = list => {

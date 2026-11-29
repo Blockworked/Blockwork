@@ -1064,13 +1064,19 @@ fn run_block_on_schedule(
         }
         if !ins.kind.is_header() && !matches!(ins.kind, InstructionKind::Comment(_)) {
             let stopped = || ctx.stop_flag.as_ref().is_some_and(stop_requested);
-            let paused = crate::macros::debug::checkpoint(
+            let held = |on: bool| {
+                if let Some(trace) = &ctx.trace {
+                    trace.held(&ins.id, on);
+                }
+            };
+            let paused = crate::macros::debug::checkpoint_held(
                 &ctx.source.macro_id,
                 &ins.id,
                 &stopped,
                 &ctx.variables,
                 &ctx.lists,
                 &ctx.param_env,
+                &held,
             );
             if !paused.is_zero() {
                 if let Some(deadline) = &mut wait_schedule {

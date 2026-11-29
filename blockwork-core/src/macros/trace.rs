@@ -1,7 +1,9 @@
 //! Which block each running strand is on, so the editor can highlight it
 //! live. Hosts poll [`revision`] and show [`snapshot`].
 
+use blockstitch_core::diagnostics::{BlockEvent, BlockMarks, CanvasMarks, RunStrand};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -16,10 +18,27 @@ static ACTIVE: Mutex<Vec<(u64, ActiveBlock)>> = Mutex::new(Vec::new());
 static NEXT_KEY: AtomicU64 = AtomicU64::new(0);
 /// Bumped whenever a strand moves to another block, starts or ends.
 static REVISION: AtomicU64 = AtomicU64::new(0);
+/// Every macro's canvas marks, folded from the runner's block events.
+static MARKS: Mutex<BlockMarks> = Mutex::new(BlockMarks::new());
+
+/// Folds one block event into the canvas marks.
+pub(crate) fn note(event: BlockEvent) {
+    if let Ok(mut marks) = MARKS.lock()
+        && marks.apply(event)
+    {
+        REVISION.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Each macro's canvas marks: where its strands are, paused or failed.
+pub fn canvas_marks() -> BTreeMap<String, CanvasMarks> {
+    MARKS.lock().map(|marks| marks.all()).unwrap_or_default()
+}
 
 /// One strand's slot in the trace; removed again when dropped.
 pub(crate) struct Tracker {
     key: u64,
+    macro_id: String,
 }
 
 impl Tracker {
@@ -34,7 +53,14 @@ impl Tracker {
             block_id: String::new(),
         };
         ACTIVE.lock().ok()?.push((key, block));
-        Some(Tracker { key })
+        Some(Tracker {
+            key,
+            macro_id: macro_id.to_string(),
+        })
+    }
+
+    fn strand(&self) -> RunStrand {
+        RunStrand::new(self.macro_id.clone(), self.key.to_string())
     }
 
     /// The strand is now running `block_id`.
@@ -43,6 +69,22 @@ impl Tracker {
             return;
         };
         self.at_locked(&mut active, block_id);
+        drop(active);
+        note(BlockEvent::Active {
+            at: self.strand(),
+            block_id: block_id.to_string(),
+        });
+    }
+
+    /// The debugger holds the strand at `block_id`, or lets it go.
+    pub(crate) fn held(&self, block_id: &str, held: bool) {
+        note(match held {
+            true => BlockEvent::Paused {
+                at: self.strand(),
+                block_id: block_id.to_string(),
+            },
+            false => BlockEvent::Resumed { at: self.strand() },
+        });
     }
 
     fn at_locked(&self, active: &mut [(u64, ActiveBlock)], block_id: &str) {
@@ -66,6 +108,7 @@ impl Drop for Tracker {
         };
         let (_, block) = active.remove(pos);
         REVISION.fetch_add(1, Ordering::Relaxed);
+        note(BlockEvent::Ended { at: self.strand() });
         let last = !active.iter().any(|(_, b)| b.macro_id == block.macro_id);
         drop(active);
         if last {
