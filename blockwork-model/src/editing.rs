@@ -8,8 +8,8 @@
 
 use blockstitch_core::editor::{
     Created, EditCommand, EditError, EditOutcome, EditSession, History, PathStep, ValueBuffers,
-    ValueDestination, ValueLocation, apply_buffer_effects, drop_strand_buffers,
-    prune_value_buffers, retain_live_buffers,
+    ValueLocation, apply_buffer_effects, canvas_edit, drop_strand_buffers, prune_value_buffers,
+    retain_live_buffers,
 };
 use blockstitch_core::graph::{DictEntry, ListItem};
 use serde::de::DeserializeOwned;
@@ -152,6 +152,10 @@ pub fn dispatch<D: Document>(doc: &mut D, cmd: &str, args: &Json) -> Option<Resu
     if targets_reporter_branch(args) {
         return Some(reporter_branch(doc, cmd, args));
     }
+    // Gestures every host spells alike; keystrokes coalesce into one step.
+    if let Some(edit) = canvas_edit::<InstructionKind>(cmd, args) {
+        return Some(edit.and_then(|edit| edit.run(|command| run_edit(doc, command))));
+    }
     let result = match cmd {
         "add_strand" => (|| {
             let instruction: Option<InstructionDto> = arg(args, "instruction")?;
@@ -235,19 +239,6 @@ pub fn dispatch<D: Document>(doc: &mut D, cmd: &str, args: &Json) -> Option<Resu
             edit_instruction(doc, id, path, instruction(&arg(args, "instruction")?)?);
             Ok(Json::Null)
         })(),
-        "remove_instruction" => (|| {
-            let count: Option<usize> = arg(args, "count")?;
-            // A path addressing nothing costs no undo step and isn't an error.
-            let _ = run_edit(
-                doc,
-                EditCommand::RemoveInstructions {
-                    strand_id: arg(args, "strandId")?,
-                    path: arg(args, "path")?,
-                    count: count.unwrap_or(1),
-                },
-            );
-            Ok(Json::Null)
-        })(),
         "copy_instructions" => (|| {
             let (id, path): (String, Vec<PathStep>) = (arg(args, "strandId")?, arg(args, "path")?);
             let mac = doc.parts().open.ok_or(NO_MACRO)?;
@@ -266,44 +257,9 @@ pub fn dispatch<D: Document>(doc: &mut D, cmd: &str, args: &Json) -> Option<Resu
                 &fragment,
             )?)
         })(),
-        "duplicate_instruction" => (|| {
-            let edit = EditCommand::DuplicateInstruction {
-                strand_id: arg(args, "strandId")?,
-                path: arg(args, "path")?,
-            };
-            run_edit(doc, edit).map_err(String::from)?;
-            Ok(Json::Null)
-        })(),
-
-        "edit_value_field" => (|| {
-            let edit = EditCommand::EditFieldText {
-                location: arg(args, "location")?,
-                text: arg(args, "text")?,
-            };
-            // Keystrokes into one field coalesce into one undo step; a
-            // location that no longer resolves is quietly ignored.
-            let _ = run_edit(doc, edit);
-            Ok(Json::Null)
-        })(),
         "take_value" => (|| to_json(take_value(doc, &arg(args, "location")?)?))(),
         "put_value" => (|| {
             put_value(doc, &arg(args, "location")?, arg(args, "value")?);
-            Ok(Json::Null)
-        })(),
-        "move_value" => (|| {
-            let to = match arg::<Option<ValueLocation>>(args, "to")? {
-                Some(to) => ValueDestination::Slot(to),
-                None => ValueDestination::Canvas {
-                    x: arg::<Option<i32>>(args, "x")?.unwrap_or(0),
-                    y: arg::<Option<i32>>(args, "y")?.unwrap_or(0),
-                    origin_block_id: arg(args, "originBlockId")?,
-                },
-            };
-            let edit = EditCommand::MoveValue {
-                from: arg(args, "from")?,
-                to,
-            };
-            run_edit(doc, edit).map_err(String::from)?;
             Ok(Json::Null)
         })(),
         "create_floating_value" => (|| {
@@ -1155,6 +1111,7 @@ pub fn delete_block<D: Document>(doc: &mut D, block_id: &str) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use blockstitch_core::editor::CANVAS_EDIT_COMMANDS;
     use serde_json::json;
 
     /// A host with no hooks, counting saves.
@@ -1222,6 +1179,177 @@ mod tests {
         assert!(!d.history.can_undo());
     }
 
+    fn graph_json(d: &Doc) -> Json {
+        serde_json::to_value(&d.mac.as_ref().unwrap().graph).unwrap()
+    }
+
+    fn wait(id: &str, duration: Json) -> Json {
+        json!({"id": id, "type": "Wait", "duration": duration})
+    }
+
+    fn reporter() -> Json {
+        serde_json::to_value(Value::Call {
+            block_id: "custom".into(),
+            args: vec![],
+            branches: vec![],
+            saved: Box::new(Value::number(0.0)),
+        })
+        .unwrap()
+    }
+
+    fn branch_id(location: Json) -> String {
+        format!(
+            "{}{}",
+            blockstitch_core::editor::REPORTER_BRANCH_PREFIX,
+            json!({"location": location, "slot": 0})
+        )
+    }
+
+    fn at(index: usize) -> Json {
+        json!([{"index": index, "slot": null}])
+    }
+
+    /// A reporter parked on canvas whose branch holds a Wait timed by a
+    /// second reporter, whose own branch holds a Wait.
+    fn nested(d: &mut Doc) -> (String, String) {
+        let floating = run(
+            d,
+            "create_floating_value",
+            json!({"x": 0, "y": 0, "value": reporter()}),
+        )
+        .unwrap();
+        let outer = branch_id(json!({"kind": "Floating", "floating_id": floating, "path": []}));
+        let add = json!({"strandId": outer, "path": at(0), "instruction": wait("w1", reporter())});
+        run(d, "add_instruction", add).unwrap();
+        let inner = branch_id(json!({
+            "kind": "Field", "strand_id": outer, "index": at(0),
+            "field_id": "WaitDuration", "path": []
+        }));
+        let duration = json!({"kind": "Number", "value": 1});
+        let add = json!({"strandId": inner, "path": at(0), "instruction": wait("w2", duration)});
+        run(d, "add_instruction", add).unwrap();
+        (outer, inner)
+    }
+
+    #[test]
+    fn nested_reporter_branch_edits_are_one_undo_step_each() {
+        let mut d = doc();
+        let (_, inner) = nested(&mut d);
+        let field = json!({
+            "kind": "Field", "strand_id": inner, "index": at(0),
+            "field_id": "WaitDuration", "path": []
+        });
+        let before = graph_json(&d);
+        run(
+            &mut d,
+            "edit_value_field",
+            json!({"location": field, "text": "25"}),
+        )
+        .unwrap();
+        let after = graph_json(&d);
+        assert!(after.to_string().contains("25"), "{after}");
+        run(&mut d, "undo", json!({})).unwrap();
+        assert_eq!(graph_json(&d), before);
+        run(&mut d, "redo", json!({})).unwrap();
+        assert_eq!(graph_json(&d), after);
+    }
+
+    #[test]
+    fn a_rejected_reporter_branch_edit_costs_no_undo_step() {
+        let mut d = doc();
+        let (_, inner) = nested(&mut d);
+        let before = graph_json(&d);
+        let saves = d.saves;
+        let header = json!({"strandId": inner, "path": at(0), "instruction": {"id": "h", "type": "WhenRan"}});
+        assert!(run(&mut d, "add_instruction", header).is_err());
+        let duplicate = json!({"strandId": inner, "path": at(5)});
+        assert!(run(&mut d, "duplicate_instruction", duplicate).is_err());
+        assert_eq!(graph_json(&d), before);
+        assert_eq!(d.saves, saves);
+        // The last real step is still the inner block's insertion.
+        run(&mut d, "undo", json!({})).unwrap();
+        assert!(!graph_json(&d).to_string().contains("\"w2\""));
+    }
+
+    #[test]
+    fn copying_inside_a_reporter_branch_is_not_an_edit() {
+        let mut d = doc();
+        let (_, inner) = nested(&mut d);
+        let saves = d.saves;
+        let fragment = run(
+            &mut d,
+            "copy_instructions",
+            json!({"strandId": inner, "path": at(0)}),
+        )
+        .unwrap();
+        assert_eq!(fragment["instructions"][0]["id"], "w2");
+        assert_eq!(d.saves, saves);
+        run(&mut d, "undo", json!({})).unwrap();
+        assert!(!graph_json(&d).to_string().contains("\"w2\""));
+    }
+
+    #[test]
+    fn a_pasted_fragment_gets_fresh_ids_in_one_undo_step() {
+        let mut d = doc();
+        let id = run(
+            &mut d,
+            "add_strand",
+            json!({"instruction": wait("w", json!({"kind": "Number", "value": 1}))}),
+        )
+        .unwrap();
+        let fragment = run(
+            &mut d,
+            "copy_instructions",
+            json!({"strandId": id, "path": at(0)}),
+        )
+        .unwrap();
+        let before = graph_json(&d);
+        let pasted = run(
+            &mut d,
+            "paste_fragment",
+            json!({"x": 50, "y": 60, "fragment": fragment}),
+        )
+        .unwrap();
+        let mac = d.mac.as_ref().unwrap();
+        let copy = &mac.strand(pasted.as_str().unwrap()).unwrap().instructions[0];
+        assert_ne!(copy.id, "w");
+        assert_eq!(
+            mac.strand(id.as_str().unwrap()).unwrap().instructions[0].id,
+            "w"
+        );
+        run(&mut d, "undo", json!({})).unwrap();
+        assert_eq!(graph_json(&d), before);
+    }
+
+    #[test]
+    fn typed_operand_spelling_survives_the_shared_gesture() {
+        let mut d = doc();
+        let sum = json!({"kind": "Op", "op": "Add", "args": [{"kind": "Number", "value": 1}, {"kind": "Number", "value": 2}]});
+        let id = run(&mut d, "add_strand", json!({"instruction": wait("w", sum)})).unwrap();
+        let field = |path: Json| json!({"kind": "Field", "strand_id": id, "index": at(0), "field_id": "WaitDuration", "path": path});
+        let duration = |d: &Doc| {
+            let mac = d.mac.as_ref().unwrap();
+            match &mac.strand(id.as_str().unwrap()).unwrap().instructions[0].kind {
+                InstructionKind::Wait(value) => value.clone(),
+                _ => panic!(),
+            }
+        };
+        let edit = |d: &mut Doc, path: Json, text: &str| {
+            let args = json!({"location": field(path), "text": text});
+            run(d, "edit_value_field", args).unwrap();
+        };
+        edit(&mut d, json!([0]), "09");
+        let Value::Op { args, .. } = duration(&d) else {
+            panic!()
+        };
+        assert_eq!(args[0], Value::text("09"));
+        edit(&mut d, json!([]), "07");
+        assert_eq!(duration(&d), Value::number(7.0));
+        // A quiet gesture at a block that is gone answers null.
+        let gone = json!({"location": {"kind": "Floating", "floating_id": "nope", "path": []}, "text": "1"});
+        assert_eq!(run(&mut d, "edit_value_field", gone), Ok(Json::Null));
+    }
+
     #[test]
     fn other_commands_are_left_to_the_host() {
         assert!(dispatch(&mut doc(), "run_macro", &json!({})).is_none());
@@ -1248,6 +1376,9 @@ mod tests {
                 assert!(COMMANDS.contains(&name), "add `{name}` to COMMANDS");
             }
         }
-        assert_eq!(seen, COMMANDS.len());
+        for name in CANVAS_EDIT_COMMANDS {
+            assert!(COMMANDS.contains(name), "add `{name}` to COMMANDS");
+        }
+        assert_eq!(seen + CANVAS_EDIT_COMMANDS.len(), COMMANDS.len());
     }
 }

@@ -1,8 +1,10 @@
 //! Every command the editor's QML sends by name has an arm in the app's
-//! `src/dispatch.rs` or the shared canvas commands (`blockwork_core::editing`),
+//! `src/dispatch.rs`, the shared canvas commands (`blockwork_core::editing`)
+//! or blockstitch's shared gestures (`canvas_edit`),
 //! and every argument key it sends in an object literal is one that arm reads,
 //! so a typo fails here rather than at run time.
 
+use blockstitch_core::editor::CANVAS_EDIT_ARGS;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -86,9 +88,15 @@ fn arms() -> Vec<(Vec<String>, String)> {
     arms
 }
 
-/// Every command name some dispatcher matches.
+/// Every command name some dispatcher matches, and the gestures
+/// blockstitch translates for both.
 fn dispatched() -> BTreeSet<String> {
-    arms().into_iter().flat_map(|(names, _)| names).collect()
+    let shared = CANVAS_EDIT_ARGS.iter().map(|(name, _)| name.to_string());
+    arms()
+        .into_iter()
+        .flat_map(|(names, _)| names)
+        .chain(shared)
+        .collect()
 }
 
 #[test]
@@ -217,6 +225,10 @@ fn read_keys() -> std::collections::HashMap<String, Option<BTreeSet<String>>> {
         for name in names {
             keys.insert(name, read.clone());
         }
+    }
+    for (name, read) in CANVAS_EDIT_ARGS {
+        let read = read.iter().map(|key| key.to_string()).collect();
+        keys.insert(name.to_string(), Some(read));
     }
     keys
 }
