@@ -149,6 +149,7 @@ pub(crate) fn get_state(state: &SharedState) -> Result<StateDto, String> {
 }
 
 pub(crate) mod agent;
+mod agent_gamepad;
 mod debugging;
 mod editing;
 mod files;

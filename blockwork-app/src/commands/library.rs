@@ -472,6 +472,7 @@ pub(crate) fn set_macro_max_loop_iterations(
 /// the trigger watchers until `resume_triggers`.
 pub(crate) fn emergency_stop(state: &SharedState, app: &AppHandle) {
     let cleared = blockwork_core::macros::run_registry::stop_all();
+    super::agent_gamepad::release();
     tracing::info!(cleared, "Emergency stop");
     blockwork_core::run_log::error(
         &blockwork_core::run_log::Source::app("Blockwork"),

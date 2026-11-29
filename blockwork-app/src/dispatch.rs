@@ -46,6 +46,14 @@ impl Backend {
                 arg(&args, "enabled")?,
             )
             .map(|_| Value::Null),
+            "set_agent_enabled" => {
+                commands::set_agent_enabled(&self.state, &self.app, arg(&args, "enabled")?)
+                    .map(|_| Value::Null)
+            }
+            "set_agent_input_allowed" => {
+                commands::set_agent_input_allowed(&self.state, &self.app, arg(&args, "enabled")?)
+                    .map(|_| Value::Null)
+            }
             "set_ui_automation_enabled" => {
                 commands::set_ui_automation_enabled(&self.state, &self.app, arg(&args, "enabled")?)
                     .map(|_| Value::Null)

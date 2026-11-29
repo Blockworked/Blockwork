@@ -166,6 +166,8 @@ pub(crate) struct StateDto {
     pub(crate) controller_deadzone: f64,
     pub(crate) virtual_gamepad_enabled: bool,
     pub(crate) ui_automation_enabled: bool,
+    pub(crate) agent_enabled: bool,
+    pub(crate) agent_input_allowed: bool,
 
     pub(crate) onboarding_done: bool,
     pub(crate) palette_layout: String,
@@ -557,6 +559,8 @@ pub(crate) fn build_state_dto(s: &AppState) -> StateDto {
         controller_deadzone: s.controller_deadzone,
         virtual_gamepad_enabled: s.virtual_gamepad_enabled,
         ui_automation_enabled: s.ui_automation_enabled,
+        agent_enabled: s.agent_enabled,
+        agent_input_allowed: s.agent_input_allowed,
         onboarding_done: s.onboarding_done,
         palette_layout: s.palette_layout.clone(),
         key_capture,

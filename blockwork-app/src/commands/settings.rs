@@ -535,6 +535,32 @@ pub(crate) fn set_virtual_gamepad_enabled(
         |st| st.virtual_gamepad_enabled = Some(enabled),
     )
 }
+/// Lets the agent CLI/MCP talk to the daemon at all.
+pub(crate) fn set_agent_enabled(
+    state: &SharedState,
+    app: &AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    save_setting(
+        state,
+        app,
+        |s| s.agent_enabled = enabled,
+        |st| st.agent_enabled = Some(enabled),
+    )
+}
+/// Lets the agent press keys, move the mouse and drive the virtual controller.
+pub(crate) fn set_agent_input_allowed(
+    state: &SharedState,
+    app: &AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    save_setting(
+        state,
+        app,
+        |s| s.agent_input_allowed = enabled,
+        |st| st.agent_input_allowed = Some(enabled),
+    )
+}
 pub(crate) fn set_ui_automation_enabled(
     state: &SharedState,
     app: &AppHandle,

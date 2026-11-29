@@ -122,7 +122,7 @@ fn real_main(args: Vec<String>) -> i32 {
             }
         }
         "agent" => {
-            // `agent input on|off` and `agent channel on|off`.
+            // `agent input off` and `agent channel off`; turning on is Settings only.
             let ok = args.len() == 3 && (args[2] == "on" || args[2] == "off");
             if !ok {
                 eprintln!("Usage: blockwork-agent agent (input|channel) (on|off)");
@@ -133,7 +133,13 @@ fn real_main(args: Vec<String>) -> i32 {
                 "channel" => "agent_enabled",
                 _ => return 1,
             };
-            let value = json!(args[2] == "on");
+            if args[2] == "on" {
+                eprintln!(
+                    "the agent can't turn on its own access: turn it on in Blockwork's Settings > Integrations"
+                );
+                return 1;
+            }
+            let value = json!(false);
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()

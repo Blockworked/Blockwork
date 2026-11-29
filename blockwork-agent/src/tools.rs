@@ -119,7 +119,7 @@ fn table() -> Vec<ToolDef> {
             "agent_set_global_settings",
             "set_global_settings",
             "set-global-settings",
-            "Set global settings (incl. agent gates)",
+            "Set global settings. The agent gates can only be turned off here; the user turns them on in Settings",
             obj(&[])
         ),
         tool!(
@@ -541,6 +541,61 @@ fn table() -> Vec<ToolDef> {
                 },
                 "required": ["button", "action"]
             })
+        ),
+        tool!(
+            "agent_gamepad_button",
+            "gamepad_button",
+            "gamepad-button",
+            "Virtual controller button (South, East, North, West, LeftShoulder, RightShoulder, LeftStick, RightStick, Select, Start, Mode, DPadUp/Down/Left/Right). action click (default, hold_ms >= 50), press or release; press holds across calls until release or gamepad_reset. Needs Virtual controller output on; gated + arbitrated",
+            json!({
+                "type": "object",
+                "properties": {
+                    "button": {"type": "string"}, "action": {"type": "string"},
+                    "hold_ms": {"type": "integer"},
+                    "force": {"type": "boolean"},
+                    "expect": {"type": "string"}
+                },
+                "required": ["button"]
+            })
+        ),
+        tool!(
+            "agent_gamepad_stick",
+            "gamepad_stick",
+            "gamepad-stick",
+            "Set a virtual controller stick (left/right) to x, y in -1..1, y up. With hold_ms (max 10000) it recenters after; without, it stays until moved or gamepad_reset",
+            json!({
+                "type": "object",
+                "properties": {
+                    "stick": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"},
+                    "hold_ms": {"type": "integer"},
+                    "force": {"type": "boolean"},
+                    "expect": {"type": "string"}
+                },
+                "required": ["stick", "x", "y"]
+            })
+        ),
+        tool!(
+            "agent_gamepad_trigger",
+            "gamepad_trigger",
+            "gamepad-trigger",
+            "Set a virtual controller trigger (left/right) to amount 0..1. With hold_ms it releases after; without, it stays until changed or gamepad_reset",
+            json!({
+                "type": "object",
+                "properties": {
+                    "trigger": {"type": "string"}, "amount": {"type": "number"},
+                    "hold_ms": {"type": "integer"},
+                    "force": {"type": "boolean"},
+                    "expect": {"type": "string"}
+                },
+                "required": ["trigger", "amount"]
+            })
+        ),
+        tool!(
+            "agent_gamepad_reset",
+            "gamepad_reset",
+            "gamepad-reset",
+            "Put the virtual controller back to neutral and release it (emergency_stop does this too)",
+            obj(&[])
         ),
         tool!(
             "agent_window_action",

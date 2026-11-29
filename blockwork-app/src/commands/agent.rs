@@ -12,7 +12,7 @@ use blockwork_core::screen;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-fn err(code: &str, message: impl Into<String>) -> String {
+pub(super) fn err(code: &str, message: impl Into<String>) -> String {
     let message = message.into();
     serde_json::to_string(&blockwork_protocol::AgentError {
         code: code.to_string(),
@@ -27,7 +27,7 @@ fn not_found(m: impl Into<String>) -> String {
 fn conflict(m: impl Into<String>) -> String {
     err("CONFLICT", m)
 }
-fn bad_args(m: impl Into<String>) -> String {
+pub(super) fn bad_args(m: impl Into<String>) -> String {
     err("BAD_ARGS", m)
 }
 fn busy(m: impl Into<String>) -> String {
@@ -43,7 +43,7 @@ fn arg_str(args: &Value, name: &str) -> Result<String, String> {
         .map(str::to_string)
         .ok_or_else(|| bad_args(format!("missing '{name}'")))
 }
-fn opt_str(args: &Value, name: &str) -> String {
+pub(super) fn opt_str(args: &Value, name: &str) -> String {
     args.get(name)
         .and_then(|v| v.as_str())
         .unwrap_or("")
@@ -52,7 +52,7 @@ fn opt_str(args: &Value, name: &str) -> String {
 fn opt_u64(args: &Value, name: &str) -> Option<u64> {
     args.get(name).and_then(|v| v.as_u64())
 }
-fn opt_bool(args: &Value, name: &str) -> bool {
+pub(super) fn opt_bool(args: &Value, name: &str) -> bool {
     args.get(name).and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
@@ -179,22 +179,22 @@ fn update_macro(
     Ok(json!({"ok": true, "id": id, "revision": revision(state, &id)}))
 }
 
-fn input_gate(state: &SharedState) -> Result<(), String> {
+pub(super) fn input_gate(state: &SharedState) -> Result<(), String> {
     let s = state.lock().map_err(|e| e.to_string())?;
     if !s.agent_enabled {
         return Err(forbidden(
-            "agent channel is disabled; enable it in Settings or with BLOCKWORK_AGENT=1",
+            "agent access is off: turn on Agent access in Settings > Integrations, or set BLOCKWORK_AGENT=1",
         ));
     }
     if !s.agent_input_allowed {
         return Err(forbidden(
-            "agent input is disabled; enable agent_input_allowed in Settings",
+            "agent input is off: turn on Agent input in Settings > Integrations",
         ));
     }
     Ok(())
 }
 
-fn arbiter(state: &SharedState, force: bool) -> Result<(), String> {
+pub(super) fn arbiter(state: &SharedState, force: bool) -> Result<(), String> {
     // Cheap arbiter: refuse while any input-driving macro runs, unless forced.
     if force {
         return Ok(());
@@ -235,7 +235,7 @@ fn emulator_do(
 /// Desktop calls (screen capture, windows, kwin zbus) block and must not run
 /// on the async worker - zbus `Connection::session` block_ons, which panics
 /// on a runtime thread. Same pattern as `preview_value`.
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tokio::task::spawn_blocking(f)
@@ -263,7 +263,7 @@ async fn ensure_absolute_support(state: &SharedState, app: &AppHandle) -> Result
 /// Refuses input unless the focused window matches `expect` (a title/app
 /// substring). This is the guard against delivering keystrokes into the
 /// wrong application: every act verb validates before the emulator fires.
-async fn guard_focus(expect: &str) -> Result<(), String> {
+pub(super) async fn guard_focus(expect: &str) -> Result<(), String> {
     if expect.trim().is_empty() {
         return Ok(());
     }
@@ -428,6 +428,12 @@ pub(crate) async fn dispatch_agent(
         "agent_set_global_settings" => {
             let enabled = args.get("agent_enabled").and_then(|v| v.as_bool());
             let input_allowed = args.get("agent_input_allowed").and_then(|v| v.as_bool());
+            // The agent may lower its own gates but never raise them.
+            if enabled == Some(true) || input_allowed == Some(true) {
+                return Err(forbidden(
+                    "the agent can't turn on its own access: turn it on in Settings > Integrations",
+                ));
+            }
             let mut st = blockwork_core::config::load_settings();
             if let Some(v) = enabled {
                 st.agent_enabled = Some(v);
@@ -1393,6 +1399,9 @@ pub(crate) async fn dispatch_agent(
                 json!({"ok": true, "app": name, "command": command, "after": observe_focus_and_cursor().await}),
             )
         }
+        gamepad if gamepad.starts_with("agent_gamepad_") => {
+            super::agent_gamepad::dispatch(state, gamepad, args).await
+        }
         _ => Err(bad_args(format!("unknown agent command '{cmd}'"))),
     }
 }
@@ -1411,6 +1420,26 @@ mod tests {
             .build()
             .unwrap();
         runtime.block_on(allowlist_matches_handler_table_async())
+    }
+
+    #[test]
+    fn agent_cannot_raise_its_own_gates() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let dir =
+                std::env::temp_dir().join(format!("blockwork-agent-gates-{}", std::process::id()));
+            let backend = Backend::for_tests(dir);
+            for key in ["agent_enabled", "agent_input_allowed"] {
+                let e = backend
+                    .dispatch_agent("agent_set_global_settings", json!({key: true}))
+                    .await
+                    .unwrap_err();
+                assert!(e.contains("FORBIDDEN"), "{key}: {e}");
+            }
+        })
     }
 
     async fn allowlist_matches_handler_table_async() {

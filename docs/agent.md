@@ -187,7 +187,7 @@ UI; the API-level `error` field becomes an object on agent replies.
 | Canvas | `agent_add_strand`, `agent_remove_strand`, `agent_add_block`, `agent_edit_block`, `agent_remove_block`, `agent_move_block`, `agent_find_blocks`, `agent_add_comment`, `agent_remove_comment`, `agent_create_variable`, `agent_rename_variable`, `agent_delete_variable`, `agent_set_variable_value`, `agent_set_list_items`, `agent_create_list`, `agent_rename_list`, `agent_delete_list`, `agent_replace_canvas`, `agent_undo`, `agent_redo` |
 | Run | `agent_run_macro`, `agent_stop_macro`, `agent_stop_all`, `agent_run_status`, `agent_run_log`, `agent_trace`, `agent_emergency_stop`, `agent_resume_triggers` |
 | See | `agent_screenshot`, `agent_ocr`, `agent_find_image`, `agent_pixel`, `agent_cursor`, `agent_windows`, `agent_active_window`, `agent_window_bounds` |
-| Act | `agent_move_mouse`, `agent_move_mouse_rel`, `agent_click`, `agent_scroll`, `agent_key`, `agent_type_text`, `agent_button`, `agent_window_action`, `agent_window_move`, `agent_clipboard_get`, `agent_clipboard_set`, `agent_notify`, `agent_list_apps`, `agent_launch_app` |
+| Act | `agent_move_mouse`, `agent_move_mouse_rel`, `agent_click`, `agent_scroll`, `agent_key`, `agent_type_text`, `agent_button`, `agent_gamepad_button`, `agent_gamepad_stick`, `agent_gamepad_trigger`, `agent_gamepad_reset`, `agent_window_action`, `agent_window_move`, `agent_clipboard_get`, `agent_clipboard_set`, `agent_notify`, `agent_list_apps`, `agent_launch_app` |
 
 Library notes: `agent_run_macro` takes `id` first and accepts `name` as
 resolution only (same `find_id` rule: exact, case-insensitive, then id;
@@ -213,6 +213,10 @@ mid-macro. That is prevented by an arbiter:
   releasing; `action: press` / `action: release` hold a key across calls.
 - `agent_button` `action: press` holds the button down until a later
   `action: release` call; `action: click` is an immediate press+release.
+- The `agent_gamepad_*` tools drive the virtual controller through the same
+  lease as the gamepad blocks, so a running macro and the agent never share it.
+  They need Virtual controller output on. Holds cap at 10 s; emergency stop,
+  turning the setting off or `agent_gamepad_reset` returns it to neutral.
 - `agent_move_mouse_rel` (`dx`, `dy`) needs no portal grant and is the only
   way to look around in pointer-lock games (e.g. Hytale), where absolute
   reads report `ok` but the cursor cannot move.
@@ -240,12 +244,15 @@ Seeing:
 
 ## Safety
 
-- Agent channel: persisted `agent_enabled` in `AppSettings`, toggled in the
-  editor Settings page or via CLI. `BLOCKWORK_AGENT=1` overrides per process.
-  A tray daemon picks the setting up on the next handshake.
+- Agent channel: persisted `agent_enabled` in `AppSettings`, turned on with
+  Agent access in Settings > Integrations. `BLOCKWORK_AGENT=1` overrides per
+  process. A tray daemon picks the setting up on the next handshake.
 - Input synthesis: separate persisted `agent_input_allowed`, default off,
-  toggled in the same place. `agent_enabled` alone does not enable clicks or
-  typing. Every harness action is run-logged with source `agent`.
+  turned on with Agent input in the same place. `agent_enabled` alone does not
+  enable clicks, typing or the virtual controller. Every harness action is
+  run-logged with source `agent`.
+- Only the user raises either gate. `agent_set_global_settings` and the CLI
+  can turn them off but refuse to turn them on.
 - Agent-created macros start restricted (`permissions: Some(vec![])`),
   reusing `GUARDED`. This is unrelated to the input gate above and both apply.
 - `agent_emergency_stop` + `agent_resume_triggers` are exposed for any
@@ -276,7 +283,7 @@ blockwork-agent ocr [--region x,y,w,h] | find-image <png|path>
 blockwork-agent click <x,y> | move <x,y> | scroll <n> | key <combo> | type <text>
 blockwork-agent windows|active-window|focus-window <title>
 blockwork-agent clipboard get|set <text> | notify <title> <msg> | apps
-blockwork-agent agent input on|off | agent channel on|off
+blockwork-agent agent input off | agent channel off
 blockwork-agent mcp    (execs the MCP server mode)
 blockwork-agent version
 ```

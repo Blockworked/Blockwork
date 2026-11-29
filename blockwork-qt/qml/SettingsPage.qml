@@ -369,6 +369,12 @@ Item {
                             SettingsRow { title: qsTr("Virtual controller output"); detail: qsTr("Create a virtual gamepad for playback. Currently requires Linux and /dev/uinput access.")
                                 StitchSwitch { Accessible.name: qsTr("Virtual controller output"); checked: appState.virtual_gamepad_enabled === true; onToggled: checked => root.invoke("set_virtual_gamepad_enabled", {enabled: checked}) }
                             }
+                            SettingsRow { title: qsTr("Agent access"); detail: qsTr("Let AI agents and scripts use blockwork-agent to read, edit and run your macros and see the screen.")
+                                StitchSwitch { Accessible.name: qsTr("Agent access"); checked: appState.agent_enabled === true; onToggled: checked => root.invoke("set_agent_enabled", {enabled: checked}) }
+                            }
+                            SettingsRow { title: qsTr("Agent input"); detail: qsTr("Let the agent press keys, move and click the mouse, and drive the virtual controller. Needs agent access.")
+                                StitchSwitch { Accessible.name: qsTr("Agent input"); enabled: appState.agent_enabled === true; checked: appState.agent_input_allowed === true; onToggled: checked => root.invoke("set_agent_input_allowed", {enabled: checked}) }
+                            }
                             SettingsRow { title: qsTr("Native UI automation"); detail: qsTr("Read and control desktop app elements through accessibility (AT-SPI on Linux, UI Automation on Windows). Imported macros still need permission.")
                                 StitchSwitch { Accessible.name: qsTr("Native UI automation"); checked: appState.ui_automation_enabled === true; onToggled: checked => root.invoke("set_ui_automation_enabled", {enabled: checked}) }
                             }
