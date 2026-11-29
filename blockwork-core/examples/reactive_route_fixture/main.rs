@@ -2,6 +2,8 @@
 #[cfg(target_os = "linux")]
 mod external;
 mod fixture;
+mod macro_fixture;
+mod macro_route;
 mod route;
 
 use blockwork_core::detect::{Query, Sort, bounded::ObservationWorker};
@@ -132,9 +134,19 @@ fn suite() -> Result<Vec<Report>, String> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(target_os = "linux")]
-    if let Some(mode) = std::env::args_os().nth(1) {
+    let mut args = std::env::args_os().skip(1);
+    if let Some(mode) = args.next() {
+        if mode == "--macro" {
+            return macro_fixture::run();
+        }
+        if mode == "--macro-json" {
+            let detector = args.next().ok_or("Specify the fixture detector URL")?;
+            return macro_fixture::export(detector.to_str().ok_or("Invalid detector URL")?);
+        }
+        #[cfg(target_os = "linux")]
         return external::dispatch(&mode);
+        #[cfg(not(target_os = "linux"))]
+        return Err("Unknown fixture mode".into());
     }
     let reports = suite()?;
     println!("{}", serde_json::to_string_pretty(&reports)?);
@@ -148,9 +160,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn pixel_route_arrives_recovers_and_stops_safely() {
+    fn standalone_and_macro_routes_arrive_recover_and_stop_safely() {
         for report in super::suite().unwrap() {
             assert!(report.passed, "{report:?}");
         }
+        super::macro_fixture::run().unwrap();
     }
 }

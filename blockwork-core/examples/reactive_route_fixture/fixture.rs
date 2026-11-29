@@ -61,6 +61,7 @@ pub struct Fixture {
     stall: Arc<AtomicBool>,
     pub scenario: Scenario,
     started: Instant,
+    occlusion: Duration,
 }
 
 impl Fixture {
@@ -82,7 +83,13 @@ impl Fixture {
             stall: Arc::new(AtomicBool::new(false)),
             scenario,
             started,
+            occlusion: Duration::from_millis(70),
         }
+    }
+
+    pub fn with_occlusion_duration(mut self, duration: Duration) -> Self {
+        self.occlusion = duration;
+        self
     }
 
     pub fn capture(&self) -> (Rect, Shot) {
@@ -158,7 +165,7 @@ impl Fixture {
                     scene.center = 112;
                 }
                 Scenario::Occlusion if scene.occluded_until.is_none() => {
-                    scene.occluded_until = Some(Instant::now() + Duration::from_millis(70));
+                    scene.occluded_until = Some(Instant::now() + self.occlusion);
                 }
                 Scenario::Lost if scene.occluded_until.is_none() => {
                     scene.occluded_until = Some(Instant::now() + crate::route::RUN_LIMIT);

@@ -172,12 +172,12 @@ thread_local! {
 
 /// Installs a capture source for the calling thread, returning what it
 /// replaced. `None` puts the desktop back. The source is asked for a frame on
-/// every capture; it is not reused like a live shot.
+/// every capture. Macro strands started here inherit the source.
 pub fn set_frame_source(source: Option<Arc<dyn FrameSource>>) -> Option<Arc<dyn FrameSource>> {
     INSTALLED.with(|slot| std::mem::replace(&mut *slot.borrow_mut(), source))
 }
 
-fn installed_source() -> Option<Arc<dyn FrameSource>> {
+pub(crate) fn installed_source() -> Option<Arc<dyn FrameSource>> {
     INSTALLED.with(|slot| slot.borrow().clone())
 }
 

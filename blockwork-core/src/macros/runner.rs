@@ -492,10 +492,14 @@ impl Spawner {
             max_loop_iterations: self.max_loop_iterations,
             wait_offset: self.scheduled_waits.then_some(Duration::ZERO),
         };
+        let capture_source = crate::screen::installed_source();
         std::thread::Builder::new()
             .name(name)
             .stack_size(STRAND_STACK_SIZE)
-            .spawn(move || run_strand(run, body))
+            .spawn(move || {
+                crate::screen::set_frame_source(capture_source);
+                run_strand(run, body);
+            })
             .inspect_err(|e| warn!("Failed to start a strand: {e}"))
             .ok()
     }
@@ -848,13 +852,18 @@ fn run_entries(mac: Macro, pick: impl Fn(&Strand) -> bool, options: RunOptions) 
     }
     // Every entry strand gets its own thread, including the first, so
     // deep recursion errors out on a known stack instead of aborting.
+    let capture_source = crate::screen::installed_source();
     std::thread::scope(|scope| {
         for (instructions, stop) in entry_strands {
             let mut run = run.clone();
             run.stop_flag = Some(stop);
+            let capture_source = capture_source.clone();
             let spawned = std::thread::Builder::new()
                 .stack_size(STRAND_STACK_SIZE)
-                .spawn_scoped(scope, move || run_strand(run, instructions));
+                .spawn_scoped(scope, move || {
+                    crate::screen::set_frame_source(capture_source);
+                    run_strand(run, instructions);
+                });
             if let Err(e) = spawned {
                 warn!("Failed to start a strand thread: {e}");
             }

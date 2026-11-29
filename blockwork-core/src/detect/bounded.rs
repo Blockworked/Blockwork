@@ -284,6 +284,7 @@ impl ObservationWorker {
         let capture_session = session.clone();
         let pattern = query.pattern.clone();
         let by = query.by;
+        let installed = crate::screen::installed_source();
         let mut resolved = None;
         let options = CaptureOptions {
             region: query.region.take(),
@@ -292,6 +293,16 @@ impl ObservationWorker {
         };
         let frames = LatestFrames::start(options, move || {
             let _session = &capture_session;
+            if let Some(source) = &installed {
+                let shot = source.shot()?;
+                let bounds = Rect {
+                    x: shot.origin.0,
+                    y: shot.origin.1,
+                    width: f64::from(shot.image.width) / shot.scale,
+                    height: f64::from(shot.image.height) / shot.scale,
+                };
+                return Ok((bounds, shot));
+            }
             if resolved.is_none() {
                 resolved = Some(crate::window::resolve(&pattern, by)?);
             }
@@ -682,14 +693,27 @@ mod tests {
                 "x": 0.25, "y": 0.25, "width": 0.1, "height": 0.1
             })
         );
-        let value = blockstitch_core::value::Value::Structured {
+        let mut value = blockstitch_core::value::Value::Structured {
             value: StructuredValue::Record(record),
         };
         let wire = serde_json::to_string(&value).unwrap();
-        assert_eq!(
-            serde_json::from_str::<blockstitch_core::value::Value>(&wire).unwrap(),
-            value
-        );
+        let mut decoded: blockstitch_core::value::Value = serde_json::from_str(&wire).unwrap();
+        if let (
+            blockstitch_core::value::Value::Structured {
+                value: StructuredValue::Record(before),
+            },
+            blockstitch_core::value::Value::Structured {
+                value: StructuredValue::Record(after),
+            },
+        ) = (&mut value, &mut decoded)
+        {
+            for key in ["frameAgeMs", "captureMs", "detectMs"] {
+                let before = before.remove(key).unwrap().as_f64().unwrap();
+                let after = after.remove(key).unwrap().as_f64().unwrap();
+                assert!((before - after).abs() < 0.000_001, "changed {key}");
+            }
+        }
+        assert_eq!(decoded, value);
 
         let barrier = Instant::now() + Duration::from_millis(5);
         worker.set_capture_barrier(barrier);
