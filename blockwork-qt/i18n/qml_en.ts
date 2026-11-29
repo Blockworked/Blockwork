@@ -45,7 +45,7 @@
 <context>
     <name>EditorPage</name>
     <message numerus="yes">
-        <location filename="../qml/EditorPage.qml" line="499"/>
+        <location filename="../qml/EditorPage.qml" line="538"/>
         <source>Paused before &quot;%1&quot; (%n strand(s) waiting)</source>
         <translation>
             <numerusform>Paused before &quot;%1&quot; (%n strand waiting)</numerusform>
@@ -53,7 +53,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/EditorPage.qml" line="660"/>
+        <location filename="../qml/EditorPage.qml" line="697"/>
         <source>Delete %n block(s)</source>
         <translation>
             <numerusform>Delete %n block</numerusform>
@@ -175,6 +175,17 @@
         <translation>
             <numerusform>%n pack</numerusform>
             <numerusform>%n packs</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>WindowDesigner</name>
+    <message numerus="yes">
+        <location filename="../qml/WindowDesigner.qml" line="424"/>
+        <source>%n action block(s). Edit actions on the block canvas.</source>
+        <translation>
+            <numerusform>%n action block. Edit actions on the block canvas.</numerusform>
+            <numerusform>%n action blocks. Edit actions on the block canvas.</numerusform>
         </translation>
     </message>
 </context>

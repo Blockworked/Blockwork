@@ -115,32 +115,37 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/AppSelectorDialog.qml" line="75"/>
+        <location filename="../qml/AppSelectorDialog.qml" line="77"/>
         <source>Search apps...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/AppSelectorDialog.qml" line="84"/>
+        <location filename="../qml/AppSelectorDialog.qml" line="86"/>
         <source>Loading installed apps...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/AppSelectorDialog.qml" line="98"/>
+        <location filename="../qml/AppSelectorDialog.qml" line="100"/>
         <source>Taking longer than expected - the background service may be busy. Check the console for [blockwork-qt] lines, then retry.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/AppSelectorDialog.qml" line="106"/>
+        <location filename="../qml/AppSelectorDialog.qml" line="108"/>
         <source>No apps found.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/AppSelectorDialog.qml" line="222"/>
+        <location filename="../qml/AppSelectorDialog.qml" line="223"/>
+        <source>Use “%1”</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/AppSelectorDialog.qml" line="229"/>
         <source>Retry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/AppSelectorDialog.qml" line="225"/>
+        <location filename="../qml/AppSelectorDialog.qml" line="232"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -190,422 +195,424 @@
 <context>
     <name>BlockCatalog</name>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="176"/>
-        <location filename="../qml/BlockCatalog.qml" line="180"/>
-        <location filename="../qml/BlockCatalog.qml" line="182"/>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
-        <location filename="../qml/BlockCatalog.qml" line="348"/>
+        <location filename="../qml/BlockCatalog.qml" line="179"/>
+        <location filename="../qml/BlockCatalog.qml" line="183"/>
+        <location filename="../qml/BlockCatalog.qml" line="185"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
+        <location filename="../qml/BlockCatalog.qml" line="364"/>
         <source>x</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="241"/>
+        <location filename="../qml/BlockCatalog.qml" line="245"/>
         <source>Conditions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
         <source>score</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="357"/>
-        <location filename="../qml/BlockCatalog.qml" line="446"/>
-        <location filename="../qml/BlockCatalog.qml" line="556"/>
-        <location filename="../qml/BlockCatalog.qml" line="558"/>
-        <location filename="../qml/BlockCatalog.qml" line="560"/>
-        <location filename="../qml/BlockCatalog.qml" line="562"/>
-        <location filename="../qml/BlockCatalog.qml" line="582"/>
-        <location filename="../qml/BlockCatalog.qml" line="630"/>
-        <location filename="../qml/BlockCatalog.qml" line="648"/>
-        <location filename="../qml/BlockCatalog.qml" line="650"/>
-        <location filename="../qml/BlockCatalog.qml" line="652"/>
+        <location filename="../qml/BlockCatalog.qml" line="373"/>
+        <location filename="../qml/BlockCatalog.qml" line="462"/>
+        <location filename="../qml/BlockCatalog.qml" line="575"/>
+        <location filename="../qml/BlockCatalog.qml" line="577"/>
+        <location filename="../qml/BlockCatalog.qml" line="579"/>
+        <location filename="../qml/BlockCatalog.qml" line="581"/>
+        <location filename="../qml/BlockCatalog.qml" line="601"/>
+        <location filename="../qml/BlockCatalog.qml" line="649"/>
         <location filename="../qml/BlockCatalog.qml" line="667"/>
-        <location filename="../qml/BlockCatalog.qml" line="693"/>
-        <location filename="../qml/BlockCatalog.qml" line="695"/>
-        <location filename="../qml/BlockCatalog.qml" line="698"/>
-        <location filename="../qml/BlockCatalog.qml" line="704"/>
-        <location filename="../qml/BlockCatalog.qml" line="721"/>
-        <location filename="../qml/BlockCatalog.qml" line="722"/>
-        <location filename="../qml/BlockCatalog.qml" line="725"/>
-        <location filename="../qml/BlockCatalog.qml" line="726"/>
-        <location filename="../qml/BlockCatalog.qml" line="740"/>
-        <location filename="../qml/BlockCatalog.qml" line="756"/>
-        <location filename="../qml/BlockCatalog.qml" line="775"/>
+        <location filename="../qml/BlockCatalog.qml" line="669"/>
+        <location filename="../qml/BlockCatalog.qml" line="671"/>
+        <location filename="../qml/BlockCatalog.qml" line="686"/>
+        <location filename="../qml/BlockCatalog.qml" line="766"/>
+        <location filename="../qml/BlockCatalog.qml" line="773"/>
+        <location filename="../qml/BlockCatalog.qml" line="776"/>
+        <location filename="../qml/BlockCatalog.qml" line="780"/>
+        <location filename="../qml/BlockCatalog.qml" line="785"/>
+        <location filename="../qml/BlockCatalog.qml" line="799"/>
+        <location filename="../qml/BlockCatalog.qml" line="816"/>
+        <location filename="../qml/BlockCatalog.qml" line="817"/>
+        <location filename="../qml/BlockCatalog.qml" line="820"/>
+        <location filename="../qml/BlockCatalog.qml" line="821"/>
+        <location filename="../qml/BlockCatalog.qml" line="835"/>
+        <location filename="../qml/BlockCatalog.qml" line="851"/>
+        <location filename="../qml/BlockCatalog.qml" line="870"/>
         <source>(no variable)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="291"/>
+        <location filename="../qml/BlockCatalog.qml" line="298"/>
         <source>left button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="291"/>
+        <location filename="../qml/BlockCatalog.qml" line="298"/>
         <source>right button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="291"/>
+        <location filename="../qml/BlockCatalog.qml" line="298"/>
         <source>middle button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="292"/>
+        <location filename="../qml/BlockCatalog.qml" line="299"/>
         <source>back button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="292"/>
+        <location filename="../qml/BlockCatalog.qml" line="299"/>
         <source>forward button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="292"/>
+        <location filename="../qml/BlockCatalog.qml" line="299"/>
         <source>wheel up</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="292"/>
+        <location filename="../qml/BlockCatalog.qml" line="299"/>
         <source>wheel down</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="293"/>
+        <location filename="../qml/BlockCatalog.qml" line="300"/>
         <source>wheel left</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="293"/>
+        <location filename="../qml/BlockCatalog.qml" line="300"/>
         <source>wheel right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="162"/>
-        <location filename="../qml/BlockCatalog.qml" line="181"/>
-        <location filename="../qml/BlockCatalog.qml" line="295"/>
+        <location filename="../qml/BlockCatalog.qml" line="165"/>
+        <location filename="../qml/BlockCatalog.qml" line="184"/>
+        <location filename="../qml/BlockCatalog.qml" line="302"/>
         <source>window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="185"/>
-        <location filename="../qml/BlockCatalog.qml" line="295"/>
+        <location filename="../qml/BlockCatalog.qml" line="189"/>
+        <location filename="../qml/BlockCatalog.qml" line="302"/>
         <source>app</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="298"/>
+        <location filename="../qml/BlockCatalog.qml" line="305"/>
         <source>match number</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="299"/>
+        <location filename="../qml/BlockCatalog.qml" line="306"/>
         <source>match nearest the mouse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="299"/>
+        <location filename="../qml/BlockCatalog.qml" line="306"/>
         <source>match nearest</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="300"/>
+        <location filename="../qml/BlockCatalog.qml" line="307"/>
         <source>closest first</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="300"/>
+        <location filename="../qml/BlockCatalog.qml" line="307"/>
         <source>best first</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="301"/>
+        <location filename="../qml/BlockCatalog.qml" line="308"/>
         <source>largest first</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="316"/>
+        <location filename="../qml/BlockCatalog.qml" line="323"/>
         <source>capture image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="325"/>
+        <location filename="../qml/BlockCatalog.qml" line="341"/>
         <source>region %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="325"/>
+        <location filename="../qml/BlockCatalog.qml" line="341"/>
         <source>whole window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="331"/>
-        <location filename="../qml/BlockCatalog.qml" line="332"/>
-        <location filename="../qml/BlockCatalog.qml" line="546"/>
-        <location filename="../qml/BlockCatalog.qml" line="547"/>
-        <location filename="../qml/BlockCatalog.qml" line="584"/>
-        <location filename="../qml/BlockCatalog.qml" line="585"/>
+        <location filename="../qml/BlockCatalog.qml" line="347"/>
+        <location filename="../qml/BlockCatalog.qml" line="348"/>
+        <location filename="../qml/BlockCatalog.qml" line="565"/>
+        <location filename="../qml/BlockCatalog.qml" line="566"/>
+        <location filename="../qml/BlockCatalog.qml" line="603"/>
+        <location filename="../qml/BlockCatalog.qml" line="604"/>
         <source>or error after</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="334"/>
+        <location filename="../qml/BlockCatalog.qml" line="350"/>
         <source>within %</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="340"/>
+        <location filename="../qml/BlockCatalog.qml" line="356"/>
         <source>in region %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="353"/>
+        <location filename="../qml/BlockCatalog.qml" line="369"/>
         <source>match</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="151"/>
+        <location filename="../qml/BlockCatalog.qml" line="153"/>
         <source>battery percentage</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="152"/>
+        <location filename="../qml/BlockCatalog.qml" line="154"/>
         <source>clipboard text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="152"/>
+        <location filename="../qml/BlockCatalog.qml" line="154"/>
         <source>clipboard has image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="153"/>
+        <location filename="../qml/BlockCatalog.qml" line="155"/>
         <source>clipboard has files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="154"/>
+        <location filename="../qml/BlockCatalog.qml" line="156"/>
         <source>contents of file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="154"/>
-        <location filename="../qml/BlockCatalog.qml" line="624"/>
-        <location filename="../qml/BlockCatalog.qml" line="628"/>
+        <location filename="../qml/BlockCatalog.qml" line="156"/>
+        <location filename="../qml/BlockCatalog.qml" line="643"/>
+        <location filename="../qml/BlockCatalog.qml" line="647"/>
         <source>file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="147"/>
-        <location filename="../qml/BlockCatalog.qml" line="154"/>
-        <location filename="../qml/BlockCatalog.qml" line="162"/>
-        <location filename="../qml/BlockCatalog.qml" line="219"/>
+        <location filename="../qml/BlockCatalog.qml" line="149"/>
+        <location filename="../qml/BlockCatalog.qml" line="156"/>
+        <location filename="../qml/BlockCatalog.qml" line="165"/>
+        <location filename="../qml/BlockCatalog.qml" line="223"/>
         <source>exists?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="155"/>
+        <location filename="../qml/BlockCatalog.qml" line="157"/>
         <source>files in folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="157"/>
+        <location filename="../qml/BlockCatalog.qml" line="159"/>
         <source>fetch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="158"/>
+        <location filename="../qml/BlockCatalog.qml" line="160"/>
         <source>get</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="158"/>
-        <location filename="../qml/BlockCatalog.qml" line="611"/>
+        <location filename="../qml/BlockCatalog.qml" line="160"/>
+        <location filename="../qml/BlockCatalog.qml" line="630"/>
         <source>from JSON</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="159"/>
+        <location filename="../qml/BlockCatalog.qml" line="161"/>
         <source>output of command</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="159"/>
-        <location filename="../qml/BlockCatalog.qml" line="313"/>
+        <location filename="../qml/BlockCatalog.qml" line="161"/>
+        <location filename="../qml/BlockCatalog.qml" line="320"/>
         <source>command</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="159"/>
+        <location filename="../qml/BlockCatalog.qml" line="161"/>
         <source>succeeds?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="161"/>
+        <location filename="../qml/BlockCatalog.qml" line="163"/>
         <source>active window title</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="161"/>
+        <location filename="../qml/BlockCatalog.qml" line="163"/>
         <source>active app</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="165"/>
+        <location filename="../qml/BlockCatalog.qml" line="168"/>
         <source>error message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="166"/>
+        <location filename="../qml/BlockCatalog.qml" line="169"/>
         <source>macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="166"/>
-        <location filename="../qml/BlockCatalog.qml" line="185"/>
+        <location filename="../qml/BlockCatalog.qml" line="169"/>
+        <location filename="../qml/BlockCatalog.qml" line="189"/>
         <source>is running?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="167"/>
+        <location filename="../qml/BlockCatalog.qml" line="170"/>
         <source>global</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="168"/>
+        <location filename="../qml/BlockCatalog.qml" line="171"/>
         <source>color at x</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="168"/>
-        <location filename="../qml/BlockCatalog.qml" line="170"/>
+        <location filename="../qml/BlockCatalog.qml" line="171"/>
         <location filename="../qml/BlockCatalog.qml" line="173"/>
         <location filename="../qml/BlockCatalog.qml" line="176"/>
-        <location filename="../qml/BlockCatalog.qml" line="180"/>
-        <location filename="../qml/BlockCatalog.qml" line="182"/>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
-        <location filename="../qml/BlockCatalog.qml" line="349"/>
-        <location filename="../qml/BlockCatalog.qml" line="711"/>
-        <location filename="../qml/BlockCatalog.qml" line="748"/>
+        <location filename="../qml/BlockCatalog.qml" line="179"/>
+        <location filename="../qml/BlockCatalog.qml" line="183"/>
+        <location filename="../qml/BlockCatalog.qml" line="185"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
+        <location filename="../qml/BlockCatalog.qml" line="365"/>
+        <location filename="../qml/BlockCatalog.qml" line="806"/>
+        <location filename="../qml/BlockCatalog.qml" line="843"/>
         <source>y</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="170"/>
+        <location filename="../qml/BlockCatalog.qml" line="173"/>
         <source>average color at x</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="170"/>
         <location filename="../qml/BlockCatalog.qml" line="173"/>
-        <location filename="../qml/BlockCatalog.qml" line="177"/>
+        <location filename="../qml/BlockCatalog.qml" line="176"/>
         <location filename="../qml/BlockCatalog.qml" line="180"/>
-        <location filename="../qml/BlockCatalog.qml" line="182"/>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
+        <location filename="../qml/BlockCatalog.qml" line="183"/>
+        <location filename="../qml/BlockCatalog.qml" line="185"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
         <source>width</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="170"/>
         <location filename="../qml/BlockCatalog.qml" line="173"/>
-        <location filename="../qml/BlockCatalog.qml" line="177"/>
+        <location filename="../qml/BlockCatalog.qml" line="176"/>
         <location filename="../qml/BlockCatalog.qml" line="180"/>
-        <location filename="../qml/BlockCatalog.qml" line="182"/>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
-        <location filename="../qml/BlockCatalog.qml" line="711"/>
+        <location filename="../qml/BlockCatalog.qml" line="183"/>
+        <location filename="../qml/BlockCatalog.qml" line="185"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
+        <location filename="../qml/BlockCatalog.qml" line="806"/>
         <source>height</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="172"/>
+        <location filename="../qml/BlockCatalog.qml" line="175"/>
         <source>matches</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="172"/>
-        <location filename="../qml/BlockCatalog.qml" line="335"/>
+        <location filename="../qml/BlockCatalog.qml" line="175"/>
+        <location filename="../qml/BlockCatalog.qml" line="351"/>
         <source>within</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="173"/>
+        <location filename="../qml/BlockCatalog.qml" line="176"/>
         <source>text on screen at x</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="176"/>
+        <location filename="../qml/BlockCatalog.qml" line="179"/>
         <source>mouse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="177"/>
+        <location filename="../qml/BlockCatalog.qml" line="180"/>
         <source>screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="178"/>
+        <location filename="../qml/BlockCatalog.qml" line="181"/>
         <source>number of monitors</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="179"/>
-        <location filename="../qml/BlockCatalog.qml" line="523"/>
-        <location filename="../qml/BlockCatalog.qml" line="526"/>
-        <location filename="../qml/BlockCatalog.qml" line="679"/>
+        <location filename="../qml/BlockCatalog.qml" line="182"/>
+        <location filename="../qml/BlockCatalog.qml" line="542"/>
+        <location filename="../qml/BlockCatalog.qml" line="545"/>
+        <location filename="../qml/BlockCatalog.qml" line="698"/>
         <source>monitor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="182"/>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
+        <location filename="../qml/BlockCatalog.qml" line="185"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
         <source>center x</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="182"/>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
+        <location filename="../qml/BlockCatalog.qml" line="185"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
         <source>center y</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="183"/>
+        <location filename="../qml/BlockCatalog.qml" line="186"/>
         <source>of detection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
-        <location filename="../qml/BlockCatalog.qml" line="702"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
+        <location filename="../qml/BlockCatalog.qml" line="797"/>
         <source>label</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="184"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
         <source>id</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="193"/>
+        <location filename="../qml/BlockCatalog.qml" line="197"/>
         <source>seconds idle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="194"/>
+        <location filename="../qml/BlockCatalog.qml" line="198"/>
         <source>screen is locked?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="195"/>
+        <location filename="../qml/BlockCatalog.qml" line="199"/>
         <source>online?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="196"/>
+        <location filename="../qml/BlockCatalog.qml" line="200"/>
         <source>USB device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="151"/>
-        <location filename="../qml/BlockCatalog.qml" line="196"/>
+        <location filename="../qml/BlockCatalog.qml" line="153"/>
+        <location filename="../qml/BlockCatalog.qml" line="200"/>
         <source>plugged in?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -620,2211 +627,2589 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="144"/>
-        <location filename="../qml/BlockCatalog.qml" line="145"/>
         <location filename="../qml/BlockCatalog.qml" line="146"/>
+        <location filename="../qml/BlockCatalog.qml" line="147"/>
+        <location filename="../qml/BlockCatalog.qml" line="148"/>
         <source>controller</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="144"/>
+        <location filename="../qml/BlockCatalog.qml" line="146"/>
         <source>connected?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="145"/>
+        <location filename="../qml/BlockCatalog.qml" line="147"/>
         <source>button pressed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="146"/>
+        <location filename="../qml/BlockCatalog.qml" line="148"/>
         <source>axis</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="147"/>
-        <location filename="../qml/BlockCatalog.qml" line="148"/>
-        <location filename="../qml/BlockCatalog.qml" line="641"/>
+        <location filename="../qml/BlockCatalog.qml" line="149"/>
+        <location filename="../qml/BlockCatalog.qml" line="150"/>
+        <location filename="../qml/BlockCatalog.qml" line="660"/>
         <source>native element</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="148"/>
+        <location filename="../qml/BlockCatalog.qml" line="150"/>
         <source>enabled?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="149"/>
+        <location filename="../qml/BlockCatalog.qml" line="151"/>
         <source>text of native element</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="150"/>
+        <location filename="../qml/BlockCatalog.qml" line="152"/>
         <source>value of native element</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="156"/>
+        <location filename="../qml/BlockCatalog.qml" line="158"/>
         <source>of file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="157"/>
+        <location filename="../qml/BlockCatalog.qml" line="159"/>
         <source>size in bytes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="157"/>
+        <location filename="../qml/BlockCatalog.qml" line="159"/>
         <source>time changed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="160"/>
+        <location filename="../qml/BlockCatalog.qml" line="162"/>
         <source>exit code of command</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="175"/>
+        <location filename="../qml/BlockCatalog.qml" line="178"/>
         <source>key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="175"/>
+        <location filename="../qml/BlockCatalog.qml" line="178"/>
         <source>held?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="186"/>
+        <location filename="../qml/BlockCatalog.qml" line="190"/>
         <source>process ID of app</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="187"/>
+        <location filename="../qml/BlockCatalog.qml" line="191"/>
         <source>computer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="188"/>
+        <location filename="../qml/BlockCatalog.qml" line="192"/>
         <source>user name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="188"/>
+        <location filename="../qml/BlockCatalog.qml" line="192"/>
         <source>name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="188"/>
+        <location filename="../qml/BlockCatalog.qml" line="192"/>
         <source>system</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="189"/>
+        <location filename="../qml/BlockCatalog.qml" line="193"/>
         <source>system version</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="189"/>
+        <location filename="../qml/BlockCatalog.qml" line="193"/>
         <source>home folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="189"/>
+        <location filename="../qml/BlockCatalog.qml" line="193"/>
         <source>display scale</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="190"/>
+        <location filename="../qml/BlockCatalog.qml" line="194"/>
         <source>environment variable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="191"/>
+        <location filename="../qml/BlockCatalog.qml" line="195"/>
         <source>volume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="192"/>
+        <location filename="../qml/BlockCatalog.qml" line="196"/>
         <source>sound muted?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="197"/>
+        <location filename="../qml/BlockCatalog.qml" line="201"/>
         <source>secret</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="199"/>
+        <location filename="../qml/BlockCatalog.qml" line="203"/>
         <source>(add one in Settings)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="202"/>
+        <location filename="../qml/BlockCatalog.qml" line="206"/>
         <source>contains</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="202"/>
+        <location filename="../qml/BlockCatalog.qml" line="206"/>
         <source>starts with</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="202"/>
+        <location filename="../qml/BlockCatalog.qml" line="206"/>
         <source>ends with</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="202"/>
+        <location filename="../qml/BlockCatalog.qml" line="206"/>
         <source>matches regex</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="203"/>
+        <location filename="../qml/BlockCatalog.qml" line="207"/>
         <source>replace</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="203"/>
-        <location filename="../qml/BlockCatalog.qml" line="204"/>
-        <location filename="../qml/BlockCatalog.qml" line="205"/>
-        <location filename="../qml/BlockCatalog.qml" line="735"/>
-        <location filename="../qml/BlockCatalog.qml" line="744"/>
+        <location filename="../qml/BlockCatalog.qml" line="207"/>
+        <location filename="../qml/BlockCatalog.qml" line="208"/>
+        <location filename="../qml/BlockCatalog.qml" line="209"/>
+        <location filename="../qml/BlockCatalog.qml" line="706"/>
+        <location filename="../qml/BlockCatalog.qml" line="830"/>
+        <location filename="../qml/BlockCatalog.qml" line="839"/>
         <source>in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="203"/>
-        <location filename="../qml/BlockCatalog.qml" line="204"/>
-        <location filename="../qml/BlockCatalog.qml" line="210"/>
-        <location filename="../qml/BlockCatalog.qml" line="737"/>
-        <location filename="../qml/BlockCatalog.qml" line="745"/>
+        <location filename="../qml/BlockCatalog.qml" line="207"/>
+        <location filename="../qml/BlockCatalog.qml" line="208"/>
+        <location filename="../qml/BlockCatalog.qml" line="214"/>
+        <location filename="../qml/BlockCatalog.qml" line="832"/>
+        <location filename="../qml/BlockCatalog.qml" line="840"/>
         <source>with</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="204"/>
+        <location filename="../qml/BlockCatalog.qml" line="208"/>
         <source>replace regex</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="205"/>
+        <location filename="../qml/BlockCatalog.qml" line="209"/>
         <source>match of regex</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="206"/>
+        <location filename="../qml/BlockCatalog.qml" line="210"/>
         <source>part</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="206"/>
-        <location filename="../qml/BlockCatalog.qml" line="208"/>
-        <location filename="../qml/BlockCatalog.qml" line="214"/>
-        <location filename="../qml/BlockCatalog.qml" line="607"/>
-        <location filename="../qml/BlockCatalog.qml" line="609"/>
-        <location filename="../qml/BlockCatalog.qml" line="680"/>
-        <location filename="../qml/BlockCatalog.qml" line="696"/>
-        <location filename="../qml/BlockCatalog.qml" line="751"/>
+        <location filename="../qml/BlockCatalog.qml" line="210"/>
+        <location filename="../qml/BlockCatalog.qml" line="212"/>
+        <location filename="../qml/BlockCatalog.qml" line="218"/>
+        <location filename="../qml/BlockCatalog.qml" line="626"/>
+        <location filename="../qml/BlockCatalog.qml" line="628"/>
+        <location filename="../qml/BlockCatalog.qml" line="699"/>
+        <location filename="../qml/BlockCatalog.qml" line="783"/>
+        <location filename="../qml/BlockCatalog.qml" line="846"/>
         <source>of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="206"/>
-        <location filename="../qml/BlockCatalog.qml" line="207"/>
-        <location filename="../qml/BlockCatalog.qml" line="559"/>
+        <location filename="../qml/BlockCatalog.qml" line="210"/>
+        <location filename="../qml/BlockCatalog.qml" line="211"/>
+        <location filename="../qml/BlockCatalog.qml" line="578"/>
         <source>split by</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="207"/>
+        <location filename="../qml/BlockCatalog.qml" line="211"/>
         <source>number of parts in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="208"/>
+        <location filename="../qml/BlockCatalog.qml" line="212"/>
         <source>letters</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="208"/>
-        <location filename="../qml/BlockCatalog.qml" line="515"/>
-        <location filename="../qml/BlockCatalog.qml" line="601"/>
-        <location filename="../qml/BlockCatalog.qml" line="608"/>
-        <location filename="../qml/BlockCatalog.qml" line="612"/>
-        <location filename="../qml/BlockCatalog.qml" line="624"/>
-        <location filename="../qml/BlockCatalog.qml" line="681"/>
+        <location filename="../qml/BlockCatalog.qml" line="212"/>
+        <location filename="../qml/BlockCatalog.qml" line="534"/>
+        <location filename="../qml/BlockCatalog.qml" line="620"/>
+        <location filename="../qml/BlockCatalog.qml" line="627"/>
+        <location filename="../qml/BlockCatalog.qml" line="631"/>
+        <location filename="../qml/BlockCatalog.qml" line="643"/>
+        <location filename="../qml/BlockCatalog.qml" line="700"/>
+        <location filename="../qml/BlockCatalog.qml" line="720"/>
+        <location filename="../qml/BlockCatalog.qml" line="722"/>
+        <location filename="../qml/BlockCatalog.qml" line="725"/>
         <source>to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="209"/>
+        <location filename="../qml/BlockCatalog.qml" line="213"/>
         <source>trim</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="210"/>
+        <location filename="../qml/BlockCatalog.qml" line="214"/>
         <source>decimals</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="211"/>
+        <location filename="../qml/BlockCatalog.qml" line="215"/>
         <source>timestamp now</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="212"/>
+        <location filename="../qml/BlockCatalog.qml" line="216"/>
         <source>date of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="212"/>
-        <location filename="../qml/BlockCatalog.qml" line="556"/>
-        <location filename="../qml/BlockCatalog.qml" line="558"/>
-        <location filename="../qml/BlockCatalog.qml" line="560"/>
-        <location filename="../qml/BlockCatalog.qml" line="562"/>
+        <location filename="../qml/BlockCatalog.qml" line="216"/>
+        <location filename="../qml/BlockCatalog.qml" line="575"/>
+        <location filename="../qml/BlockCatalog.qml" line="577"/>
+        <location filename="../qml/BlockCatalog.qml" line="579"/>
+        <location filename="../qml/BlockCatalog.qml" line="581"/>
         <source>as</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="213"/>
+        <location filename="../qml/BlockCatalog.qml" line="217"/>
         <source>timestamp of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="213"/>
+        <location filename="../qml/BlockCatalog.qml" line="217"/>
         <source>in format</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="215"/>
+        <location filename="../qml/BlockCatalog.qml" line="219"/>
         <source>year</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="215"/>
+        <location filename="../qml/BlockCatalog.qml" line="219"/>
         <source>month</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="215"/>
+        <location filename="../qml/BlockCatalog.qml" line="219"/>
         <source>day</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="215"/>
+        <location filename="../qml/BlockCatalog.qml" line="219"/>
         <source>hour</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="215"/>
+        <location filename="../qml/BlockCatalog.qml" line="219"/>
         <source>minute</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="215"/>
+        <location filename="../qml/BlockCatalog.qml" line="219"/>
         <source>second</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="215"/>
+        <location filename="../qml/BlockCatalog.qml" line="219"/>
         <source>weekday</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="226"/>
+        <location filename="../qml/BlockCatalog.qml" line="230"/>
         <source>Start</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="227"/>
+        <location filename="../qml/BlockCatalog.qml" line="231"/>
         <source>Keyboard and mouse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="228"/>
+        <location filename="../qml/BlockCatalog.qml" line="232"/>
         <source>Controllers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="229"/>
+        <location filename="../qml/BlockCatalog.qml" line="233"/>
         <source>Time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="230"/>
+        <location filename="../qml/BlockCatalog.qml" line="234"/>
         <source>Apps and windows</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="231"/>
+        <location filename="../qml/BlockCatalog.qml" line="235"/>
         <source>Files and clipboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="232"/>
-        <location filename="../qml/BlockCatalog.qml" line="271"/>
+        <location filename="../qml/BlockCatalog.qml" line="236"/>
+        <location filename="../qml/BlockCatalog.qml" line="278"/>
         <source>Computer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="234"/>
+        <location filename="../qml/BlockCatalog.qml" line="238"/>
         <source>Keyboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="236"/>
+        <location filename="../qml/BlockCatalog.qml" line="240"/>
         <source>Controller input</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="237"/>
+        <location filename="../qml/BlockCatalog.qml" line="241"/>
         <source>Native UI</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="238"/>
+        <location filename="../qml/BlockCatalog.qml" line="242"/>
         <source>Touch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="239"/>
+        <location filename="../qml/BlockCatalog.qml" line="243"/>
         <source>Mouse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="240"/>
+        <location filename="../qml/BlockCatalog.qml" line="244"/>
         <source>Waiting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="242"/>
+        <location filename="../qml/BlockCatalog.qml" line="246"/>
         <source>Loops</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="244"/>
+        <location filename="../qml/BlockCatalog.qml" line="248"/>
         <source>Errors</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="245"/>
+        <location filename="../qml/BlockCatalog.qml" line="249"/>
         <source>Stopping</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="246"/>
+        <location filename="../qml/BlockCatalog.qml" line="250"/>
         <source>Other macros</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="247"/>
+        <location filename="../qml/BlockCatalog.qml" line="251"/>
         <source>Signals and locks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="248"/>
+        <location filename="../qml/BlockCatalog.qml" line="252"/>
         <source>Variables</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="249"/>
+        <location filename="../qml/BlockCatalog.qml" line="253"/>
         <source>Global variables</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="249"/>
+        <location filename="../qml/BlockCatalog.qml" line="253"/>
         <source>Make a Global</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="250"/>
+        <location filename="../qml/BlockCatalog.qml" line="254"/>
         <source>Lists</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="253"/>
+        <location filename="../qml/BlockCatalog.qml" line="257"/>
         <source>Dicts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="255"/>
+        <location filename="../qml/BlockCatalog.qml" line="259"/>
         <source>Secrets</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="256"/>
+        <location filename="../qml/BlockCatalog.qml" line="260"/>
         <source>Math</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="259"/>
+        <location filename="../qml/BlockCatalog.qml" line="263"/>
         <source>Comparisons and logic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="260"/>
+        <location filename="../qml/BlockCatalog.qml" line="264"/>
         <source>Dates and times</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="261"/>
+        <location filename="../qml/BlockCatalog.qml" line="265"/>
         <source>Apps and commands</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="263"/>
+        <location filename="../qml/BlockCatalog.qml" line="267"/>
         <source>Windows</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="265"/>
+        <location filename="../qml/BlockCatalog.qml" line="269"/>
         <source>Clipboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="267"/>
+        <location filename="../qml/BlockCatalog.qml" line="271"/>
         <source>Files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="268"/>
+        <location filename="../qml/BlockCatalog.qml" line="272"/>
         <source>Web</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="269"/>
+        <location filename="../qml/BlockCatalog.qml" line="273"/>
         <source>Messages and dialogs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="273"/>
+        <location filename="../qml/BlockCatalog.qml" line="280"/>
         <source>Sound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="274"/>
+        <location filename="../qml/BlockCatalog.qml" line="281"/>
         <source>Images</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="275"/>
+        <location filename="../qml/BlockCatalog.qml" line="282"/>
         <source>Colors and text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="276"/>
+        <location filename="../qml/BlockCatalog.qml" line="283"/>
         <source>Monitors</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="277"/>
+        <location filename="../qml/BlockCatalog.qml" line="284"/>
         <source>Object detection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="278"/>
+        <location filename="../qml/BlockCatalog.qml" line="285"/>
         <source>Tabs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="279"/>
+        <location filename="../qml/BlockCatalog.qml" line="286"/>
         <source>Page elements</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="280"/>
+        <location filename="../qml/BlockCatalog.qml" line="287"/>
         <source>Scripts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="366"/>
+        <location filename="../qml/BlockCatalog.qml" line="382"/>
         <source>every day</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="366"/>
+        <location filename="../qml/BlockCatalog.qml" line="382"/>
         <source>every week on</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="366"/>
+        <location filename="../qml/BlockCatalog.qml" line="382"/>
         <source>every month on day</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="366"/>
+        <location filename="../qml/BlockCatalog.qml" line="382"/>
         <source>every year on</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="375"/>
+        <location filename="../qml/BlockCatalog.qml" line="391"/>
         <source>Monday</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="375"/>
+        <location filename="../qml/BlockCatalog.qml" line="391"/>
         <source>Tuesday</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="375"/>
+        <location filename="../qml/BlockCatalog.qml" line="391"/>
         <source>Wednesday</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="376"/>
+        <location filename="../qml/BlockCatalog.qml" line="392"/>
         <source>Thursday</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="376"/>
+        <location filename="../qml/BlockCatalog.qml" line="392"/>
         <source>Friday</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="376"/>
+        <location filename="../qml/BlockCatalog.qml" line="392"/>
         <source>Saturday</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="375"/>
+        <location filename="../qml/BlockCatalog.qml" line="391"/>
         <source>Sunday</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="216"/>
+        <location filename="../qml/BlockCatalog.qml" line="220"/>
         <source>browser connected?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="217"/>
+        <location filename="../qml/BlockCatalog.qml" line="221"/>
         <source>page address</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="217"/>
+        <location filename="../qml/BlockCatalog.qml" line="221"/>
         <source>page title</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="218"/>
+        <location filename="../qml/BlockCatalog.qml" line="222"/>
         <source>text of element</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="219"/>
+        <location filename="../qml/BlockCatalog.qml" line="223"/>
         <source>element</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="220"/>
+        <location filename="../qml/BlockCatalog.qml" line="224"/>
         <source>number of elements matching</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="384"/>
-        <location filename="../qml/BlockCatalog.qml" line="514"/>
+        <location filename="../qml/BlockCatalog.qml" line="400"/>
+        <location filename="../qml/BlockCatalog.qml" line="533"/>
         <source>at</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="385"/>
+        <location filename="../qml/BlockCatalog.qml" line="401"/>
         <source>Click to pick a time, or drop a reporter here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="602"/>
+        <location filename="../qml/BlockCatalog.qml" line="621"/>
         <source>change</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="441"/>
+        <location filename="../qml/BlockCatalog.qml" line="457"/>
         <source>WHEN RUN</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="442"/>
+        <location filename="../qml/BlockCatalog.qml" line="458"/>
         <source>ONCE AT</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="443"/>
+        <location filename="../qml/BlockCatalog.qml" line="459"/>
         <source>Click to pick a date and time, or drop a reporter here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="444"/>
+        <location filename="../qml/BlockCatalog.qml" line="460"/>
         <source>WHEN I RECEIVE</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="445"/>
+        <location filename="../qml/BlockCatalog.qml" line="461"/>
         <source>WHEN WEBHOOK</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="445"/>
+        <location filename="../qml/BlockCatalog.qml" line="461"/>
         <source>IS CALLED, BODY IN</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="550"/>
+        <location filename="../qml/BlockCatalog.qml" line="569"/>
         <source>send signal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="551"/>
         <location filename="../qml/BlockCatalog.qml" line="570"/>
+        <location filename="../qml/BlockCatalog.qml" line="589"/>
         <source>and continue</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="551"/>
         <location filename="../qml/BlockCatalog.qml" line="570"/>
-        <location filename="../qml/BlockCatalog.qml" line="660"/>
+        <location filename="../qml/BlockCatalog.qml" line="589"/>
+        <location filename="../qml/BlockCatalog.qml" line="679"/>
         <source>and wait</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="647"/>
+        <location filename="../qml/BlockCatalog.qml" line="666"/>
         <source>ask</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="647"/>
+        <location filename="../qml/BlockCatalog.qml" line="666"/>
+        <location filename="../qml/BlockCatalog.qml" line="753"/>
         <source>default</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="606"/>
-        <location filename="../qml/BlockCatalog.qml" line="630"/>
-        <location filename="../qml/BlockCatalog.qml" line="648"/>
-        <location filename="../qml/BlockCatalog.qml" line="650"/>
-        <location filename="../qml/BlockCatalog.qml" line="652"/>
+        <location filename="../qml/BlockCatalog.qml" line="625"/>
+        <location filename="../qml/BlockCatalog.qml" line="649"/>
+        <location filename="../qml/BlockCatalog.qml" line="667"/>
+        <location filename="../qml/BlockCatalog.qml" line="669"/>
+        <location filename="../qml/BlockCatalog.qml" line="671"/>
         <source>into</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="649"/>
+        <location filename="../qml/BlockCatalog.qml" line="668"/>
         <source>ask yes or no</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="651"/>
+        <location filename="../qml/BlockCatalog.qml" line="670"/>
         <source>choose from</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="651"/>
+        <location filename="../qml/BlockCatalog.qml" line="670"/>
         <source>asking</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="653"/>
+        <location filename="../qml/BlockCatalog.qml" line="672"/>
         <source>show message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="447"/>
-        <source>WHEN WINDOW</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockCatalog.qml" line="447"/>
-        <location filename="../qml/BlockCatalog.qml" line="474"/>
+        <location filename="../qml/BlockCatalog.qml" line="466"/>
+        <location filename="../qml/BlockCatalog.qml" line="493"/>
         <source>IS</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="448"/>
+        <location filename="../qml/BlockCatalog.qml" line="467"/>
         <source>focused</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="448"/>
+        <location filename="../qml/BlockCatalog.qml" line="467"/>
         <source>unfocused</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="450"/>
+        <location filename="../qml/BlockCatalog.qml" line="469"/>
         <source>WHEN FILE</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="411"/>
-        <location filename="../qml/BlockCatalog.qml" line="450"/>
+        <location filename="../qml/BlockCatalog.qml" line="427"/>
+        <location filename="../qml/BlockCatalog.qml" line="469"/>
         <source>CHANGES</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="457"/>
+        <location filename="../qml/BlockCatalog.qml" line="476"/>
         <source>WHEN I TYPE</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="457"/>
+        <location filename="../qml/BlockCatalog.qml" line="476"/>
         <source>THEN</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="458"/>
+        <location filename="../qml/BlockCatalog.qml" line="477"/>
         <source>erase it</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="458"/>
+        <location filename="../qml/BlockCatalog.qml" line="477"/>
         <source>keep it</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="460"/>
+        <location filename="../qml/BlockCatalog.qml" line="479"/>
         <source>WHEN APP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="461"/>
+        <location filename="../qml/BlockCatalog.qml" line="480"/>
         <source>starts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="461"/>
+        <location filename="../qml/BlockCatalog.qml" line="480"/>
         <source>exits</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="464"/>
+        <location filename="../qml/BlockCatalog.qml" line="483"/>
         <source>WHEN IDLE FOR</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="464"/>
+        <location filename="../qml/BlockCatalog.qml" line="483"/>
         <source>MINUTES</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="465"/>
+        <location filename="../qml/BlockCatalog.qml" line="484"/>
         <source>WHEN SCREEN IS</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="466"/>
+        <location filename="../qml/BlockCatalog.qml" line="485"/>
         <source>locked</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="466"/>
+        <location filename="../qml/BlockCatalog.qml" line="485"/>
         <source>unlocked</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="468"/>
+        <location filename="../qml/BlockCatalog.qml" line="487"/>
         <source>ON SCHEDULE</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="469"/>
+        <location filename="../qml/BlockCatalog.qml" line="488"/>
         <source>Click to choose when it runs, or drop a reporter here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="471"/>
+        <location filename="../qml/BlockCatalog.qml" line="490"/>
         <source>WHEN NETWORK</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="415"/>
-        <location filename="../qml/BlockCatalog.qml" line="472"/>
+        <location filename="../qml/BlockCatalog.qml" line="431"/>
+        <location filename="../qml/BlockCatalog.qml" line="491"/>
         <source>connects</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="415"/>
-        <location filename="../qml/BlockCatalog.qml" line="472"/>
+        <location filename="../qml/BlockCatalog.qml" line="431"/>
+        <location filename="../qml/BlockCatalog.qml" line="491"/>
         <source>disconnects</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="474"/>
+        <location filename="../qml/BlockCatalog.qml" line="493"/>
         <source>WHEN USB DEVICE</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="475"/>
+        <location filename="../qml/BlockCatalog.qml" line="494"/>
         <source>plugged in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="475"/>
+        <location filename="../qml/BlockCatalog.qml" line="494"/>
         <source>unplugged</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="364"/>
-        <location filename="../qml/BlockCatalog.qml" line="435"/>
-        <location filename="../qml/BlockCatalog.qml" line="483"/>
+        <location filename="../qml/BlockCatalog.qml" line="380"/>
+        <location filename="../qml/BlockCatalog.qml" line="451"/>
+        <location filename="../qml/BlockCatalog.qml" line="464"/>
+        <location filename="../qml/BlockCatalog.qml" line="502"/>
         <source>WHEN</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="339"/>
+        <location filename="../qml/BlockCatalog.qml" line="355"/>
         <source>search region</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="340"/>
+        <location filename="../qml/BlockCatalog.qml" line="356"/>
         <source>in a region (pick it)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="344"/>
-        <location filename="../qml/BlockCatalog.qml" line="352"/>
+        <location filename="../qml/BlockCatalog.qml" line="360"/>
+        <location filename="../qml/BlockCatalog.qml" line="368"/>
         <source>which match</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="355"/>
+        <location filename="../qml/BlockCatalog.qml" line="371"/>
         <source>count matches</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="169"/>
+        <location filename="../qml/BlockCatalog.qml" line="172"/>
         <source>Click a point on screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="171"/>
         <location filename="../qml/BlockCatalog.qml" line="174"/>
+        <location filename="../qml/BlockCatalog.qml" line="177"/>
         <source>Drag out a region on screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="392"/>
+        <location filename="../qml/BlockCatalog.qml" line="408"/>
         <source>custom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="485"/>
-        <location filename="../qml/BlockCatalog.qml" line="588"/>
+        <location filename="../qml/BlockCatalog.qml" line="504"/>
+        <location filename="../qml/BlockCatalog.qml" line="607"/>
         <source>is pressed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="485"/>
-        <location filename="../qml/BlockCatalog.qml" line="588"/>
+        <location filename="../qml/BlockCatalog.qml" line="504"/>
+        <location filename="../qml/BlockCatalog.qml" line="607"/>
         <source>is released</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="481"/>
+        <location filename="../qml/BlockCatalog.qml" line="500"/>
         <source>WITH KEYS</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="605"/>
+        <location filename="../qml/BlockCatalog.qml" line="624"/>
         <source>split</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="604"/>
-        <location filename="../qml/BlockCatalog.qml" line="605"/>
-        <location filename="../qml/BlockCatalog.qml" line="613"/>
+        <location filename="../qml/BlockCatalog.qml" line="623"/>
+        <location filename="../qml/BlockCatalog.qml" line="624"/>
+        <location filename="../qml/BlockCatalog.qml" line="632"/>
         <source>by</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="538"/>
+        <location filename="../qml/BlockCatalog.qml" line="557"/>
         <source>paste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="656"/>
+        <location filename="../qml/BlockCatalog.qml" line="675"/>
         <source>Open app</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="645"/>
-        <location filename="../qml/BlockCatalog.qml" line="657"/>
+        <location filename="../qml/BlockCatalog.qml" line="664"/>
+        <location filename="../qml/BlockCatalog.qml" line="676"/>
         <source>Choose app...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="659"/>
-        <location filename="../qml/BlockCatalog.qml" line="660"/>
+        <location filename="../qml/BlockCatalog.qml" line="678"/>
+        <location filename="../qml/BlockCatalog.qml" line="679"/>
         <source>Run command</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="553"/>
+        <location filename="../qml/BlockCatalog.qml" line="572"/>
         <source>with lock</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="662"/>
+        <location filename="../qml/BlockCatalog.qml" line="681"/>
         <source>write</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="662"/>
+        <location filename="../qml/BlockCatalog.qml" line="681"/>
         <source>append</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="664"/>
+        <location filename="../qml/BlockCatalog.qml" line="683"/>
         <source>to file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="599"/>
-        <location filename="../qml/BlockCatalog.qml" line="667"/>
-        <location filename="../qml/BlockCatalog.qml" line="678"/>
-        <location filename="../qml/BlockCatalog.qml" line="775"/>
+        <location filename="../qml/BlockCatalog.qml" line="618"/>
+        <location filename="../qml/BlockCatalog.qml" line="686"/>
+        <location filename="../qml/BlockCatalog.qml" line="697"/>
+        <location filename="../qml/BlockCatalog.qml" line="870"/>
         <source>set</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="479"/>
+        <location filename="../qml/BlockCatalog.qml" line="498"/>
         <source>with keys</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="668"/>
+        <location filename="../qml/BlockCatalog.qml" line="687"/>
         <source>to response of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="671"/>
+        <location filename="../qml/BlockCatalog.qml" line="690"/>
         <source>headers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="672"/>
+        <location filename="../qml/BlockCatalog.qml" line="691"/>
         <source>notify</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="672"/>
+        <location filename="../qml/BlockCatalog.qml" line="691"/>
         <source>saying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="673"/>
+        <location filename="../qml/BlockCatalog.qml" line="692"/>
         <source>log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="563"/>
+        <location filename="../qml/BlockCatalog.qml" line="582"/>
         <source>on error</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="563"/>
+        <location filename="../qml/BlockCatalog.qml" line="582"/>
         <source>try</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="564"/>
+        <location filename="../qml/BlockCatalog.qml" line="583"/>
         <source>throw error</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="572"/>
+        <location filename="../qml/BlockCatalog.qml" line="591"/>
         <source>stop macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="567"/>
+        <location filename="../qml/BlockCatalog.qml" line="586"/>
         <source>try up to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="567"/>
+        <location filename="../qml/BlockCatalog.qml" line="586"/>
         <source>times,</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="568"/>
+        <location filename="../qml/BlockCatalog.qml" line="587"/>
         <source>ms apart</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="642"/>
-        <location filename="../qml/BlockCatalog.qml" line="675"/>
+        <location filename="../qml/BlockCatalog.qml" line="661"/>
+        <location filename="../qml/BlockCatalog.qml" line="694"/>
         <source>focus</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="675"/>
+        <location filename="../qml/BlockCatalog.qml" line="694"/>
         <source>minimize</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="675"/>
+        <location filename="../qml/BlockCatalog.qml" line="694"/>
         <source>maximize</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="675"/>
+        <location filename="../qml/BlockCatalog.qml" line="694"/>
         <source>restore</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="675"/>
+        <location filename="../qml/BlockCatalog.qml" line="694"/>
         <source>close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="622"/>
-        <location filename="../qml/BlockCatalog.qml" line="706"/>
+        <location filename="../qml/BlockCatalog.qml" line="641"/>
+        <location filename="../qml/BlockCatalog.qml" line="801"/>
         <source>move</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="706"/>
+        <location filename="../qml/BlockCatalog.qml" line="801"/>
         <source>resize</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="709"/>
+        <location filename="../qml/BlockCatalog.qml" line="804"/>
         <source>to x</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="709"/>
+        <location filename="../qml/BlockCatalog.qml" line="804"/>
         <source>to width</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="569"/>
+        <location filename="../qml/BlockCatalog.qml" line="588"/>
         <source>run macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="612"/>
+        <location filename="../qml/BlockCatalog.qml" line="631"/>
         <source>set global</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="612"/>
-        <location filename="../qml/BlockCatalog.qml" line="613"/>
+        <location filename="../qml/BlockCatalog.qml" line="631"/>
+        <location filename="../qml/BlockCatalog.qml" line="632"/>
         <source>(no global variable)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="613"/>
+        <location filename="../qml/BlockCatalog.qml" line="632"/>
         <source>change global</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="591"/>
-        <location filename="../qml/BlockCatalog.qml" line="732"/>
-        <location filename="../qml/BlockCatalog.qml" line="741"/>
+        <location filename="../qml/BlockCatalog.qml" line="610"/>
+        <location filename="../qml/BlockCatalog.qml" line="827"/>
+        <location filename="../qml/BlockCatalog.qml" line="836"/>
         <source>wait until</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="328"/>
-        <location filename="../qml/BlockCatalog.qml" line="329"/>
-        <location filename="../qml/BlockCatalog.qml" line="774"/>
+        <location filename="../qml/BlockCatalog.qml" line="344"/>
+        <location filename="../qml/BlockCatalog.qml" line="345"/>
+        <location filename="../qml/BlockCatalog.qml" line="869"/>
         <source>for up to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="329"/>
-        <location filename="../qml/BlockCatalog.qml" line="332"/>
-        <location filename="../qml/BlockCatalog.qml" line="432"/>
-        <location filename="../qml/BlockCatalog.qml" line="503"/>
-        <location filename="../qml/BlockCatalog.qml" line="517"/>
-        <location filename="../qml/BlockCatalog.qml" line="547"/>
-        <location filename="../qml/BlockCatalog.qml" line="549"/>
-        <location filename="../qml/BlockCatalog.qml" line="581"/>
-        <location filename="../qml/BlockCatalog.qml" line="585"/>
-        <location filename="../qml/BlockCatalog.qml" line="690"/>
-        <location filename="../qml/BlockCatalog.qml" line="746"/>
-        <location filename="../qml/BlockCatalog.qml" line="774"/>
+        <location filename="../qml/BlockCatalog.qml" line="345"/>
+        <location filename="../qml/BlockCatalog.qml" line="348"/>
+        <location filename="../qml/BlockCatalog.qml" line="448"/>
+        <location filename="../qml/BlockCatalog.qml" line="522"/>
+        <location filename="../qml/BlockCatalog.qml" line="536"/>
+        <location filename="../qml/BlockCatalog.qml" line="566"/>
+        <location filename="../qml/BlockCatalog.qml" line="568"/>
+        <location filename="../qml/BlockCatalog.qml" line="600"/>
+        <location filename="../qml/BlockCatalog.qml" line="604"/>
+        <location filename="../qml/BlockCatalog.qml" line="715"/>
+        <location filename="../qml/BlockCatalog.qml" line="841"/>
+        <location filename="../qml/BlockCatalog.qml" line="869"/>
         <source>ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="724"/>
+        <location filename="../qml/BlockCatalog.qml" line="819"/>
         <source>find</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="720"/>
-        <location filename="../qml/BlockCatalog.qml" line="724"/>
+        <location filename="../qml/BlockCatalog.qml" line="815"/>
+        <location filename="../qml/BlockCatalog.qml" line="819"/>
         <source>put x in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="722"/>
-        <location filename="../qml/BlockCatalog.qml" line="726"/>
+        <location filename="../qml/BlockCatalog.qml" line="817"/>
+        <location filename="../qml/BlockCatalog.qml" line="821"/>
         <source>y in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="507"/>
-        <location filename="../qml/BlockCatalog.qml" line="728"/>
+        <location filename="../qml/BlockCatalog.qml" line="526"/>
+        <location filename="../qml/BlockCatalog.qml" line="823"/>
         <source>click</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="508"/>
-        <location filename="../qml/BlockCatalog.qml" line="509"/>
-        <location filename="../qml/BlockCatalog.qml" line="729"/>
+        <location filename="../qml/BlockCatalog.qml" line="527"/>
+        <location filename="../qml/BlockCatalog.qml" line="528"/>
+        <location filename="../qml/BlockCatalog.qml" line="824"/>
         <source>left</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="508"/>
-        <location filename="../qml/BlockCatalog.qml" line="509"/>
-        <location filename="../qml/BlockCatalog.qml" line="729"/>
+        <location filename="../qml/BlockCatalog.qml" line="527"/>
+        <location filename="../qml/BlockCatalog.qml" line="528"/>
+        <location filename="../qml/BlockCatalog.qml" line="824"/>
         <source>right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="729"/>
+        <location filename="../qml/BlockCatalog.qml" line="824"/>
         <source>middle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="730"/>
+        <location filename="../qml/BlockCatalog.qml" line="825"/>
         <source>on</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="733"/>
-        <location filename="../qml/BlockCatalog.qml" line="742"/>
-        <location filename="../qml/BlockCatalog.qml" line="772"/>
+        <location filename="../qml/BlockCatalog.qml" line="828"/>
+        <location filename="../qml/BlockCatalog.qml" line="837"/>
+        <location filename="../qml/BlockCatalog.qml" line="867"/>
         <source>appears</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="733"/>
-        <location filename="../qml/BlockCatalog.qml" line="742"/>
-        <location filename="../qml/BlockCatalog.qml" line="772"/>
+        <location filename="../qml/BlockCatalog.qml" line="828"/>
+        <location filename="../qml/BlockCatalog.qml" line="837"/>
+        <location filename="../qml/BlockCatalog.qml" line="867"/>
         <source>disappears</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="735"/>
+        <location filename="../qml/BlockCatalog.qml" line="830"/>
         <source>detect</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="737"/>
-        <location filename="../qml/BlockCatalog.qml" line="745"/>
+        <location filename="../qml/BlockCatalog.qml" line="832"/>
+        <location filename="../qml/BlockCatalog.qml" line="840"/>
         <source>at least</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="737"/>
+        <location filename="../qml/BlockCatalog.qml" line="832"/>
         <source>% into</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="357"/>
-        <location filename="../qml/BlockCatalog.qml" line="740"/>
+        <location filename="../qml/BlockCatalog.qml" line="373"/>
+        <location filename="../qml/BlockCatalog.qml" line="835"/>
         <source>count in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="565"/>
+        <location filename="../qml/BlockCatalog.qml" line="584"/>
         <source>stop</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="566"/>
+        <location filename="../qml/BlockCatalog.qml" line="585"/>
         <source>all</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="566"/>
+        <location filename="../qml/BlockCatalog.qml" line="585"/>
         <source>this strand</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="566"/>
+        <location filename="../qml/BlockCatalog.qml" line="585"/>
         <source>other strands in macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="411"/>
-        <location filename="../qml/BlockCatalog.qml" line="664"/>
+        <location filename="../qml/BlockCatalog.qml" line="427"/>
+        <location filename="../qml/BlockCatalog.qml" line="683"/>
+        <location filename="../qml/BlockCatalog.qml" line="745"/>
         <source>text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="163"/>
-        <source>window titles</source>
+        <location filename="../qml/BlockCatalog.qml" line="164"/>
+        <source>form window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="164"/>
+        <source>is open?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="166"/>
+        <source>window titles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="167"/>
         <source>process ID of window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="235"/>
+        <location filename="../qml/BlockCatalog.qml" line="187"/>
+        <source>record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="188"/>
+        <source>detection records from</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="239"/>
         <source>Blocking input</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="270"/>
+        <location filename="../qml/BlockCatalog.qml" line="274"/>
         <source>Your own windows</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="296"/>
+        <location filename="../qml/BlockCatalog.qml" line="276"/>
+        <source>Manage form windows</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="303"/>
         <source>window titled exactly</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="296"/>
+        <location filename="../qml/BlockCatalog.qml" line="303"/>
         <source>window matching regex</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="397"/>
+        <location filename="../qml/BlockCatalog.qml" line="334"/>
+        <location filename="../qml/BlockCatalog.qml" line="337"/>
+        <source>Click to choose an app, or drop a reporter here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="413"/>
         <source>only when</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="398"/>
+        <location filename="../qml/BlockCatalog.qml" line="414"/>
         <source>ONLY WHEN</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="408"/>
+        <location filename="../qml/BlockCatalog.qml" line="424"/>
         <source>and block it</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="410"/>
+        <location filename="../qml/BlockCatalog.qml" line="426"/>
         <source>WHEN NATIVE ELEMENT</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="411"/>
+        <location filename="../qml/BlockCatalog.qml" line="427"/>
         <source>existence</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="411"/>
+        <location filename="../qml/BlockCatalog.qml" line="427"/>
         <source>enabled state</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="411"/>
+        <location filename="../qml/BlockCatalog.qml" line="427"/>
         <source>value</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="412"/>
-        <location filename="../qml/BlockCatalog.qml" line="414"/>
-        <location filename="../qml/BlockCatalog.qml" line="416"/>
+        <location filename="../qml/BlockCatalog.qml" line="428"/>
+        <location filename="../qml/BlockCatalog.qml" line="430"/>
+        <location filename="../qml/BlockCatalog.qml" line="432"/>
         <source>WHEN CONTROLLER</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="412"/>
-        <location filename="../qml/BlockCatalog.qml" line="414"/>
-        <location filename="../qml/BlockCatalog.qml" line="416"/>
+        <location filename="../qml/BlockCatalog.qml" line="428"/>
+        <location filename="../qml/BlockCatalog.qml" line="430"/>
+        <location filename="../qml/BlockCatalog.qml" line="432"/>
         <source>Any single controller</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="413"/>
+        <location filename="../qml/BlockCatalog.qml" line="429"/>
         <source>pressed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="413"/>
+        <location filename="../qml/BlockCatalog.qml" line="429"/>
         <source>released</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="417"/>
+        <location filename="../qml/BlockCatalog.qml" line="433"/>
         <source>rises above</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="417"/>
+        <location filename="../qml/BlockCatalog.qml" line="433"/>
         <source>falls below</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="427"/>
+        <location filename="../qml/BlockCatalog.qml" line="443"/>
         <source>even with other keys held</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="428"/>
+        <location filename="../qml/BlockCatalog.qml" line="444"/>
         <source>double or long press</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="437"/>
+        <location filename="../qml/BlockCatalog.qml" line="453"/>
         <source>REMAP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="438"/>
+        <location filename="../qml/BlockCatalog.qml" line="454"/>
         <source>TO</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="440"/>
+        <location filename="../qml/BlockCatalog.qml" line="456"/>
         <source>WHEN SYSTEM STARTS</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="440"/>
+        <location filename="../qml/BlockCatalog.qml" line="456"/>
         <source>(enable system startup in Settings)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="452"/>
+        <location filename="../qml/BlockCatalog.qml" line="465"/>
+        <source>window or app</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="471"/>
         <source>in any case</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="453"/>
+        <location filename="../qml/BlockCatalog.qml" line="472"/>
         <source>word position</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="463"/>
+        <location filename="../qml/BlockCatalog.qml" line="482"/>
         <source>WHEN TRAY ITEM</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="463"/>
+        <location filename="../qml/BlockCatalog.qml" line="482"/>
         <source>IS CLICKED</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="497"/>
+        <location filename="../qml/BlockCatalog.qml" line="516"/>
         <source>typing speed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="500"/>
+        <location filename="../qml/BlockCatalog.qml" line="519"/>
         <source>typing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="502"/>
+        <location filename="../qml/BlockCatalog.qml" line="521"/>
         <source>per character</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="502"/>
+        <location filename="../qml/BlockCatalog.qml" line="521"/>
         <source>total time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="507"/>
+        <location filename="../qml/BlockCatalog.qml" line="526"/>
         <source>virtual controller button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="507"/>
+        <location filename="../qml/BlockCatalog.qml" line="526"/>
         <source>press</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="507"/>
+        <location filename="../qml/BlockCatalog.qml" line="526"/>
         <source>release</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="508"/>
+        <location filename="../qml/BlockCatalog.qml" line="527"/>
         <source>virtual controller stick</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="509"/>
+        <location filename="../qml/BlockCatalog.qml" line="528"/>
         <source>virtual controller trigger</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="510"/>
+        <location filename="../qml/BlockCatalog.qml" line="529"/>
         <source>reset virtual controller</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="511"/>
+        <location filename="../qml/BlockCatalog.qml" line="530"/>
         <source>touch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="512"/>
+        <location filename="../qml/BlockCatalog.qml" line="531"/>
         <source>tap</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="512"/>
+        <location filename="../qml/BlockCatalog.qml" line="531"/>
         <source>long press</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="512"/>
+        <location filename="../qml/BlockCatalog.qml" line="531"/>
         <source>swipe</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="512"/>
+        <location filename="../qml/BlockCatalog.qml" line="531"/>
         <source>pinch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="512"/>
+        <location filename="../qml/BlockCatalog.qml" line="531"/>
         <source>rotate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="513"/>
+        <location filename="../qml/BlockCatalog.qml" line="532"/>
         <source>%1 fingers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="517"/>
+        <location filename="../qml/BlockCatalog.qml" line="536"/>
         <source>over</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="518"/>
+        <location filename="../qml/BlockCatalog.qml" line="537"/>
         <source>spread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="520"/>
+        <location filename="../qml/BlockCatalog.qml" line="539"/>
         <source>scale</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="520"/>
+        <location filename="../qml/BlockCatalog.qml" line="539"/>
         <source>degrees</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="522"/>
+        <location filename="../qml/BlockCatalog.qml" line="541"/>
         <source>percent of monitor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="522"/>
-        <location filename="../qml/BlockCatalog.qml" line="525"/>
+        <location filename="../qml/BlockCatalog.qml" line="541"/>
+        <location filename="../qml/BlockCatalog.qml" line="544"/>
         <source>screen pixels</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="524"/>
+        <location filename="../qml/BlockCatalog.qml" line="543"/>
         <source>touch paths</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="524"/>
+        <location filename="../qml/BlockCatalog.qml" line="543"/>
         <source>Edit paths</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="524"/>
+        <location filename="../qml/BlockCatalog.qml" line="543"/>
         <source>Edit finger positions and timing, or drop a reporter here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="525"/>
+        <location filename="../qml/BlockCatalog.qml" line="544"/>
         <source>normalized monitor coordinates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="554"/>
+        <location filename="../qml/BlockCatalog.qml" line="573"/>
         <source>with keyboard and mouse blocked</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="555"/>
+        <location filename="../qml/BlockCatalog.qml" line="574"/>
         <source>for each item of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="557"/>
+        <location filename="../qml/BlockCatalog.qml" line="576"/>
         <source>for each key of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="559"/>
+        <location filename="../qml/BlockCatalog.qml" line="578"/>
         <source>for each part of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="561"/>
+        <location filename="../qml/BlockCatalog.qml" line="580"/>
         <source>for each file in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="573"/>
+        <location filename="../qml/BlockCatalog.qml" line="592"/>
         <source>wait until app</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="574"/>
+        <location filename="../qml/BlockCatalog.qml" line="593"/>
         <source>is running</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="574"/>
+        <location filename="../qml/BlockCatalog.qml" line="593"/>
         <source>has closed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="576"/>
+        <location filename="../qml/BlockCatalog.qml" line="595"/>
         <source>wait until the clipboard changes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="578"/>
+        <location filename="../qml/BlockCatalog.qml" line="597"/>
         <source>or after some characters</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="579"/>
-        <location filename="../qml/BlockCatalog.qml" line="581"/>
+        <location filename="../qml/BlockCatalog.qml" line="598"/>
+        <location filename="../qml/BlockCatalog.qml" line="600"/>
         <source>or after</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="579"/>
+        <location filename="../qml/BlockCatalog.qml" line="598"/>
         <source>characters</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="580"/>
+        <location filename="../qml/BlockCatalog.qml" line="599"/>
         <source>or after a time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="582"/>
+        <location filename="../qml/BlockCatalog.qml" line="601"/>
         <source>read typing into</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="583"/>
+        <location filename="../qml/BlockCatalog.qml" line="602"/>
         <source>until key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="587"/>
+        <location filename="../qml/BlockCatalog.qml" line="606"/>
         <source>wait until key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="607"/>
+        <location filename="../qml/BlockCatalog.qml" line="626"/>
         <source>set key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="609"/>
+        <location filename="../qml/BlockCatalog.qml" line="628"/>
         <source>delete key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="610"/>
+        <location filename="../qml/BlockCatalog.qml" line="629"/>
         <source>clear dict</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="611"/>
+        <location filename="../qml/BlockCatalog.qml" line="630"/>
         <source>fill dict</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="622"/>
+        <location filename="../qml/BlockCatalog.qml" line="641"/>
         <source>copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="625"/>
+        <location filename="../qml/BlockCatalog.qml" line="644"/>
         <source>delete file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="626"/>
+        <location filename="../qml/BlockCatalog.qml" line="645"/>
         <source>make folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="627"/>
+        <location filename="../qml/BlockCatalog.qml" line="646"/>
         <source>ask for a</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="628"/>
+        <location filename="../qml/BlockCatalog.qml" line="647"/>
         <source>folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="631"/>
+        <location filename="../qml/BlockCatalog.qml" line="650"/>
         <source>end process</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="632"/>
+        <location filename="../qml/BlockCatalog.qml" line="651"/>
         <source>set volume to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="634"/>
+        <location filename="../qml/BlockCatalog.qml" line="653"/>
         <source>mute sound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="634"/>
+        <location filename="../qml/BlockCatalog.qml" line="653"/>
         <source>unmute sound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="634"/>
+        <location filename="../qml/BlockCatalog.qml" line="653"/>
         <source>toggle mute</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="635"/>
+        <location filename="../qml/BlockCatalog.qml" line="654"/>
         <source>and wait until done</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="636"/>
+        <location filename="../qml/BlockCatalog.qml" line="655"/>
         <source>play sound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="637"/>
+        <location filename="../qml/BlockCatalog.qml" line="656"/>
         <source>lock the screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="637"/>
+        <location filename="../qml/BlockCatalog.qml" line="656"/>
         <source>sleep</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="638"/>
+        <location filename="../qml/BlockCatalog.qml" line="657"/>
         <source>log out</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="638"/>
+        <location filename="../qml/BlockCatalog.qml" line="657"/>
         <source>restart</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="638"/>
+        <location filename="../qml/BlockCatalog.qml" line="657"/>
         <source>shut down</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="639"/>
+        <location filename="../qml/BlockCatalog.qml" line="658"/>
         <source>save clipboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="640"/>
+        <location filename="../qml/BlockCatalog.qml" line="659"/>
         <source>restore saved clipboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="641"/>
+        <location filename="../qml/BlockCatalog.qml" line="660"/>
         <source>Choose a desktop app element</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="642"/>
+        <location filename="../qml/BlockCatalog.qml" line="661"/>
         <source>invoke</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="642"/>
+        <location filename="../qml/BlockCatalog.qml" line="661"/>
         <source>set text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="642"/>
+        <location filename="../qml/BlockCatalog.qml" line="661"/>
         <source>set value</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="670"/>
+        <location filename="../qml/BlockCatalog.qml" line="689"/>
         <source>body</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="676"/>
+        <location filename="../qml/BlockCatalog.qml" line="695"/>
         <source>keep on top</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="676"/>
+        <location filename="../qml/BlockCatalog.qml" line="695"/>
         <source>stop keeping on top</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="676"/>
+        <location filename="../qml/BlockCatalog.qml" line="695"/>
         <source>hide</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="676"/>
+        <location filename="../qml/BlockCatalog.qml" line="695"/>
         <source>show</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="679"/>
+        <location filename="../qml/BlockCatalog.qml" line="698"/>
         <source>opacity %</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="679"/>
+        <location filename="../qml/BlockCatalog.qml" line="698"/>
         <source>title</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="682"/>
+        <location filename="../qml/BlockCatalog.qml" line="701"/>
         <source>use coordinates of</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="683"/>
+        <location filename="../qml/BlockCatalog.qml" line="702"/>
         <source>the screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="683"/>
+        <location filename="../qml/BlockCatalog.qml" line="702"/>
         <source>a window:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="687"/>
+        <location filename="../qml/BlockCatalog.qml" line="708"/>
+        <source>in the background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="708"/>
+        <source>brought to front</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="710"/>
+        <source>else stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="710"/>
+        <source>else bring it to front</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="712"/>
         <source>show tooltip</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="688"/>
+        <location filename="../qml/BlockCatalog.qml" line="713"/>
         <source>at the mouse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="688"/>
+        <location filename="../qml/BlockCatalog.qml" line="713"/>
         <source>top left</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="688"/>
+        <location filename="../qml/BlockCatalog.qml" line="713"/>
         <source>top right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="689"/>
+        <location filename="../qml/BlockCatalog.qml" line="714"/>
         <source>bottom left</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="689"/>
+        <location filename="../qml/BlockCatalog.qml" line="714"/>
         <source>bottom right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="689"/>
+        <location filename="../qml/BlockCatalog.qml" line="714"/>
         <source>in the middle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="690"/>
-        <location filename="../qml/BlockCatalog.qml" line="693"/>
-        <location filename="../qml/BlockCatalog.qml" line="695"/>
-        <location filename="../qml/BlockCatalog.qml" line="698"/>
+        <location filename="../qml/BlockCatalog.qml" line="715"/>
+        <location filename="../qml/BlockCatalog.qml" line="766"/>
+        <location filename="../qml/BlockCatalog.qml" line="776"/>
+        <location filename="../qml/BlockCatalog.qml" line="780"/>
+        <location filename="../qml/BlockCatalog.qml" line="785"/>
         <source>for</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="691"/>
-        <source>show window</source>
+        <location filename="../qml/BlockCatalog.qml" line="716"/>
+        <source>open form window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="692"/>
-        <source>text box</source>
+        <location filename="../qml/BlockCatalog.qml" line="717"/>
+        <source>titled</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="694"/>
-        <source>checkbox</source>
+        <location filename="../qml/BlockCatalog.qml" line="717"/>
+        <location filename="../qml/BlockCatalog.qml" line="735"/>
+        <location filename="../qml/BlockCatalog.qml" line="757"/>
+        <location filename="../qml/BlockCatalog.qml" line="770"/>
+        <location filename="../qml/BlockCatalog.qml" line="778"/>
+        <location filename="../qml/BlockCatalog.qml" line="782"/>
+        <location filename="../qml/BlockCatalog.qml" line="787"/>
+        <location filename="../qml/BlockCatalog.qml" line="792"/>
+        <source>size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="696"/>
-        <source>drop-down</source>
+        <location filename="../qml/BlockCatalog.qml" line="718"/>
+        <source>close form window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="699"/>
-        <source>button</source>
+        <location filename="../qml/BlockCatalog.qml" line="719"/>
+        <source>wait for form window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="700"/>
-        <source>that keeps it open</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockCatalog.qml" line="700"/>
-        <source>that closes it</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockCatalog.qml" line="703"/>
-        <source>menu of</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockCatalog.qml" line="704"/>
-        <source>at the mouse into</source>
+        <location filename="../qml/BlockCatalog.qml" line="719"/>
+        <source>to close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="720"/>
-        <source>find color</source>
+        <source>set title of form window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="721"/>
+        <source>resize form window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="723"/>
+        <source>set component</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="723"/>
+        <source>in form window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="724"/>
+        <source>visible</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="724"/>
+        <source>enabled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="728"/>
+        <source>column</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="728"/>
+        <source>row</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="729"/>
+        <source>grid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="729"/>
+        <source>scroll area</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="730"/>
+        <source>group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="730"/>
+        <source>spacer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="731"/>
+        <source>tabs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="731"/>
+        <source>split panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="732"/>
+        <location filename="../qml/BlockCatalog.qml" line="749"/>
+        <location filename="../qml/BlockCatalog.qml" line="769"/>
+        <location filename="../qml/BlockCatalog.qml" line="777"/>
+        <location filename="../qml/BlockCatalog.qml" line="781"/>
+        <location filename="../qml/BlockCatalog.qml" line="786"/>
+        <location filename="../qml/BlockCatalog.qml" line="791"/>
+        <source>optional ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="733"/>
+        <source>columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="735"/>
+        <location filename="../qml/BlockCatalog.qml" line="757"/>
+        <location filename="../qml/BlockCatalog.qml" line="770"/>
+        <location filename="../qml/BlockCatalog.qml" line="778"/>
+        <location filename="../qml/BlockCatalog.qml" line="782"/>
+        <location filename="../qml/BlockCatalog.qml" line="787"/>
+        <location filename="../qml/BlockCatalog.qml" line="792"/>
+        <source>w:fill h:auto</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="736"/>
+        <location filename="../qml/BlockCatalog.qml" line="746"/>
+        <location filename="../qml/BlockCatalog.qml" line="758"/>
+        <location filename="../qml/BlockCatalog.qml" line="771"/>
+        <location filename="../qml/BlockCatalog.qml" line="793"/>
+        <source>icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="738"/>
+        <location filename="../qml/BlockCatalog.qml" line="760"/>
+        <location filename="../qml/BlockCatalog.qml" line="771"/>
+        <location filename="../qml/BlockCatalog.qml" line="793"/>
+        <source>icon name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="740"/>
+        <source>plain</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="740"/>
+        <source>card</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="740"/>
+        <source>panel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="744"/>
+        <source>heading</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="744"/>
+        <source>subheading</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="745"/>
+        <source>caption</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="746"/>
-        <source>% for up to</source>
+        <source>divider</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="747"/>
-        <source>aim from center of</source>
+        <source>table</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="747"/>
+        <source>progress bar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="748"/>
-        <source>toward x</source>
+        <source>bar chart</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="749"/>
-        <location filename="../qml/BlockCatalog.qml" line="753"/>
-        <source>gain</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockCatalog.qml" line="749"/>
-        <location filename="../qml/BlockCatalog.qml" line="753"/>
-        <source>max step</source>
+        <location filename="../qml/BlockCatalog.qml" line="748"/>
+        <source>image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="750"/>
-        <location filename="../qml/BlockCatalog.qml" line="754"/>
-        <source>deadzone</source>
+        <source>data</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="751"/>
-        <source>aim at item</source>
+        <location filename="../qml/BlockCatalog.qml" line="753"/>
+        <source>muted</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="754"/>
-        <source>hold</source>
+        <source>accent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="754"/>
+        <source>success</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="755"/>
-        <source>ms, up to</source>
+        <source>warning</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="755"/>
-        <source>ms, result in</source>
+        <location filename="../qml/BlockCatalog.qml" line="796"/>
+        <source>danger</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="763"/>
+        <source>slider</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="763"/>
+        <source>multiline text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="764"/>
-        <source>open</source>
+        <source>selectable list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="764"/>
+        <source>selectable table</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="765"/>
-        <source>in this tab</source>
+        <source>file picker</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="765"/>
-        <source>in a new tab</source>
+        <source>folder picker</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="767"/>
-        <source>click element</source>
+        <source>items</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="769"/>
-        <source>type</source>
+        <location filename="../qml/BlockCatalog.qml" line="772"/>
+        <source>when this window edits</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="769"/>
-        <source>into element</source>
+        <location filename="../qml/BlockCatalog.qml" line="773"/>
+        <source>run</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="771"/>
-        <source>wait until element</source>
+        <location filename="../qml/BlockCatalog.qml" line="774"/>
+        <source>show window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="776"/>
-        <source>to result of JavaScript</source>
+        <location filename="../qml/BlockCatalog.qml" line="775"/>
+        <source>text box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="834"/>
-        <source>Pick a file</source>
+        <location filename="../qml/BlockCatalog.qml" line="779"/>
+        <source>checkbox</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="844"/>
-        <source>My window</source>
+        <location filename="../qml/BlockCatalog.qml" line="783"/>
+        <source>drop-down</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="845"/>
-        <source>Name</source>
+        <location filename="../qml/BlockCatalog.qml" line="788"/>
+        <source>button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="846"/>
-        <source>Turned on</source>
+        <location filename="../qml/BlockCatalog.qml" line="789"/>
+        <source>that keeps it open</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="848"/>
-        <source>Go</source>
+        <location filename="../qml/BlockCatalog.qml" line="789"/>
+        <source>that closes it</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="862"/>
-        <source>What&apos;s your name?</source>
+        <location filename="../qml/BlockCatalog.qml" line="790"/>
+        <source>runs on click</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="863"/>
-        <source>Continue?</source>
+        <location filename="../qml/BlockCatalog.qml" line="795"/>
+        <source>auto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="847"/>
-        <location filename="../qml/BlockCatalog.qml" line="864"/>
-        <source>Pick one</source>
+        <location filename="../qml/BlockCatalog.qml" line="795"/>
+        <source>primary</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="865"/>
-        <location filename="../qml/BlockCatalog.qml" line="893"/>
-        <source>Done!</source>
+        <location filename="../qml/BlockCatalog.qml" line="796"/>
+        <source>quiet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="798"/>
+        <source>menu of</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="799"/>
+        <source>at the mouse into</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="815"/>
+        <source>find color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="841"/>
+        <source>% for up to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="842"/>
-        <location filename="../qml/BlockCatalog.qml" line="887"/>
-        <location filename="../qml/BlockCatalog.qml" line="922"/>
-        <source>Hello!</source>
+        <source>aim from center of</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="843"/>
+        <source>toward x</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="844"/>
+        <location filename="../qml/BlockCatalog.qml" line="848"/>
+        <source>gain</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="844"/>
+        <location filename="../qml/BlockCatalog.qml" line="848"/>
+        <source>max step</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="845"/>
+        <location filename="../qml/BlockCatalog.qml" line="849"/>
+        <source>deadzone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="846"/>
+        <source>aim at item</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="849"/>
+        <source>hold</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="850"/>
+        <source>ms, up to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="850"/>
+        <source>ms, result in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="859"/>
+        <source>open</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="860"/>
+        <source>in this tab</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="860"/>
+        <source>in a new tab</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="862"/>
+        <source>click element</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="864"/>
+        <source>type</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="864"/>
+        <source>into element</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="866"/>
+        <source>wait until element</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockCatalog.qml" line="871"/>
+        <source>to result of JavaScript</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="877"/>
+        <source>Design Window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="930"/>
+        <source>Pick a file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="941"/>
+        <location filename="../qml/BlockCatalog.qml" line="944"/>
+        <location filename="../qml/BlockCatalog.qml" line="951"/>
+        <source>My window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="948"/>
+        <source>Heading</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="949"/>
+        <source>Value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="952"/>
+        <source>Name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="953"/>
+        <source>Turned on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="955"/>
+        <source>Go</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="969"/>
+        <source>What&apos;s your name?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="970"/>
+        <source>Continue?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="954"/>
+        <location filename="../qml/BlockCatalog.qml" line="971"/>
+        <source>Pick one</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="972"/>
+        <location filename="../qml/BlockCatalog.qml" line="1000"/>
+        <source>Done!</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="939"/>
+        <location filename="../qml/BlockCatalog.qml" line="994"/>
+        <location filename="../qml/BlockCatalog.qml" line="1029"/>
+        <source>Hello!</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="978"/>
         <source>Run my macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="894"/>
+        <location filename="../qml/BlockCatalog.qml" line="1001"/>
         <source>checkpoint</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="896"/>
+        <location filename="../qml/BlockCatalog.qml" line="1003"/>
         <source>something went wrong</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="418"/>
+        <location filename="../qml/BlockCatalog.qml" line="434"/>
         <source>WHEN BATTERY DISCHARGED TO</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="420"/>
+        <location filename="../qml/BlockCatalog.qml" line="436"/>
         <source>WHEN BATTERY CHARGED TO</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="422"/>
+        <location filename="../qml/BlockCatalog.qml" line="438"/>
         <source>WHEN POWER PLUGGED IN</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="423"/>
+        <location filename="../qml/BlockCatalog.qml" line="439"/>
         <source>WHEN POWER UNPLUGGED</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="424"/>
+        <location filename="../qml/BlockCatalog.qml" line="440"/>
         <source>WHEN CLIPBOARD CHANGES</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="549"/>
+        <location filename="../qml/BlockCatalog.qml" line="568"/>
         <source>Wait</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="257"/>
-        <location filename="../qml/BlockCatalog.qml" line="495"/>
+        <location filename="../qml/BlockCatalog.qml" line="261"/>
+        <location filename="../qml/BlockCatalog.qml" line="514"/>
         <source>Text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="527"/>
+        <location filename="../qml/BlockCatalog.qml" line="546"/>
         <source>Key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="528"/>
-        <location filename="../qml/BlockCatalog.qml" line="532"/>
+        <location filename="../qml/BlockCatalog.qml" line="547"/>
+        <location filename="../qml/BlockCatalog.qml" line="551"/>
         <source>Click</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="528"/>
-        <location filename="../qml/BlockCatalog.qml" line="532"/>
+        <location filename="../qml/BlockCatalog.qml" line="547"/>
+        <location filename="../qml/BlockCatalog.qml" line="551"/>
         <source>Press</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="528"/>
-        <location filename="../qml/BlockCatalog.qml" line="532"/>
+        <location filename="../qml/BlockCatalog.qml" line="547"/>
+        <location filename="../qml/BlockCatalog.qml" line="551"/>
         <source>Release</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="436"/>
+        <location filename="../qml/BlockCatalog.qml" line="452"/>
         <source>Pressed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="431"/>
+        <location filename="../qml/BlockCatalog.qml" line="447"/>
         <source>Twice within</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="431"/>
+        <location filename="../qml/BlockCatalog.qml" line="447"/>
         <source>Held for</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="436"/>
+        <location filename="../qml/BlockCatalog.qml" line="452"/>
         <source>Released</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="454"/>
+        <location filename="../qml/BlockCatalog.qml" line="473"/>
         <source>At a word&apos;s start</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="454"/>
+        <location filename="../qml/BlockCatalog.qml" line="473"/>
         <source>As a whole word</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="529"/>
+        <location filename="../qml/BlockCatalog.qml" line="548"/>
         <source>Mouse button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="530"/>
+        <location filename="../qml/BlockCatalog.qml" line="549"/>
         <source>Left</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="530"/>
+        <location filename="../qml/BlockCatalog.qml" line="549"/>
         <source>Right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="530"/>
+        <location filename="../qml/BlockCatalog.qml" line="549"/>
         <source>Middle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="531"/>
+        <location filename="../qml/BlockCatalog.qml" line="550"/>
         <source>Side</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="531"/>
+        <location filename="../qml/BlockCatalog.qml" line="550"/>
         <source>Extra</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="533"/>
+        <location filename="../qml/BlockCatalog.qml" line="552"/>
         <source>Move mouse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="534"/>
+        <location filename="../qml/BlockCatalog.qml" line="553"/>
         <source>Relative</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="534"/>
+        <location filename="../qml/BlockCatalog.qml" line="553"/>
         <source>Absolute</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="536"/>
+        <location filename="../qml/BlockCatalog.qml" line="555"/>
         <source>Scroll</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="536"/>
+        <location filename="../qml/BlockCatalog.qml" line="555"/>
         <source>amount</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="537"/>
+        <location filename="../qml/BlockCatalog.qml" line="556"/>
         <source>Vertical</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="537"/>
+        <location filename="../qml/BlockCatalog.qml" line="556"/>
         <source>Horizontal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="644"/>
+        <location filename="../qml/BlockCatalog.qml" line="663"/>
         <source>Close app</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="646"/>
+        <location filename="../qml/BlockCatalog.qml" line="665"/>
         <source>set clipboard to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockCatalog.qml" line="787"/>
+        <location filename="../qml/BlockCatalog.qml" line="883"/>
         <source>Recording target</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2832,243 +3217,243 @@
 <context>
     <name>BlockDefinitionEditor</name>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="267"/>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="286"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="271"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="290"/>
         <source>block name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="601"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="607"/>
         <source>Every input and branch needs a name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="603"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="609"/>
         <source>Input and branch names must be unique</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="621"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="627"/>
         <source>Give the block a name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="361"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="365"/>
         <source>value</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="134"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="138"/>
         <source>Identifier</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="35"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="38"/>
         <source>AUTHOR_BLOCKNAME</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="142"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="146"/>
         <source>Description</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="352"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="356"/>
         <source>component</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="361"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="365"/>
         <source>label</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="581"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="585"/>
         <source>Enter a finite number for each numeric default</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="588"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="592"/>
         <source>Components must come before branches</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="986"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="992"/>
         <source>Appearance</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="947"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="953"/>
         <source>Add label</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="361"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="365"/>
         <source>settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="592"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="596"/>
         <source>Choose inputs for every settings button in Inputs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="610"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="616"/>
         <source>Every hidden input needs a settings button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="611"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="617"/>
         <source>Component toggles must stay on the block</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="612"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="618"/>
         <source>A dropdown can have at most 128 choices</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="614"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="620"/>
         <source>Choices need labels and unique non-empty values</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="618"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="624"/>
         <source>Choose a starting value from the dropdown choices</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="905"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="911"/>
         <source>Move branch up</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="906"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="912"/>
         <source>Remove branch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="907"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="913"/>
         <source>Move branch down</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="993"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="999"/>
         <source>Inputs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1016"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1022"/>
         <source>Component</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1017"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1023"/>
         <source>optional group</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1023"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1029"/>
         <source>Input</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1024"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1030"/>
         <source>text or number</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1030"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1036"/>
         <source>Boolean</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1031"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1037"/>
         <source>true or false</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1037"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1043"/>
         <source>Branch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1038"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1044"/>
         <source>nested blocks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1044"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1050"/>
         <source>Button</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1045"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1051"/>
         <source>settings screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1051"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1057"/>
         <source>Label</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="147"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="151"/>
         <source>Description for Details (optional)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="155"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="159"/>
         <source>Done</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="361"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="365"/>
         <source>branch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1126"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1132"/>
         <source>Return Text or Number</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1126"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1132"/>
         <source>Normal block</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1133"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1139"/>
         <source>Return a Boolean</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1133"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1139"/>
         <source>Ending block</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1142"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1149"/>
         <source>Returns a value</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1164"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="1171"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="38"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="41"/>
         <source>OK</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="30"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="33"/>
         <source>Details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="32"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockDefinitionEditor.qml" line="35"/>
         <source>A public identifier and a description for this block.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3119,362 +3504,412 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="28"/>
-        <source>Opens a window made of the text boxes, checkboxes, drop-downs, buttons and text inside it, and waits until it&apos;s closed. Each control starts with its variable&apos;s value and writes back what you enter. Only window parts fit inside it, and the blocks a button runs go inside that button.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="29"/>
+        <location filename="../qml/BlockHelp.qml" line="40"/>
         <source>Inside show window: a text box. It starts with the variable&apos;s value, and what you type goes back into the variable.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="30"/>
+        <location filename="../qml/BlockHelp.qml" line="41"/>
         <source>Inside show window: a checkbox that puts true or false in the variable.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="31"/>
+        <location filename="../qml/BlockHelp.qml" line="42"/>
         <source>Inside show window: a drop-down of the list&apos;s items. The one picked goes in the variable.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="34"/>
-        <source>Shows a message in a dialog and waits until you close it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="35"/>
-        <source>Runs when the computer goes online or offline: when a network route to the internet appears or goes away. Checked once a second.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="36"/>
-        <source>Runs when a USB device is plugged in or unplugged. The text matches the device&apos;s name or its vendor:product id (like 046d:c52b); leave it empty for any device. Hubs don&apos;t count.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="38"/>
-        <source>Cuts the text at every separator and puts the pieces in the list, replacing what was there. An empty separator splits it into letters.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="39"/>
-        <source>The value of a secret saved in Settings &gt; Secrets. It comes from your system keyring, isn&apos;t stored in the macro file, and shows as dots in the run log.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="40"/>
-        <source>Whether the computer has a network route to the internet.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="41"/>
-        <source>Whether a USB device whose name or vendor:product id contains the text is plugged in. Empty matches any device.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="42"/>
-        <source>Checks text: contains, starts with, ends with, or matches a regular expression. Case matters.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../qml/BlockHelp.qml" line="43"/>
-        <source>Replaces every copy of the first text inside the second with the third.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="44"/>
-        <source>Replaces every match of a regular expression. Use $1, $2 in the replacement for groups.</source>
+        <source>Inside show window: a button that runs the blocks inside it when clicked, after saving the window&apos;s values into their variables. If it keeps the window open, its blocks run while the window stays up. If it closes the window, they run before the blocks after show window. The icon and look (primary, quiet, danger) are independent of what it does.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="45"/>
-        <source>The first match of a regular expression, or its first group if it has one. Empty when nothing matches.</source>
+        <source>Shows a message in a dialog and waits until you close it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="46"/>
-        <source>Cuts the text at every separator and gives one piece, counting from 1. Negative numbers count from the end.</source>
+        <source>Runs when the computer goes online or offline: when a network route to the internet appears or goes away. Checked once a second.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="47"/>
-        <source>How many pieces the text has when cut at every separator.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="48"/>
-        <source>The letters between two positions, counting from 1, both included.</source>
+        <source>Runs when a USB device is plugged in or unplugged. The text matches the device&apos;s name or its vendor:product id (like 046d:c52b); leave it empty for any device. Hubs don&apos;t count.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="49"/>
-        <source>The text without spaces or line breaks at its start and end.</source>
+        <source>Cuts the text at every separator and puts the pieces in the list, replacing what was there. An empty separator splits it into letters.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="50"/>
-        <source>The number as text with exactly this many digits after the point.</source>
+        <source>The value of a secret saved in Settings &gt; Secrets. It comes from your system keyring, isn&apos;t stored in the macro file, and shows as dots in the run log.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="51"/>
-        <source>The current time as a Unix timestamp: seconds since 1970. Add 86400 for a day later.</source>
+        <source>Whether the computer has a network route to the internet.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="52"/>
-        <source>Writes a timestamp as a date in local time. Codes: %Y year, %m month, %d day, %H hour, %M minute, %S second, %A weekday name, %B month name.</source>
+        <source>Whether a USB device whose name or vendor:product id contains the text is plugged in. Empty matches any device.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="53"/>
-        <source>The timestamp of a date written as text, in local time. Leave the format empty for dates like 2026-01-31 09:00, or use codes like %d.%m.%Y.</source>
+        <source>Checks text: contains, starts with, ends with, or matches a regular expression. Case matters.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="54"/>
-        <source>One part of a timestamp in local time. Weekday is 1 for Sunday to 7 for Saturday.</source>
+        <source>Replaces every copy of the first text inside the second with the third.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="55"/>
+        <source>Replaces every match of a regular expression. Use $1, $2 in the replacement for groups.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="56"/>
-        <source>Pastes text with Ctrl+V (Cmd+V on macOS), then puts back the text that was on the clipboard. Faster and more reliable than typing for long text. Terminals that paste with Ctrl+Shift+V need a Key block instead.</source>
+        <source>The first match of a regular expression, or its first group if it has one. Empty when nothing matches.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="57"/>
-        <source>Runs when a program whose name contains the text starts or exits. Checked once a second.</source>
+        <source>Cuts the text at every separator and gives one piece, counting from 1. Negative numbers count from the end.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="58"/>
-        <source>Adds an item with this label to the Blockwork icon&apos;s menu in the system tray. Clicking it runs the blocks below. The icon shows while a macro with this block is selected or set to Always listen.</source>
+        <source>How many pieces the text has when cut at every separator.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="59"/>
-        <source>Runs once you haven&apos;t touched the keyboard or mouse for this many minutes. Fires again after the next idle stretch.</source>
+        <source>The letters between two positions, counting from 1, both included.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="60"/>
-        <source>Runs when the screen locks or unlocks.</source>
+        <source>The text without spaces or line breaks at its start and end.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="61"/>
+        <source>The number as text with exactly this many digits after the point.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="62"/>
-        <source>Runs its blocks while your keyboard and mouse can&apos;t reach any app, so a fast sequence of clicks and keys isn&apos;t interrupted. Blocks inside still type and click. Keys already held when it starts still release, and the emergency stop hotkey always works. On Linux touchpads aren&apos;t blocked.</source>
+        <source>The current time as a Unix timestamp: seconds since 1970. Add 86400 for a day later.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="63"/>
-        <source>Runs its body while holding a named lock. Only one strand, in any macro, can be inside a lock with the same name at a time; others wait their turn. Use it so two macros don&apos;t type over each other.</source>
+        <source>Writes a timestamp as a date in local time. Codes: %Y year, %m month, %d day, %H hour, %M minute, %S second, %A weekday name, %B month name.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="64"/>
-        <source>Whether a program whose name contains the text is running.</source>
+        <source>The timestamp of a date written as text, in local time. Leave the format empty for dates like 2026-01-31 09:00, or use codes like %d.%m.%Y.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="65"/>
-        <source>How many seconds since the last keyboard or mouse input.</source>
+        <source>One part of a timestamp in local time. Weekday is 1 for Sunday to 7 for Saturday.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="66"/>
-        <source>Whether the screen is locked.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="72"/>
-        <source>Pauses until the detector sees the label in the window (or stops seeing it). If that hasn&apos;t happened within the time limit it&apos;s an error; 0 waits forever. Only use it where automation is allowed, never against other players.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="73"/>
-        <source>Asks once per session before it moves the mouse. Moves the mouse one small step from the window&apos;s center toward a screen point. Games that lock the pointer turn the view instead, so repeat it with a fresh detection each time. Gain is mouse movement per pixel off target in a 1000 pixel tall window (it&apos;s scaled to the window&apos;s height): tune it to your sensitivity; about 0.5 suits Minecraft&apos;s default. Only use it where automation is allowed, never against other players.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="74"/>
-        <source>Asks once per session before it moves the mouse. Follows one item of a detections list: detects again and again while gliding the mouse toward it like a hand would, until it&apos;s held at the window&apos;s center for the hold time. Gain works as in the aim step block. Puts hit, timeout or lost in the variable. Fill the list with a detect block first. Only use it where automation is allowed, never against other players.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="75"/>
-        <source>The position or size of a window, or its center (where games draw the crosshair), in screen coordinates.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="76"/>
-        <source>One part of a detection from a detect block&apos;s list: its box, center, score (0-100), label or tracking id. An item that isn&apos;t a detection is an error.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="78"/>
-        <source>The average color of a screen region, as #rrggbb.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="79"/>
-        <source>Whether two colors are within the given percentage of each other (0 = identical, 100 = black vs white).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="81"/>
-        <source>Where the mouse pointer is, in screen coordinates.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="82"/>
-        <source>The size of the whole desktop, across all monitors.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="83"/>
-        <source>The position or size of a monitor, counting from 1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="84"/>
-        <source>How many monitors are connected.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="85"/>
-        <source>Starts another macro by name. With &apos;and wait&apos; this strand pauses until that run ends; stopping this run stops it too.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="86"/>
-        <source>Stops every run of the named macro.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="87"/>
-        <source>Sets a global variable. Globals are shared by every macro and kept after Blockwork restarts.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="88"/>
-        <source>Adds a number to a global variable. A global that was never set counts as 0.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="89"/>
-        <source>Runs its body. If a block in it fails, waits and runs the whole body again, up to the given number of attempts. After the last failure it&apos;s an error, like any other.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="91"/>
-        <source>Moves a window to a screen position, or resizes it, in pixels. Picks the first window whose title (window) or app name (app) contains the text; leave it empty for the active window. On Hyprland and Sway the window becomes floating; COSMIC doesn&apos;t let apps move windows, and GNOME needs the extension from Settings &gt; Integrations. On Windows it can only move programs running as administrator when Blockwork runs as administrator too.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="92"/>
-        <source>Runs when a window whose title or app name contains the text gains or loses focus. Leave the text empty to match any window.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="93"/>
-        <source>Runs when the file is created, changed or deleted. Checked once a second.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="94"/>
-        <source>Writes text to a file, replacing it, or appends to the end. ~ means your home folder.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="95"/>
-        <source>Sends a web request and stores the response in a variable. Headers are one &apos;Name: value&apos; per line. A 4xx or 5xx response is an error.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="96"/>
-        <source>Shows a desktop notification.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="97"/>
-        <source>Adds a line to the run log.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="98"/>
-        <source>Runs the first part. If a block in it fails, stops there and runs the &apos;on error&apos; part, where &apos;error message&apos; says what went wrong.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="99"/>
-        <source>Fails with this message. Ends the strand unless a try block catches it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="71"/>
-        <source>Captures the window and finds the objects in it, with a built-in model (the name of a .onnx file in Blockwork&apos;s models folder, or a path to one) or a detector running on this computer (a local http:// address). Each one becomes a list item, ordered best, closest to the window&apos;s center, or largest first; read them with &apos;detection of&apos;. Objects keep their id from one run of this block to the next. Click the region button to search only part of the window; the aim still uses the window&apos;s center. On Windows, games in exclusive fullscreen capture as black: switch them to borderless windowed. Only use it where automation is allowed, never against other players.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="80"/>
-        <source>Reads the text in a screen region (OCR). Uses Windows or macOS text recognition, or Tesseract on Linux. Windows reads the languages added in its Language settings.</source>
+        <location filename="../qml/BlockHelp.qml" line="67"/>
+        <source>Pastes text with Ctrl+V (Cmd+V on macOS), then puts back the text that was on the clipboard. Faster and more reliable than typing for long text. Terminals that paste with Ctrl+Shift+V need a Key block instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="68"/>
-        <source>Looks for the picture on screen and puts the screen position of its middle in the two variables, or -1 if it isn&apos;t there. Click the picture area to capture one. It uses the best match. When the picture is on screen more than once, add &apos;which match&apos; with the + to choose a match number (counting left to right, top to bottom; -1 is the last), the one nearest the mouse, or the one nearest a point, like the x and y of another find block. Add &apos;search region&apos; to only search part of the screen, and &apos;count matches&apos; to get how many there are. Tolerance is how different the pixels may be, in percent. On Windows, games in exclusive fullscreen capture as black: switch them to borderless windowed.</source>
+        <source>Runs when a program whose name contains the text starts or exits. Checked once a second.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="69"/>
-        <source>Finds the picture on screen and clicks its middle. It&apos;s an error if the picture isn&apos;t there. Click the picture area to capture one. It uses the best match. When the picture is on screen more than once, add &apos;which match&apos; with the + to choose a match number (counting left to right, top to bottom; -1 is the last), the one nearest the mouse, or the one nearest a point. Add &apos;search region&apos; to only search part of the screen.</source>
+        <source>Adds an item with this label to the Blockwork icon&apos;s menu in the system tray. Clicking it runs the blocks below. The icon shows while a macro with this block is selected or set to Always listen.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="70"/>
+        <source>Runs once you haven&apos;t touched the keyboard or mouse for this many minutes. Fires again after the next idle stretch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="71"/>
+        <source>Runs when the screen locks or unlocks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="73"/>
+        <source>Runs its blocks while your keyboard and mouse can&apos;t reach any app, so a fast sequence of clicks and keys isn&apos;t interrupted. Blocks inside still type and click. Keys already held when it starts still release, and the emergency stop hotkey always works. On Linux touchpads aren&apos;t blocked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="74"/>
+        <source>Runs its body while holding a named lock. Only one strand, in any macro, can be inside a lock with the same name at a time; others wait their turn. Use it so two macros don&apos;t type over each other.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="75"/>
+        <source>Whether a program whose name contains the text is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="76"/>
+        <source>How many seconds since the last keyboard or mouse input.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="77"/>
+        <source>Whether the screen is locked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="83"/>
+        <source>Pauses until the detector sees the label in the window (or stops seeing it). If that hasn&apos;t happened within the time limit it&apos;s an error; 0 waits forever. Only use it where automation is allowed, never against other players.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="84"/>
+        <source>Asks once per session before it moves the mouse. Moves the mouse one small step from the window&apos;s center toward a screen point. Games that lock the pointer turn the view instead, so repeat it with a fresh detection each time. Gain is mouse movement per pixel off target in a 1000 pixel tall window (it&apos;s scaled to the window&apos;s height): tune it to your sensitivity; about 0.5 suits Minecraft&apos;s default. Only use it where automation is allowed, never against other players.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="85"/>
+        <source>Asks once per session before it moves the mouse. Follows one item of a detections list: detects again and again while gliding the mouse toward it like a hand would, until it&apos;s held at the window&apos;s center for the hold time. Gain works as in the aim step block. Puts hit, timeout or lost in the variable. Fill the list with a detect block first. Only use it where automation is allowed, never against other players.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="86"/>
+        <source>The position or size of a window, or its center (where games draw the crosshair), in screen coordinates.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="90"/>
+        <source>The average color of a screen region, as #rrggbb.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="91"/>
+        <source>Whether two colors are within the given percentage of each other (0 = identical, 100 = black vs white).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="93"/>
+        <source>Where the mouse pointer is, in screen coordinates.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="94"/>
+        <source>The size of the whole desktop, across all monitors.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="95"/>
+        <source>The position or size of a monitor, counting from 1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="96"/>
+        <source>How many monitors are connected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="97"/>
+        <source>Starts another macro by name. With &apos;and wait&apos; this strand pauses until that run ends; stopping this run stops it too.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="98"/>
+        <source>Stops every run of the named macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="99"/>
+        <source>Sets a global variable. Globals are shared by every macro and kept after Blockwork restarts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="100"/>
+        <source>Adds a number to a global variable. A global that was never set counts as 0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="101"/>
+        <source>Runs its body. If a block in it fails, waits and runs the whole body again, up to the given number of attempts. After the last failure it&apos;s an error, like any other.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="103"/>
-        <source>Runs when an accessible element property changes. Change events are coalesced; the first query establishes a baseline. Requires Native UI automation in Settings and permission. Text history is not retained; password elements are excluded. Use existence changes for elements that appear or disappear.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="104"/>
-        <source>Invokes or focuses a desktop app element, sets editable text, or sets a numeric value. Requires Native UI automation in Settings, on Linux or Windows. Selectors resolve fresh; ambiguous matches and password fields are refused.</source>
+        <source>Moves a window to a screen position, or resizes it, in pixels. Picks the first window whose title (window) or app name (app) contains the text; leave it empty for the active window. On Hyprland and Sway the window becomes floating; COSMIC doesn&apos;t let apps move windows, and GNOME needs the extension from Settings &gt; Integrations. On Windows it can only move programs running as administrator when Blockwork runs as administrator too.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="105"/>
+        <source>Runs when the file is created, changed or deleted. Checked once a second.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="106"/>
+        <source>Writes text to a file, replacing it, or appends to the end. ~ means your home folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="107"/>
+        <source>Sends a web request and stores the response in a variable. Headers are one &apos;Name: value&apos; per line. A 4xx or 5xx response is an error.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="108"/>
+        <source>Shows a desktop notification.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="109"/>
+        <source>Adds a line to the run log.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="110"/>
+        <source>Runs the first part. If a block in it fails, stops there and runs the &apos;on error&apos; part, where &apos;error message&apos; says what went wrong.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="111"/>
+        <source>Fails with this message. Ends the strand unless a try block catches it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="82"/>
+        <source>Captures the window and finds the objects in it, with a built-in model (the name of a .onnx file in Blockwork&apos;s models folder, or a path to one) or a detector running on this computer (a local http:// address). Each one becomes a list item, ordered best, closest to the window&apos;s center, or largest first; read them with &apos;detection of&apos;. Objects keep their id from one run of this block to the next. Click the region button to search only part of the window; the aim still uses the window&apos;s center. On Windows, games in exclusive fullscreen capture as black: switch them to borderless windowed. Only use it where automation is allowed, never against other players.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="92"/>
+        <source>Reads the text in a screen region (OCR). Uses Windows or macOS text recognition, or Tesseract on Linux. Windows reads the languages added in its Language settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="79"/>
+        <source>Looks for the picture on screen and puts the screen position of its middle in the two variables, or -1 if it isn&apos;t there. Click the picture area to capture one. It uses the best match. When the picture is on screen more than once, add &apos;which match&apos; with the + to choose a match number (counting left to right, top to bottom; -1 is the last), the one nearest the mouse, or the one nearest a point, like the x and y of another find block. Add &apos;search region&apos; to only search part of the screen, and &apos;count matches&apos; to get how many there are. Tolerance is how different the pixels may be, in percent. On Windows, games in exclusive fullscreen capture as black: switch them to borderless windowed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="28"/>
+        <source>Opens a named form at the given size and continues the macro. The window stays open until closed or the run stops. Other macros can address it by its ID.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="29"/>
+        <source>Reports whether a Blockwork form with this ID is open.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="30"/>
+        <source>Closes a Blockwork form with this ID.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="31"/>
+        <source>Waits for the current form with this ID to close. If it&apos;s already closed, continues immediately.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="32"/>
+        <source>Changes the title of an open Blockwork form.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="33"/>
+        <source>Changes the width and height of an open Blockwork form, in logical pixels.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="34"/>
+        <source>Shows, hides, enables or disables the layout with this ID and everything inside it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="35"/>
+        <source>Arranges the window parts inside it. Put groups inside tabs and give each group a label. Grid columns apply to grids. Split panes are resized by dragging their divider. Size hints take &quot;w:fill&quot;, &quot;w:30%&quot;, &quot;w:220&quot;, &quot;w:2*&quot; or &quot;w:auto&quot;, and &quot;h:&quot; for height; a weight like &quot;w:2*&quot; shares room with other weights. Give a layout an ID to control it while its form is open. Cards and panels add a frame.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="36"/>
+        <source>Shows a heading, subheading, text, caption, divider, icon, table, progress bar, chart or image. Progress takes a number from 0 to 100. Tables take a JSON array of arrays with a header row, charts take a JSON array of numbers, and images take a PNG, JPEG or WebP data URL. Drop a variable into a slot to keep it live. Tone colours text and icon leads it with a Lucide icon.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="37"/>
+        <source>Edits a variable immediately. Sliders range from 0 to 100. A selectable list takes a JSON array of strings or objects with label, subtitle, icon and value. A selectable table takes a JSON array of arrays with a header row and writes the picked row to the variable as a JSON object keyed by the headers.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="38"/>
+        <source>Runs its blocks when someone edits this variable through a control in the same window.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="39"/>
+        <source>Opens a window made of the text boxes, checkboxes, drop-downs, buttons and text inside it, and waits until it&apos;s closed. Controls update their variables as you edit. Drop a variable into a label or display to keep it live. Only window parts fit inside it, and the blocks a button runs go inside that button.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="80"/>
+        <source>Finds the picture on screen and clicks its middle. It&apos;s an error if the picture isn&apos;t there. Click the picture area to capture one. It uses the best match. When the picture is on screen more than once, add &apos;which match&apos; with the + to choose a match number (counting left to right, top to bottom; -1 is the last), the one nearest the mouse, or the one nearest a point. Add &apos;search region&apos; to only search part of the screen.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="115"/>
+        <source>Runs when an accessible element property changes. Change events are coalesced; the first query establishes a baseline. Requires Native UI automation in Settings and permission. Text history is not retained; password elements are excluded. Use existence changes for elements that appear or disappear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="116"/>
+        <source>Invokes or focuses a desktop app element, sets editable text, or sets a numeric value. Requires Native UI automation in Settings, on Linux or Windows. Selectors resolve fresh; ambiguous matches and password fields are refused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="117"/>
         <source>Whether a unique native desktop element matches the selector. Requires Native UI automation in Settings, on Linux or Windows. Service errors are reported separately from no match.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="128"/>
+        <location filename="../qml/BlockHelp.qml" line="140"/>
         <source>Turns one key into another, like CapsLock into Escape, in every app while this macro listens. The first key is blocked and the second is pressed and released in its place; keys held with it, like Shift, still apply. The Copilot key works too: press it in the key field (it shows as Shift+Meta+F23) or type Copilot. Blocks under it run on each press. Add &apos;only when&apos; with the + to remap only while a condition is true, like a window being focused.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="129"/>
+        <location filename="../qml/BlockHelp.qml" line="141"/>
         <source>Changes a window: how see-through it is (100 is solid), its title, or which monitor it&apos;s on (counting from 1). Some desktops don&apos;t allow every change; KDE, GNOME and Hyprland don&apos;t let apps rename windows, COSMIC allows none of these changes, and macOS only allows moving.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="165"/>
+        <location filename="../qml/BlockHelp.qml" line="178"/>
         <source>Starts a shell command (bash) and moves on straight away, while the command keeps running. Use &apos;run command and wait&apos; to wait for it to finish.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="166"/>
+        <location filename="../qml/BlockHelp.qml" line="179"/>
         <source>Runs a shell command (bash) and waits for it to finish before moving on. Its output is thrown away; use the shell output reporter to read what it prints.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="167"/>
+        <location filename="../qml/BlockHelp.qml" line="180"/>
         <source>Launches an installed app. Click it to choose the app, and click the gear to add arguments, a working folder or environment variables.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="120"/>
+        <location filename="../qml/BlockHelp.qml" line="132"/>
         <source>Runs this strand when the macro starts, from the Run button or the macro&apos;s hotkey. A macro can have several, and they all run side by side.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3539,937 +3974,952 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="32"/>
-        <source>Inside show window: a button that runs the blocks inside it when clicked, after saving the window&apos;s values into their variables. If it keeps the window open, its blocks run while the window stays up. If it closes the window, they run before the blocks after show window.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="33"/>
+        <location filename="../qml/BlockHelp.qml" line="44"/>
         <source>Inside show window: a line of text in the window.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="37"/>
+        <location filename="../qml/BlockHelp.qml" line="48"/>
         <source>Runs when a mouse button is pressed or released, or the wheel scrolls. Put modifier keys in the box (like Control+Shift) to only run while exactly those are held; leave it empty to ignore modifiers. The click still goes through to the app, unless you add &apos;and block it&apos; with the +. On Windows, clicks in programs running as administrator are only seen when Blockwork runs as administrator too.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="55"/>
+        <location filename="../qml/BlockHelp.qml" line="66"/>
         <source>Text expansion: runs when you type the text anywhere, like ;addr. With &apos;erase it&apos; the typed text is deleted first, so a paste block can replace it. With the + it can match in any case, only at the start of a word or only as a whole word (after a space, Enter or punctuation; with &apos;erase it&apos; that character is typed again after the expansion), or only while a condition is true. Uses a US keyboard layout for symbols.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="67"/>
+        <location filename="../qml/BlockHelp.qml" line="78"/>
         <source>Pauses until the condition is true, checking about 10 times a second. Add &apos;for up to&apos; to continue after a time limit, or &apos;or error after&apos; to end the strand with an error (catchable with try). Without a limit, or with 0, it waits forever.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="70"/>
+        <location filename="../qml/BlockHelp.qml" line="81"/>
         <source>Pauses until the picture appears on screen (or goes away). Use the + to add a search region or &apos;within %&apos; tolerance (10% by default). Add &apos;for up to&apos; to continue after a time limit, or &apos;or error after&apos; to end the strand with an error (catchable with try). Without a limit, or with 0, it waits forever. If both limits are added, the earlier one wins; errors win a tie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="77"/>
+        <location filename="../qml/BlockHelp.qml" line="87"/>
+        <source>Read a detection from a detect block&apos;s list. Choose a field or select record to get the label, confidence (0-1), screen bounds and tracking id when available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="88"/>
+        <source>Read all the observations from a detect block&apos;s list in order. Choose the list in the List as JSON input.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="89"/>
         <source>The color of the screen at a point, as #rrggbb.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="90"/>
+        <location filename="../qml/BlockHelp.qml" line="102"/>
         <source>Focuses, minimizes, maximizes, restores, closes, keeps on top, hides or shows the first window whose title (window) or app name (app) contains the text, whose title is exactly the text, or whose title matches a regular expression. Leave the text empty for the active window. On Windows it can only control programs running as administrator when Blockwork runs as administrator too.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/BlockHelp.qml" line="100"/>
-        <source>Stops all of this macro&apos;s strands (including ones other triggers started), just this strand, or its other strands. Other macros keep running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="101"/>
-        <source>Sends a real touch tap, long press, multi-finger swipe, pinch or rotation. Positions use screen pixels or percentages of the chosen monitor. Pinch and rotation use two fingers; spread is the distance between fingers. Requires native touch support: Linux uinput with one monitor (experimental), or Windows 8 and later. macOS and synchronous embedding hosts are unsupported.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="102"/>
-        <source>Edits timed contact paths for up to ten fingers. Each frame lists all contacts still down; the final frame must release them. Paths are checked before playback and released on stop, pause, monitor changes or failure. Normalized path coordinates use 0 to 1000000 on each axis.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="106"/>
-        <source>Whether the matching native element is enabled and sensitive.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="107"/>
-        <source>Reads the matching native element&apos;s text through accessibility, up to 65536 characters. Password elements are excluded.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="108"/>
-        <source>Reads the matching native element&apos;s numeric value, such as a slider or spin box.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="109"/>
-        <source>Runs when a logical controller button is pressed or released. Requires Controller input in Settings and permission to use input. Already-held buttons establish a baseline; they do not fire on enabling the trigger.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="110"/>
-        <source>Runs when the chosen physical controller connects or disconnects. Stable profiles survive reconnects; ambiguous identical profiles are refused.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="111"/>
-        <source>Runs when the absolute value of a controller axis crosses a threshold from 0.05 to 1, after the configured deadzone. Hysteresis prevents small fluctuations from firing repeatedly.</source>
+        <location filename="../qml/BlockHelp.qml" line="104"/>
+        <source>Runs when a matching window gains or loses focus: by its title or app name, its app (chosen from your installed apps), its exact title, or a regex on the title. Leave the text empty to match any window.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="112"/>
-        <source>Presses, releases or clicks a logical virtual controller button. A click holds it for 50 ms. Requires Virtual controller output in Settings and Linux uinput. One strand owns the controller until it ends; stopping, pausing or an injection failure releases every control. Native output on Windows/macOS and synchronous embedding hosts is unsupported.</source>
+        <source>Stops all of this macro&apos;s strands (including ones other triggers started), just this strand, or its other strands. Other macros keep running.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="113"/>
-        <source>Sets both axes of a virtual controller stick from -1 to 1. Positive Y points upward. Requires Linux uinput and Virtual controller output in Settings.</source>
+        <source>Sends a real touch tap, long press, multi-finger swipe, pinch or rotation. Positions use screen pixels or percentages of the chosen monitor. Pinch and rotation use two fingers; spread is the distance between fingers. Requires native touch support: Linux uinput with one monitor (experimental), or Windows 8 and later. macOS and synchronous embedding hosts are unsupported.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="114"/>
-        <source>Sets a virtual controller trigger from 0 (released) to 1 (fully pressed). Requires Linux uinput and Virtual controller output in Settings.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="115"/>
-        <source>Releases all buttons, centers both sticks and releases both triggers for this strand&apos;s virtual controller. It does not reset a controller owned by another strand.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="116"/>
-        <source>Whether the selected physical controller is connected. Enable Controller input in Settings. An empty profile selects the only connected controller; identical profiles are refused as ambiguous.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="117"/>
-        <source>Whether a logical controller button is held. Requires Controller input in Settings.</source>
+        <source>Edits timed contact paths for up to ten fingers. Each frame lists all contacts still down; the final frame must release them. Paths are checked before playback and released on stop, pause, monitor changes or failure. Normalized path coordinates use 0 to 1000000 on each axis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="118"/>
-        <source>A controller stick axis from -1 to 1, or trigger from 0 to 1, after the configured deadzone.</source>
+        <source>Whether the matching native element is enabled and sensitive.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="119"/>
-        <source>Runs once when Blockwork starts at login. Requires Start at system startup in Settings. Opening Blockwork or restarting the daemon does not fire it. A macro must be selected or set to Always listen.</source>
+        <source>Reads the matching native element&apos;s text through accessibility, up to 65536 characters. Password elements are excluded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="120"/>
+        <source>Reads the matching native element&apos;s numeric value, such as a slider or spin box.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="121"/>
-        <source>Runs when the battery drops to this percentage or below. It won&apos;t run again until the battery charges back above it and drops again.</source>
+        <source>Runs when a logical controller button is pressed or released. Requires Controller input in Settings and permission to use input. Already-held buttons establish a baseline; they do not fire on enabling the trigger.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="122"/>
-        <source>Runs when the battery charges to this percentage or above. It won&apos;t run again until the battery drops back below it and charges again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="124"/>
-        <source>Runs when the computer starts charging from external power.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="125"/>
-        <source>Runs when the computer goes onto battery power. Never runs on a computer without a battery.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="126"/>
-        <source>Runs whenever the clipboard changes, by you or by another program. Read the new contents with the clipboard text block.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="127"/>
-        <source>Runs when a key or key combo (like Control+Shift+K) is pressed or released, in any app. Click counts as press. Name a side, like RightControl, to only match that key. With the + you can block the key so other apps don&apos;t get it, let other keys be held too, wait for a double press or a long press, or only run while a condition is true.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="130"/>
-        <source>From here on in this strand, positions count from the top left of a window&apos;s content instead of the screen&apos;s: moving the mouse, color and text on screen, the mouse position, and where find blocks search and what they find. Switch back with &apos;the screen&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="131"/>
-        <source>Shows text in a small box near the mouse or in a corner of the screen for a time, and moves on straight away. A new tooltip replaces the last one; empty text hides it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="132"/>
-        <source>Opens the list&apos;s items as a menu at the mouse and puts the one you click in a variable. Closing the menu stops the run, like cancelling a dialog.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="133"/>
-        <source>The titles of the open windows, one per line. Use &apos;for each part&apos; split by a new line to go through them.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="134"/>
-        <source>The process ID of the program that owns the first window whose title or app contains the text.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="135"/>
-        <source>Waits while you type and puts what you typed in a variable, ending at the key you name (like Return, or several split by commas, like Return,Escape). The end key isn&apos;t kept. Backspace takes back a letter. With the + it can also end after a number of characters or a time.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="136"/>
-        <source>Pauses until a program whose name contains the text is running (or has closed). Add &apos;or error after&apos; with the + to end the strand with an error after a time limit.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="137"/>
-        <source>Pauses until something new is copied: text, an image or files. Add &apos;or error after&apos; with the + to end the strand with an error after a time limit.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="138"/>
-        <source>Keeps a copy of what&apos;s on the clipboard (text, an image or files) so &apos;restore saved clipboard&apos; can put it back later, after the macro has used the clipboard.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="139"/>
-        <source>Puts back what &apos;save clipboard&apos; kept in this macro.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="140"/>
-        <source>Copies or moves a file or folder. When the second path is a folder that exists, it goes inside it under the same name. ~ means your home folder.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="141"/>
-        <source>Deletes a file, or a folder and everything in it. It doesn&apos;t go to the trash. A path that&apos;s already gone is fine.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="142"/>
-        <source>Makes a folder, and any missing folders above it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="143"/>
-        <source>Opens a file picker and puts the path of the file (or folder) you choose in a variable. Cancelling stops the run, like the other dialogs.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="144"/>
-        <source>Ends the program with this process ID at once, without asking it to save. Get the ID with &apos;process ID of app&apos;. To close an app politely, use Close app.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="145"/>
-        <source>Sets the speaker volume, from 0 to 100.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="146"/>
-        <source>Mutes or unmutes the speakers, or switches between the two.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="147"/>
-        <source>Plays a sound file and moves on while it plays, or with &apos;and wait until done&apos; from the +, once it ends. On Windows use a .wav file.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="148"/>
-        <source>Locks the screen, puts the computer to sleep, logs out, restarts or shuts down, straight away and without asking. Save your work first.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="149"/>
-        <source>Looks for the first spot on screen with this color, reading rows from the top left, and puts its position in two variables (-1 when it&apos;s not there). Add &apos;within %&apos; with the + to also accept close colors, or pick a region to search a part of the screen.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="150"/>
-        <source>A file&apos;s size in bytes (a folder&apos;s counts everything in it), or when it was last changed, as a timestamp like the &apos;timestamp now&apos; reporter&apos;s.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="151"/>
-        <source>Runs a shell command, waits for it, and gives its exit code: 0 usually means it worked.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="152"/>
-        <source>The process ID of a running program whose name contains the text, or -1 when none is running. The oldest one wins when there are several.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="153"/>
-        <source>Something about this computer: your user name, its name, the system (Linux, Windows or macOS) and its version, your home folder, or the display scale (2 on a Retina screen).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="154"/>
-        <source>The value of an environment variable, like HOME or PATH. Empty when it isn&apos;t set.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="155"/>
-        <source>The speaker volume, from 0 to 100.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="156"/>
-        <source>Whether the speakers are muted.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="157"/>
-        <source>Pauses until the key or combo is pressed (or released). Already held counts as pressed. Add &apos;or error after&apos; with the + to end the strand with an error after a time limit.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="158"/>
-        <source>Whether the key or combo is held down on the keyboard right now. Name a side, like LeftShift, to only check that key.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="159"/>
-        <source>Pauses this strand for the given number of milliseconds (1000 is one second). Other strands keep running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="160"/>
-        <source>Types the text as keystrokes into whatever app has focus. Without the typing speed option, typing goes at full speed, with keystrokes spaced about 0.5 ms apart so apps don&apos;t drop any. Add the option to wait per character, or give the whole text a total time divided evenly across it. For long text, a paste block is faster and more reliable.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="161"/>
-        <source>Presses, releases or clicks (press then release) a key or key combo like Control+C. Use press and release separately to hold a key down while other blocks run.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="162"/>
-        <source>Presses, releases or clicks a mouse button where the pointer is now. Pair it with a move mouse block to click somewhere specific.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="163"/>
-        <source>Moves the mouse pointer. Absolute goes to that screen position; relative moves it by that many pixels from where it is.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="164"/>
-        <source>Turns the mouse wheel by this many notches. Positive scrolls up (or right), negative down (or left).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="168"/>
-        <source>Closes a running app. Click it to choose the app.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="169"/>
-        <source>Sets a variable to a value, replacing what it held. Variables belong to this run of the macro and start at 0.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="170"/>
-        <source>Adds a number to a variable (use a negative number to subtract). A variable that isn&apos;t a number counts as 0.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="171"/>
-        <source>Replaces the clipboard with this text, as if you&apos;d copied it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="172"/>
-        <source>Adds an item to the end of the list.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="173"/>
-        <source>Removes the item at a position from the list, counting from 1. Later items move up one.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="174"/>
-        <source>Removes every item from the list.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="175"/>
-        <source>Rotates the list by this many places: positive moves items toward the end, and ones that fall off wrap around to the start.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="176"/>
-        <source>Inserts an item at a position in the list, counting from 1. The item there and those after it move down one.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="177"/>
-        <source>Replaces the item at a position in the list, counting from 1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="178"/>
-        <source>Reverses the order of the items in the list.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="179"/>
-        <source>Sets a key in the dict to a number or text, adding the key if it isn&apos;t there yet.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="180"/>
-        <source>Removes a key and its value from the dict. Does nothing if the key isn&apos;t there.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="181"/>
-        <source>Removes every key from the dict.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="182"/>
-        <source>Replaces what the dict holds with the keys and values of a JSON object, like a web reply. The values must be numbers or text.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="183"/>
-        <source>Only inside a custom reporter block&apos;s definition: stops it and gives this value back to wherever the block was used.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="184"/>
-        <source>Runs the blocks inside only when the condition is true, then carries on either way.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="185"/>
-        <source>Runs the first set of blocks when the condition is true, otherwise the second.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="186"/>
-        <source>Runs the blocks inside this many times, then carries on.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="187"/>
-        <source>Runs the blocks inside over and over until the macro is stopped or an escape loop block leaves it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="188"/>
-        <source>Checks the condition, and while it&apos;s true runs the blocks inside and checks again. Never runs them if it starts false.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="189"/>
-        <source>Runs the blocks inside once for each item of the list, in order, with the variable set to that item.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="190"/>
-        <source>Runs the blocks inside once for each key of the dict, with the variable set to that key. Use the value reporter to read what it holds.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="191"/>
-        <source>Splits the text at the separator and runs the blocks inside once for each part, with the variable set to that part.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="192"/>
-        <source>Runs the blocks inside once for each file and folder in a folder, in name order, with the variable set to its full path. A leading ~ means your home folder.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="193"/>
-        <source>Leaves the innermost loop right away and carries on after it. Does nothing outside a loop.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="194"/>
-        <source>Skips the rest of this pass of the innermost loop and starts the next one. Does nothing outside a loop.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="195"/>
-        <source>Runs a custom block defined in this macro. Right-click it to edit the block&apos;s definition.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="196"/>
-        <source>The start of a custom block&apos;s definition. The blocks under it run whenever the custom block is used.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="197"/>
-        <source>Inside a custom block&apos;s definition: runs the blocks placed in that slot where the custom block is used.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="198"/>
-        <source>Adds two numbers.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="199"/>
-        <source>Subtracts the second number from the first.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="200"/>
-        <source>Multiplies two numbers.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="201"/>
-        <source>Divides the first number by the second. Dividing by 0 is an error.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="202"/>
-        <source>The remainder after dividing the first number by the second, never negative. 7 mod 3 is 1; handy for &apos;every Nth time&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="203"/>
-        <source>Rounds to the nearest whole number. Halves round away from 0.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="204"/>
-        <source>Applies a function to a number: abs, floor, ceiling, square root, sin/cos/tan (in degrees), their inverses, ln, log, e^ or 10^.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="205"/>
-        <source>A random number between the two, both included. Whole numbers give a whole number; a decimal in either gives a decimal.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="206"/>
-        <source>Sticks two texts together with nothing in between.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="207"/>
-        <source>Sticks three texts together with nothing in between.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="208"/>
-        <source>A line break, for joining into text.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="209"/>
-        <source>A tab character, for joining into text (like separating columns).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="210"/>
-        <source>Where the first text first appears in the second, counting letters from 1. 0 when it isn&apos;t there.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="211"/>
-        <source>Where the first text last appears in the second, counting letters from 1. 0 when it isn&apos;t there.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="212"/>
-        <source>The letter at a position in the text, counting from 1. A position past the end is an error.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="213"/>
-        <source>How many letters the text has.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="214"/>
-        <source>The text in all upper case or all lower case.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="215"/>
-        <source>Whether two values are equal. Numbers compare as numbers (1 = 1.0); text compares exactly, so case matters.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="216"/>
-        <source>Whether two values are different. Numbers compare as numbers; text compares exactly.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="217"/>
-        <source>Whether the first number is greater than the second.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="218"/>
-        <source>Whether the first number is less than the second.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="219"/>
-        <source>Whether the first number is greater than or equal to the second.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="220"/>
-        <source>Whether the first number is less than or equal to the second.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="221"/>
-        <source>True when both sides are true.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="222"/>
-        <source>True when either side is true.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="223"/>
-        <source>Flips true to false and false to true.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="224"/>
-        <source>Always true.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="225"/>
-        <source>Always false.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="226"/>
-        <source>Whether the computer is on external power. Always true on a computer without a battery.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="227"/>
-        <source>The battery&apos;s charge, 0 to 100. An error on a computer without a battery.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="228"/>
-        <source>One part of the current local date and time: year, month, date, day of week (1 is Sunday), hour, minute or second.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="229"/>
-        <source>The text on the clipboard right now.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="230"/>
-        <source>Whether the clipboard holds an image.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="231"/>
-        <source>Whether the clipboard holds copied files.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="232"/>
-        <source>The item at a position in the list, counting from 1. Empty when there&apos;s no item there.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="233"/>
-        <source>The position of the first item equal to this one, counting from 1. 0 when it isn&apos;t in the list.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="234"/>
-        <source>How many items in the list equal this one.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="235"/>
-        <source>How many items the list has.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="236"/>
-        <source>Whether any item in the list equals this one.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="237"/>
-        <source>Whether the list has an item at this position, counting from 1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="238"/>
-        <source>Whether the list has no items.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="239"/>
-        <source>The whole list as a JSON array, like [1,&quot;two&quot;]. Handy for sending in a web request.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="240"/>
-        <source>The value stored under this key in the dict. Empty when the key isn&apos;t there.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="241"/>
-        <source>Whether the dict has this key.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="242"/>
-        <source>How many keys the dict has.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="243"/>
-        <source>The dict&apos;s keys as a JSON array, like [&quot;a&quot;,&quot;b&quot;]. Use for each key to go through them.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="244"/>
-        <source>The whole dict as a JSON object, like {&quot;name&quot;:&quot;Sam&quot;}. Handy for sending in a web request.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="245"/>
-        <source>Whether the dict has no keys.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="246"/>
-        <source>The text in a file. ~ means your home folder. An error if the file can&apos;t be read.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="247"/>
-        <source>Whether a file or folder exists at this path. ~ means your home folder.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="248"/>
-        <source>The names of the files and folders inside a folder, sorted, one per line. Split them into a list to loop over them.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="249"/>
-        <source>Downloads a web address and gives back the response body as text.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="250"/>
-        <source>Reads one value out of JSON text by a dotted path like items.0.name (list positions count from 0). Text comes back without quotes; an empty path gives the whole thing.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="251"/>
-        <source>Runs a shell command, waits for it, and gives back what it printed, without the final line break.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="252"/>
-        <source>Runs a shell command, waits for it, and gives whether it succeeded (exit code 0).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="253"/>
-        <source>The title of the window that has focus.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="254"/>
-        <source>The app name of the window that has focus.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="255"/>
-        <source>Whether there&apos;s an open window whose title or app name contains the text.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="256"/>
-        <source>The message of the error caught by the surrounding try block. Empty when nothing has failed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="257"/>
-        <source>Whether the macro with this name is running right now.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="258"/>
-        <source>The value of a global variable. Globals are shared by every macro and kept after Blockwork restarts.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="259"/>
-        <source>The current value of a variable. Drag it into any input to use it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="260"/>
-        <source>One of a custom block&apos;s inputs: the value it was given where the block is used. Only works inside the block&apos;s definition.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="261"/>
-        <source>Runs a custom reporter block defined in this macro and gives back the value it returns.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="262"/>
-        <source>A plain number typed into an input.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="269"/>
-        <source>Add</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="270"/>
-        <source>Subtract</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="271"/>
-        <source>Multiply</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="272"/>
-        <source>Divide</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="273"/>
-        <source>Modulo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="274"/>
-        <source>Equals</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="275"/>
-        <source>Not equal</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="276"/>
-        <source>Greater than</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="277"/>
-        <source>Less than</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="278"/>
-        <source>At least</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="279"/>
-        <source>At most</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="280"/>
-        <source>Join three</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="281"/>
-        <source>Variable</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="282"/>
-        <source>Block input</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="283"/>
-        <source>Custom reporter</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="284"/>
-        <source>Custom block</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="285"/>
-        <source>Custom block definition</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="286"/>
-        <source>List as JSON</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="287"/>
-        <source>Dict as JSON</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="288"/>
-        <source>Dict from JSON</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="289"/>
-        <source>JSON get</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="290"/>
-        <source>HTTP get</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="291"/>
-        <source>HTTP request</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="292"/>
-        <source>Type text</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/BlockHelp.qml" line="61"/>
-        <source>Runs on a schedule, like every 15 minutes on weekdays or 9:00 on the 1st of each month. Click the schedule to choose it. Underneath it&apos;s cron (minute hour day month weekday, like &apos;0 9 * * mon-fri&apos;), so you can also type one under Custom or drop a reporter that gives one.</source>
+        <source>Runs when the chosen physical controller connects or disconnects. Stable profiles survive reconnects; ambiguous identical profiles are refused.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/BlockHelp.qml" line="123"/>
+        <source>Runs when the absolute value of a controller axis crosses a threshold from 0.05 to 1, after the configured deadzone. Hysteresis prevents small fluctuations from firing repeatedly.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="124"/>
+        <source>Presses, releases or clicks a logical virtual controller button. A click holds it for 50 ms. Requires Virtual controller output in Settings and Linux uinput. One strand owns the controller until it ends; stopping, pausing or an injection failure releases every control. Native output on Windows/macOS and synchronous embedding hosts is unsupported.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="125"/>
+        <source>Sets both axes of a virtual controller stick from -1 to 1. Positive Y points upward. Requires Linux uinput and Virtual controller output in Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="126"/>
+        <source>Sets a virtual controller trigger from 0 (released) to 1 (fully pressed). Requires Linux uinput and Virtual controller output in Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="127"/>
+        <source>Releases all buttons, centers both sticks and releases both triggers for this strand&apos;s virtual controller. It does not reset a controller owned by another strand.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="128"/>
+        <source>Whether the selected physical controller is connected. Enable Controller input in Settings. An empty profile selects the only connected controller; identical profiles are refused as ambiguous.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="129"/>
+        <source>Whether a logical controller button is held. Requires Controller input in Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="130"/>
+        <source>A controller stick axis from -1 to 1, or trigger from 0 to 1, after the configured deadzone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="131"/>
+        <source>Runs once when Blockwork starts at login. Requires Start at system startup in Settings. Opening Blockwork or restarting the daemon does not fire it. A macro must be selected or set to Always listen.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="133"/>
+        <source>Runs when the battery drops to this percentage or below. It won&apos;t run again until the battery charges back above it and drops again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="134"/>
+        <source>Runs when the battery charges to this percentage or above. It won&apos;t run again until the battery drops back below it and charges again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="136"/>
+        <source>Runs when the computer starts charging from external power.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="137"/>
+        <source>Runs when the computer goes onto battery power. Never runs on a computer without a battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="138"/>
+        <source>Runs whenever the clipboard changes, by you or by another program. Read the new contents with the clipboard text block.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="139"/>
+        <source>Runs when a key or key combo (like Control+Shift+K) is pressed or released, in any app. Click counts as press. Name a side, like RightControl, to only match that key. With the + you can block the key so other apps don&apos;t get it, let other keys be held too, wait for a double press or a long press, or only run while a condition is true.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="142"/>
+        <source>Runs its blocks aimed at one window. In the background, keys, clicks, typing and scrolling go only to that window, positions count from its top left, and color, text and find blocks look at it even when it&apos;s covered, while you keep using your own keyboard and mouse elsewhere. On Linux this needs KDE Plasma with the Blockwork KWin plugin and an app that supports it (most Qt and GTK apps; not Chromium, Electron or XWayland apps). On Windows and macOS it works with most normal apps, but games that read the keyboard and mouse directly ignore it. Brought to front focuses the window first and uses your real keyboard and mouse.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="143"/>
+        <source>From here on in this strand, positions count from the top left of a window&apos;s content instead of the screen&apos;s: moving the mouse, color and text on screen, the mouse position, and where find blocks search and what they find. Switch back with &apos;the screen&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="144"/>
+        <source>Shows text in a small box near the mouse or in a corner of the screen for a time, and moves on straight away. A new tooltip replaces the last one; empty text hides it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="145"/>
+        <source>Opens the list&apos;s items as a menu at the mouse and puts the one you click in a variable. Closing the menu stops the run, like cancelling a dialog.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="146"/>
+        <source>The titles of the open windows, one per line. Use &apos;for each part&apos; split by a new line to go through them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="147"/>
+        <source>The process ID of the program that owns the first window whose title or app contains the text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="148"/>
+        <source>Waits while you type and puts what you typed in a variable, ending at the key you name (like Return, or several split by commas, like Return,Escape). The end key isn&apos;t kept. Backspace takes back a letter. With the + it can also end after a number of characters or a time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="149"/>
+        <source>Pauses until a program whose name contains the text is running (or has closed). Add &apos;or error after&apos; with the + to end the strand with an error after a time limit.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="150"/>
+        <source>Pauses until something new is copied: text, an image or files. Add &apos;or error after&apos; with the + to end the strand with an error after a time limit.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="151"/>
+        <source>Keeps a copy of what&apos;s on the clipboard (text, an image or files) so &apos;restore saved clipboard&apos; can put it back later, after the macro has used the clipboard.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="152"/>
+        <source>Puts back what &apos;save clipboard&apos; kept in this macro.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="153"/>
+        <source>Copies or moves a file or folder. When the second path is a folder that exists, it goes inside it under the same name. ~ means your home folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="154"/>
+        <source>Deletes a file, or a folder and everything in it. It doesn&apos;t go to the trash. A path that&apos;s already gone is fine.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="155"/>
+        <source>Makes a folder, and any missing folders above it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="156"/>
+        <source>Opens a file picker and puts the path of the file (or folder) you choose in a variable. Cancelling stops the run, like the other dialogs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="157"/>
+        <source>Ends the program with this process ID at once, without asking it to save. Get the ID with &apos;process ID of app&apos;. To close an app politely, use Close app.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="158"/>
+        <source>Sets the speaker volume, from 0 to 100.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="159"/>
+        <source>Mutes or unmutes the speakers, or switches between the two.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="160"/>
+        <source>Plays a sound file and moves on while it plays, or with &apos;and wait until done&apos; from the +, once it ends. On Windows use a .wav file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="161"/>
+        <source>Locks the screen, puts the computer to sleep, logs out, restarts or shuts down, straight away and without asking. Save your work first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="162"/>
+        <source>Looks for the first spot on screen with this color, reading rows from the top left, and puts its position in two variables (-1 when it&apos;s not there). Add &apos;within %&apos; with the + to also accept close colors, or pick a region to search a part of the screen.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="163"/>
+        <source>A file&apos;s size in bytes (a folder&apos;s counts everything in it), or when it was last changed, as a timestamp like the &apos;timestamp now&apos; reporter&apos;s.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="164"/>
+        <source>Runs a shell command, waits for it, and gives its exit code: 0 usually means it worked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="165"/>
+        <source>The process ID of a running program whose name contains the text, or -1 when none is running. The oldest one wins when there are several.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="166"/>
+        <source>Something about this computer: your user name, its name, the system (Linux, Windows or macOS) and its version, your home folder, or the display scale (2 on a Retina screen).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="167"/>
+        <source>The value of an environment variable, like HOME or PATH. Empty when it isn&apos;t set.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="168"/>
+        <source>The speaker volume, from 0 to 100.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="169"/>
+        <source>Whether the speakers are muted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="170"/>
+        <source>Pauses until the key or combo is pressed (or released). Already held counts as pressed. Add &apos;or error after&apos; with the + to end the strand with an error after a time limit.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="171"/>
+        <source>Whether the key or combo is held down on the keyboard right now. Name a side, like LeftShift, to only check that key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="172"/>
+        <source>Pauses this strand for the given number of milliseconds (1000 is one second). Other strands keep running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="173"/>
+        <source>Types the text as keystrokes into whatever app has focus. Without the typing speed option, typing goes at full speed, with keystrokes spaced about 0.5 ms apart so apps don&apos;t drop any. Add the option to wait per character, or give the whole text a total time divided evenly across it. For long text, a paste block is faster and more reliable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="174"/>
+        <source>Presses, releases or clicks (press then release) a key or key combo like Control+C. Use press and release separately to hold a key down while other blocks run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="175"/>
+        <source>Presses, releases or clicks a mouse button where the pointer is now. Pair it with a move mouse block to click somewhere specific.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="176"/>
+        <source>Moves the mouse pointer. Absolute goes to that screen position; relative moves it by that many pixels from where it is.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="177"/>
+        <source>Turns the mouse wheel by this many notches. Positive scrolls up (or right), negative down (or left).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="181"/>
+        <source>Closes a running app. Click it to choose the app.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="182"/>
+        <source>Sets a variable to a value, replacing what it held. Variables belong to this run of the macro and start at 0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="183"/>
+        <source>Adds a number to a variable (use a negative number to subtract). A variable that isn&apos;t a number counts as 0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="184"/>
+        <source>Replaces the clipboard with this text, as if you&apos;d copied it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="185"/>
+        <source>Adds an item to the end of the list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="186"/>
+        <source>Removes the item at a position from the list, counting from 1. Later items move up one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="187"/>
+        <source>Removes every item from the list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="188"/>
+        <source>Rotates the list by this many places: positive moves items toward the end, and ones that fall off wrap around to the start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="189"/>
+        <source>Inserts an item at a position in the list, counting from 1. The item there and those after it move down one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="190"/>
+        <source>Replaces the item at a position in the list, counting from 1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="191"/>
+        <source>Reverses the order of the items in the list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="192"/>
+        <source>Sets a key in the dict to a number or text, adding the key if it isn&apos;t there yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="193"/>
+        <source>Removes a key and its value from the dict. Does nothing if the key isn&apos;t there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="194"/>
+        <source>Removes every key from the dict.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="195"/>
+        <source>Replaces what the dict holds with the keys and values of a JSON object, like a web reply. The values must be numbers or text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="196"/>
+        <source>Only inside a custom reporter block&apos;s definition: stops it and gives this value back to wherever the block was used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="197"/>
+        <source>Runs the blocks inside only when the condition is true, then carries on either way.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="198"/>
+        <source>Runs the first set of blocks when the condition is true, otherwise the second.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="199"/>
+        <source>Runs the blocks inside this many times, then carries on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="200"/>
+        <source>Runs the blocks inside over and over until the macro is stopped or an escape loop block leaves it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="201"/>
+        <source>Checks the condition, and while it&apos;s true runs the blocks inside and checks again. Never runs them if it starts false.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="202"/>
+        <source>Runs the blocks inside once for each item of the list, in order, with the variable set to that item.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="203"/>
+        <source>Runs the blocks inside once for each key of the dict, with the variable set to that key. Use the value reporter to read what it holds.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="204"/>
+        <source>Splits the text at the separator and runs the blocks inside once for each part, with the variable set to that part.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="205"/>
+        <source>Runs the blocks inside once for each file and folder in a folder, in name order, with the variable set to its full path. A leading ~ means your home folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="206"/>
+        <source>Leaves the innermost loop right away and carries on after it. Does nothing outside a loop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="207"/>
+        <source>Skips the rest of this pass of the innermost loop and starts the next one. Does nothing outside a loop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="208"/>
+        <source>Runs a custom block defined in this macro. Right-click it to edit the block&apos;s definition.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="209"/>
+        <source>The start of a custom block&apos;s definition. The blocks under it run whenever the custom block is used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="210"/>
+        <source>Inside a custom block&apos;s definition: runs the blocks placed in that slot where the custom block is used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="211"/>
+        <source>Adds two numbers.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="212"/>
+        <source>Subtracts the second number from the first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="213"/>
+        <source>Multiplies two numbers.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="214"/>
+        <source>Divides the first number by the second. Dividing by 0 is an error.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="215"/>
+        <source>The remainder after dividing the first number by the second, never negative. 7 mod 3 is 1; handy for &apos;every Nth time&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="216"/>
+        <source>Rounds to the nearest whole number. Halves round away from 0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="217"/>
+        <source>Applies a function to a number: abs, floor, ceiling, square root, sin/cos/tan (in degrees), their inverses, ln, log, e^ or 10^.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="218"/>
+        <source>A random number between the two, both included. Whole numbers give a whole number; a decimal in either gives a decimal.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="219"/>
+        <source>Sticks two texts together with nothing in between.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="220"/>
+        <source>Sticks three texts together with nothing in between.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="221"/>
+        <source>A line break, for joining into text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="222"/>
+        <source>A tab character, for joining into text (like separating columns).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="223"/>
+        <source>Where the first text first appears in the second, counting letters from 1. 0 when it isn&apos;t there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="224"/>
+        <source>Where the first text last appears in the second, counting letters from 1. 0 when it isn&apos;t there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="225"/>
+        <source>The letter at a position in the text, counting from 1. A position past the end is an error.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="226"/>
+        <source>How many letters the text has.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="227"/>
+        <source>The text in all upper case or all lower case.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="228"/>
+        <source>Whether two values are equal. Numbers compare as numbers (1 = 1.0); text compares exactly, so case matters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="229"/>
+        <source>Whether two values are different. Numbers compare as numbers; text compares exactly.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="230"/>
+        <source>Whether the first number is greater than the second.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="231"/>
+        <source>Whether the first number is less than the second.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="232"/>
+        <source>Whether the first number is greater than or equal to the second.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="233"/>
+        <source>Whether the first number is less than or equal to the second.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="234"/>
+        <source>True when both sides are true.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="235"/>
+        <source>True when either side is true.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="236"/>
+        <source>Flips true to false and false to true.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="237"/>
+        <source>Always true.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="238"/>
+        <source>Always false.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="239"/>
+        <source>Whether the computer is on external power. Always true on a computer without a battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="240"/>
+        <source>The battery&apos;s charge, 0 to 100. An error on a computer without a battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="241"/>
+        <source>One part of the current local date and time: year, month, date, day of week (1 is Sunday), hour, minute or second.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="242"/>
+        <source>The text on the clipboard right now.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="243"/>
+        <source>Whether the clipboard holds an image.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="244"/>
+        <source>Whether the clipboard holds copied files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="245"/>
+        <source>The item at a position in the list, counting from 1. Empty when there&apos;s no item there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="246"/>
+        <source>The position of the first item equal to this one, counting from 1. 0 when it isn&apos;t in the list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="247"/>
+        <source>How many items in the list equal this one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="248"/>
+        <source>How many items the list has.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="249"/>
+        <source>Whether any item in the list equals this one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="250"/>
+        <source>Whether the list has an item at this position, counting from 1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="251"/>
+        <source>Whether the list has no items.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="252"/>
+        <source>The whole list as a JSON array, like [1,&quot;two&quot;]. Handy for sending in a web request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="253"/>
+        <source>The value stored under this key in the dict. Empty when the key isn&apos;t there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="254"/>
+        <source>Whether the dict has this key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="255"/>
+        <source>How many keys the dict has.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="256"/>
+        <source>The dict&apos;s keys as a JSON array, like [&quot;a&quot;,&quot;b&quot;]. Use for each key to go through them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="257"/>
+        <source>The whole dict as a JSON object, like {&quot;name&quot;:&quot;Sam&quot;}. Handy for sending in a web request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="258"/>
+        <source>Whether the dict has no keys.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="259"/>
+        <source>The text in a file. ~ means your home folder. An error if the file can&apos;t be read.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="260"/>
+        <source>Whether a file or folder exists at this path. ~ means your home folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="261"/>
+        <source>The names of the files and folders inside a folder, sorted, one per line. Split them into a list to loop over them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="262"/>
+        <source>Downloads a web address and gives back the response body as text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="263"/>
+        <source>Reads one value out of JSON text by a dotted path like items.0.name (list positions count from 0). Text comes back without quotes; an empty path gives the whole thing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="264"/>
+        <source>Runs a shell command, waits for it, and gives back what it printed, without the final line break.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="265"/>
+        <source>Runs a shell command, waits for it, and gives whether it succeeded (exit code 0).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="266"/>
+        <source>The title of the window that has focus.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="267"/>
+        <source>The app name of the window that has focus.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="268"/>
+        <source>Whether there&apos;s an open window whose title or app name contains the text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="269"/>
+        <source>The message of the error caught by the surrounding try block. Empty when nothing has failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="270"/>
+        <source>Whether the macro with this name is running right now.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="271"/>
+        <source>The value of a global variable. Globals are shared by every macro and kept after Blockwork restarts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="272"/>
+        <source>The current value of a variable. Drag it into any input to use it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="273"/>
+        <source>One of a custom block&apos;s inputs: the value it was given where the block is used. Only works inside the block&apos;s definition.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="274"/>
+        <source>Runs a custom reporter block defined in this macro and gives back the value it returns.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="275"/>
+        <source>A plain number typed into an input.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="282"/>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="283"/>
+        <source>Subtract</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="284"/>
+        <source>Multiply</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="285"/>
+        <source>Divide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="286"/>
+        <source>Modulo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="287"/>
+        <source>Equals</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="288"/>
+        <source>Not equal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="289"/>
+        <source>Greater than</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="290"/>
+        <source>Less than</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="291"/>
+        <source>At least</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="292"/>
+        <source>At most</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="293"/>
+        <source>Join three</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="294"/>
+        <source>Variable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="295"/>
+        <source>Block input</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="296"/>
+        <source>Custom reporter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="297"/>
+        <source>Custom block</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="298"/>
+        <source>Custom block definition</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="299"/>
+        <source>List as JSON</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="300"/>
+        <source>Dict as JSON</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="301"/>
+        <source>Dict from JSON</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="302"/>
+        <source>JSON get</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="303"/>
+        <source>HTTP get</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="304"/>
+        <source>HTTP request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="305"/>
+        <source>Type text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="72"/>
+        <source>Runs on a schedule, like every 15 minutes on weekdays or 9:00 on the 1st of each month. Click the schedule to choose it. Underneath it&apos;s cron (minute hour day month weekday, like &apos;0 9 * * mon-fri&apos;), so you can also type one under Custom or drop a reporter that gives one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="135"/>
         <source>Runs at a time of day, every day, week, month or year (local time). Click the time to pick it, or drop a reporter there that gives a time like 09:30. A monthly day that a month doesn&apos;t have, like the 31st, skips that month.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5163,6 +5613,14 @@
     </message>
 </context>
 <context>
+    <name>BlockMouth</name>
+    <message>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockMouth.qml" line="69"/>
+        <source>Drop action blocks here</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>BlockPiece</name>
     <message>
         <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="26"/>
@@ -5170,22 +5628,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="63"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="64"/>
         <source>choose</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="158"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="160"/>
         <source>Block settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="236"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="240"/>
         <source>Add an option</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="283"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockPiece.qml" line="287"/>
         <source>Remove %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5366,6 +5824,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../../blockstitch/qml/Blockstitch/BlockRegistry.qml" line="223"/>
         <location filename="../../../blockstitch/qml/Blockstitch/BlockRegistry.qml" line="223"/>
         <location filename="../../../blockstitch/qml/Blockstitch/BlockRegistry.qml" line="231"/>
         <location filename="../../../blockstitch/qml/Blockstitch/BlockRegistry.qml" line="232"/>
@@ -6368,216 +6827,222 @@
     </message>
     <message>
         <location filename="../qml/EditorPage.qml" line="67"/>
-        <location filename="../qml/EditorPage.qml" line="431"/>
+        <location filename="../qml/EditorPage.qml" line="470"/>
         <source>Record</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="219"/>
-        <location filename="../qml/EditorPage.qml" line="225"/>
+        <location filename="../qml/EditorPage.qml" line="222"/>
+        <location filename="../qml/EditorPage.qml" line="229"/>
         <source>Choose an App to Close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="219"/>
-        <location filename="../qml/EditorPage.qml" line="225"/>
+        <location filename="../qml/EditorPage.qml" line="222"/>
+        <location filename="../qml/EditorPage.qml" line="229"/>
+        <location filename="../qml/EditorPage.qml" line="238"/>
         <source>Choose an App</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="349"/>
+        <location filename="../qml/EditorPage.qml" line="388"/>
         <source>Show sidebar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="349"/>
+        <location filename="../qml/EditorPage.qml" line="388"/>
         <source>Hide sidebar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="363"/>
+        <location filename="../qml/EditorPage.qml" line="402"/>
         <source>Choose a macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="358"/>
-        <location filename="../qml/EditorPage.qml" line="370"/>
+        <location filename="../qml/EditorPage.qml" line="397"/>
+        <location filename="../qml/EditorPage.qml" line="409"/>
         <source>Macro library</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="387"/>
+        <location filename="../qml/EditorPage.qml" line="254"/>
+        <source>Choose app...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/EditorPage.qml" line="426"/>
         <source>Macro actions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="397"/>
+        <location filename="../qml/EditorPage.qml" line="436"/>
         <location filename="../qml/MacroSettingsDialog.qml" line="10"/>
         <source>Macro settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="400"/>
+        <location filename="../qml/EditorPage.qml" line="439"/>
         <source>New macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="401"/>
+        <location filename="../qml/EditorPage.qml" line="440"/>
         <source>New from template...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="402"/>
+        <location filename="../qml/EditorPage.qml" line="441"/>
         <source>Duplicate macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="403"/>
+        <location filename="../qml/EditorPage.qml" line="442"/>
         <source>Export...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="404"/>
+        <location filename="../qml/EditorPage.qml" line="443"/>
         <source>Export as runnable…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="405"/>
+        <location filename="../qml/EditorPage.qml" line="444"/>
         <source>Inspector…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="406"/>
+        <location filename="../qml/EditorPage.qml" line="445"/>
         <source>Clear breakpoints</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="407"/>
+        <location filename="../qml/EditorPage.qml" line="446"/>
         <source>Emergency stop</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="408"/>
+        <location filename="../qml/EditorPage.qml" line="447"/>
         <source>Delete macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="414"/>
+        <location filename="../qml/EditorPage.qml" line="453"/>
         <source>Run</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="416"/>
+        <location filename="../qml/EditorPage.qml" line="455"/>
         <source>Run macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="439"/>
+        <location filename="../qml/EditorPage.qml" line="478"/>
         <source>Recording settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="443"/>
-        <location filename="../qml/EditorPage.qml" line="460"/>
+        <location filename="../qml/EditorPage.qml" line="482"/>
+        <location filename="../qml/EditorPage.qml" line="499"/>
         <source>Undo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="444"/>
-        <location filename="../qml/EditorPage.qml" line="461"/>
+        <location filename="../qml/EditorPage.qml" line="483"/>
+        <location filename="../qml/EditorPage.qml" line="500"/>
         <source>Redo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="445"/>
-        <location filename="../qml/EditorPage.qml" line="462"/>
+        <location filename="../qml/EditorPage.qml" line="484"/>
+        <location filename="../qml/EditorPage.qml" line="501"/>
         <source>Save macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="450"/>
+        <location filename="../qml/EditorPage.qml" line="489"/>
         <source>Undo, redo and save</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="465"/>
+        <location filename="../qml/EditorPage.qml" line="504"/>
         <source>Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="475"/>
+        <location filename="../qml/EditorPage.qml" line="514"/>
         <source>Emergency stop: triggers are paused until you resume them.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="476"/>
+        <location filename="../qml/EditorPage.qml" line="515"/>
         <source>Resume triggers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="500"/>
+        <location filename="../qml/EditorPage.qml" line="539"/>
         <source>Paused before &quot;%1&quot;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="501"/>
+        <location filename="../qml/EditorPage.qml" line="540"/>
         <source>Pausing at the next block...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="501"/>
+        <location filename="../qml/EditorPage.qml" line="540"/>
         <source>Running</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="505"/>
+        <location filename="../qml/EditorPage.qml" line="544"/>
         <source>Pause</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="505"/>
+        <location filename="../qml/EditorPage.qml" line="544"/>
         <source>Pause before the next block (F8)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="506"/>
+        <location filename="../qml/EditorPage.qml" line="545"/>
         <source>Resume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="506"/>
+        <location filename="../qml/EditorPage.qml" line="545"/>
         <source>Run on until the next breakpoint (F8)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="507"/>
+        <location filename="../qml/EditorPage.qml" line="546"/>
         <source>Step</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="507"/>
+        <location filename="../qml/EditorPage.qml" line="546"/>
         <source>Run one block, then pause again (F10)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/EditorPage.qml" line="66"/>
-        <location filename="../qml/EditorPage.qml" line="432"/>
-        <location filename="../qml/EditorPage.qml" line="508"/>
+        <location filename="../qml/EditorPage.qml" line="471"/>
+        <location filename="../qml/EditorPage.qml" line="547"/>
         <source>Stop</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="515"/>
+        <location filename="../qml/EditorPage.qml" line="554"/>
         <source>No variables</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="588"/>
+        <location filename="../qml/EditorPage.qml" line="627"/>
         <source>Screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/EditorPage.qml" line="660"/>
+        <location filename="../qml/EditorPage.qml" line="697"/>
         <source>Delete %n block(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -6586,34 +7051,34 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="727"/>
+        <location filename="../qml/EditorPage.qml" line="764"/>
         <source>No macro selected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="728"/>
+        <location filename="../qml/EditorPage.qml" line="765"/>
         <source>Choose a macro above or create a new one.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="734"/>
-        <location filename="../qml/EditorPage.qml" line="741"/>
+        <location filename="../qml/EditorPage.qml" line="771"/>
+        <location filename="../qml/EditorPage.qml" line="778"/>
         <source>Delete macro?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="737"/>
+        <location filename="../qml/EditorPage.qml" line="774"/>
         <source>This removes &quot;%1&quot; from Blockwork.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="742"/>
+        <location filename="../qml/EditorPage.qml" line="779"/>
         <source>This removes the selected macro from Blockwork.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/EditorPage.qml" line="65"/>
-        <location filename="../qml/EditorPage.qml" line="433"/>
+        <location filename="../qml/EditorPage.qml" line="472"/>
         <source>Cancel (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6634,7 +7099,7 @@
     </message>
     <message>
         <location filename="../qml/EditorPage.qml" line="96"/>
-        <location filename="../qml/EditorPage.qml" line="569"/>
+        <location filename="../qml/EditorPage.qml" line="608"/>
         <source>A custom block defined in this macro.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6644,17 +7109,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="398"/>
+        <location filename="../qml/EditorPage.qml" line="437"/>
         <source>Signals…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="399"/>
+        <location filename="../qml/EditorPage.qml" line="438"/>
         <source>Globals…</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/EditorPage.qml" line="499"/>
+        <location filename="../qml/EditorPage.qml" line="538"/>
         <source>Paused before &quot;%1&quot; (%n strand(s) waiting)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -6663,218 +7128,218 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="589"/>
+        <location filename="../qml/EditorPage.qml" line="628"/>
         <source>Browser</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="759"/>
+        <location filename="../qml/EditorPage.qml" line="796"/>
         <source>Couldn&apos;t read the screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="761"/>
+        <location filename="../qml/EditorPage.qml" line="798"/>
         <source>Unknown error</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="765"/>
+        <location filename="../qml/EditorPage.qml" line="802"/>
         <source>Use an image file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="769"/>
+        <location filename="../qml/EditorPage.qml" line="806"/>
         <source>Path to a PNG image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="786"/>
+        <location filename="../qml/EditorPage.qml" line="824"/>
         <source>Choose a signal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="787"/>
+        <location filename="../qml/EditorPage.qml" line="825"/>
         <source>New signal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="788"/>
+        <location filename="../qml/EditorPage.qml" line="826"/>
         <source>New signal…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="790"/>
+        <location filename="../qml/EditorPage.qml" line="828"/>
         <source>In this macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="840"/>
+        <location filename="../qml/EditorPage.qml" line="878"/>
         <source>Start from a template</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="928"/>
+        <location filename="../qml/EditorPage.qml" line="966"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="927"/>
+        <location filename="../qml/EditorPage.qml" line="965"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="871"/>
+        <location filename="../qml/EditorPage.qml" line="909"/>
         <source>Set Value</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="882"/>
+        <location filename="../qml/EditorPage.qml" line="920"/>
         <source>Value of %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="883"/>
+        <location filename="../qml/EditorPage.qml" line="921"/>
         <source>0</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="911"/>
+        <location filename="../qml/EditorPage.qml" line="949"/>
         <source>Delete all blocks?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="918"/>
+        <location filename="../qml/EditorPage.qml" line="956"/>
         <source>Delete all blocks from this macro? You can undo this action.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="937"/>
+        <location filename="../qml/EditorPage.qml" line="975"/>
         <source>Delete list?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="939"/>
+        <location filename="../qml/EditorPage.qml" line="977"/>
         <source>Delete &quot;%1&quot; and its saved items?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="945"/>
+        <location filename="../qml/EditorPage.qml" line="983"/>
         <source>Delete dict?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="947"/>
+        <location filename="../qml/EditorPage.qml" line="985"/>
         <source>Delete &quot;%1&quot; and its saved keys?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="963"/>
+        <location filename="../qml/EditorPage.qml" line="1001"/>
         <source>Make a Variable…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="967"/>
+        <location filename="../qml/EditorPage.qml" line="1005"/>
         <source>Make a Global Variable…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="973"/>
+        <location filename="../qml/EditorPage.qml" line="1011"/>
         <source>Run commands and open or close apps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="973"/>
+        <location filename="../qml/EditorPage.qml" line="1011"/>
         <source>Go online</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="974"/>
+        <location filename="../qml/EditorPage.qml" line="1012"/>
         <source>Write to files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="974"/>
+        <location filename="../qml/EditorPage.qml" line="1012"/>
         <source>Read your saved secrets</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="975"/>
+        <location filename="../qml/EditorPage.qml" line="1013"/>
         <source>Read the screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="975"/>
+        <location filename="../qml/EditorPage.qml" line="1013"/>
         <source>Read files and folders</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="976"/>
+        <location filename="../qml/EditorPage.qml" line="1014"/>
         <source>Press keys and move the mouse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="976"/>
+        <location filename="../qml/EditorPage.qml" line="1014"/>
         <source>Read the clipboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="977"/>
+        <location filename="../qml/EditorPage.qml" line="1015"/>
         <source>Run or stop your other macros</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="977"/>
+        <location filename="../qml/EditorPage.qml" line="1015"/>
         <source>Read or change global variables</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="978"/>
+        <location filename="../qml/EditorPage.qml" line="1016"/>
         <source>Control your web browser</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="1024"/>
-        <location filename="../qml/EditorPage.qml" line="1025"/>
+        <location filename="../qml/EditorPage.qml" line="1051"/>
+        <location filename="../qml/EditorPage.qml" line="1052"/>
         <source>a block</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="1025"/>
+        <location filename="../qml/EditorPage.qml" line="1052"/>
         <source>custom block</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="1032"/>
+        <location filename="../qml/EditorPage.qml" line="1059"/>
         <source>Run strand</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="1034"/>
+        <location filename="../qml/EditorPage.qml" line="1061"/>
         <source>Toggle breakpoint</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="1038"/>
+        <location filename="../qml/EditorPage.qml" line="1065"/>
         <source>Recording Target (current)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="1038"/>
+        <location filename="../qml/EditorPage.qml" line="1065"/>
         <source>Set Recording Target</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="570"/>
+        <location filename="../qml/EditorPage.qml" line="609"/>
         <source>A custom reporter block defined in this macro.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="586"/>
+        <location filename="../qml/EditorPage.qml" line="625"/>
         <source>Input</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/EditorPage.qml" line="587"/>
+        <location filename="../qml/EditorPage.qml" line="626"/>
         <source>System</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7358,44 +7823,44 @@
 <context>
     <name>InstructionBlock</name>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="540"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="541"/>
         <source>custom block</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="549"/>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="606"/>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="622"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="550"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="607"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="623"/>
         <source>(deleted block)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1004"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1015"/>
         <source>if</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1025"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1036"/>
         <source>then</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1032"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1043"/>
         <source>repeat</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1058"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1069"/>
         <source>forever</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1065"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="1076"/>
         <source>while</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="708"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/InstructionBlock.qml" line="709"/>
         <source>Breakpoint: runs pause here. Click to remove.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7415,6 +7880,59 @@
     <message>
         <location filename="../../../blockstitch/qml/Blockstitch/KeycapLeaf.qml" line="73"/>
         <source>Click to set key, or drop a variable here</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>KwinPluginDialog</name>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="10"/>
+        <source>Background input plugin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="61"/>
+        <source>The plugin was built for KWin %1, and Plasma now runs KWin %2. Update it to keep using background input.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="62"/>
+        <source>This version of Blockwork comes with a newer KWin plugin (%1, you have %2). Update it to keep background input working.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="63"/>
+        <source>If background input still isn&apos;t running after you logged out and back in, the downloaded plugin may not suit your distro&apos;s Qt. Blockwork can build it on this computer instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="64"/>
+        <source>The In window block&apos;s background input runs inside KWin, Plasma&apos;s window manager, through a small plugin.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="66"/>
+        <source>Blockwork downloads the build made for your KWin (%1) from its GitHub releases, or builds it on this computer when there isn&apos;t one. It&apos;s installed for your user only, so no password is needed, and Remove in Settings &gt; Integrations takes it out again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="68"/>
+        <source>Installing... building it here can take a minute or two.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="75"/>
+        <source>Try again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="75"/>
+        <source>Install</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/KwinPluginDialog.qml" line="75"/>
+        <source>Update</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -7859,9 +8377,22 @@
     </message>
 </context>
 <context>
+    <name>MacroFormControl</name>
+    <message>
+        <location filename="../qml/MacroFormControl.qml" line="455"/>
+        <source>%1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/MacroFormControl.qml" line="591"/>
+        <source>Browse…</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="217"/>
+        <location filename="../qml/Main.qml" line="220"/>
         <source>Starting Blockwork...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8467,111 +8998,124 @@
 <context>
     <name>PromptWindow</name>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="45"/>
+        <location filename="../qml/PromptWindow.qml" line="104"/>
         <source>Blockwork permission</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="121"/>
+        <location filename="../qml/PromptWindow.qml" line="178"/>
         <source>Choose a file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="127"/>
+        <location filename="../qml/PromptWindow.qml" line="184"/>
         <source>Choose a folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="149"/>
+        <location filename="../qml/PromptWindow.qml" line="206"/>
         <source>&quot;%1&quot; wants to run commands and open or close apps.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="150"/>
+        <location filename="../qml/PromptWindow.qml" line="207"/>
         <source>&quot;%1&quot; wants to go online.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="151"/>
+        <location filename="../qml/PromptWindow.qml" line="208"/>
         <source>&quot;%1&quot; wants to control your web browser.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="152"/>
+        <location filename="../qml/PromptWindow.qml" line="209"/>
         <source>&quot;%1&quot; wants to write to files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="153"/>
+        <location filename="../qml/PromptWindow.qml" line="210"/>
         <source>&quot;%1&quot; wants to read your saved secrets.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="154"/>
+        <location filename="../qml/PromptWindow.qml" line="211"/>
         <source>&quot;%1&quot; wants to read the screen.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="161"/>
-        <location filename="../qml/PromptWindow.qml" line="163"/>
-        <location filename="../qml/PromptWindow.qml" line="164"/>
-        <location filename="../qml/PromptWindow.qml" line="165"/>
+        <location filename="../qml/PromptWindow.qml" line="218"/>
+        <location filename="../qml/PromptWindow.qml" line="220"/>
+        <location filename="../qml/PromptWindow.qml" line="221"/>
+        <location filename="../qml/PromptWindow.qml" line="222"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="161"/>
-        <location filename="../qml/PromptWindow.qml" line="163"/>
-        <location filename="../qml/PromptWindow.qml" line="164"/>
-        <location filename="../qml/PromptWindow.qml" line="165"/>
-        <location filename="../qml/PromptWindow.qml" line="166"/>
-        <location filename="../qml/PromptWindow.qml" line="168"/>
+        <location filename="../qml/PromptWindow.qml" line="218"/>
+        <location filename="../qml/PromptWindow.qml" line="220"/>
+        <location filename="../qml/PromptWindow.qml" line="221"/>
+        <location filename="../qml/PromptWindow.qml" line="222"/>
+        <location filename="../qml/PromptWindow.qml" line="223"/>
+        <location filename="../qml/PromptWindow.qml" line="225"/>
         <source>OK</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="162"/>
+        <location filename="../qml/PromptWindow.qml" line="219"/>
         <source>No</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="162"/>
+        <location filename="../qml/PromptWindow.qml" line="219"/>
         <source>Yes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="167"/>
+        <location filename="../qml/PromptWindow.qml" line="224"/>
         <source>Deny</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="167"/>
+        <location filename="../qml/PromptWindow.qml" line="224"/>
         <source>Allow this time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="167"/>
+        <location filename="../qml/PromptWindow.qml" line="224"/>
         <source>Always allow</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="312"/>
+        <location filename="../qml/PromptWindow.qml" line="348"/>
         <source>Macros you import ask before running commands, going online, writing files, reading secrets or reading the screen. Change what this macro may do in its Macro settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="332"/>
+        <location filename="../qml/PromptWindow.qml" line="368"/>
         <source>Folder path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="332"/>
+        <location filename="../qml/PromptWindow.qml" line="368"/>
         <source>File path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/PromptWindow.qml" line="337"/>
+        <location filename="../qml/PromptWindow.qml" line="373"/>
         <source>Browse...</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PropertyEditor</name>
+    <message>
+        <location filename="../../../blockstitch/qml/Blockstitch/PropertyEditor.qml" line="347"/>
+        <source>Remove this item</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../blockstitch/qml/Blockstitch/PropertyEditor.qml" line="355"/>
+        <source>Add item</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -9358,7 +9902,7 @@
     </message>
     <message>
         <location filename="../qml/SettingsPage.qml" line="170"/>
-        <location filename="../qml/SettingsPage.qml" line="644"/>
+        <location filename="../qml/SettingsPage.qml" line="696"/>
         <source>Language</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9366,7 +9910,7 @@
         <location filename="../qml/SettingsPage.qml" line="158"/>
         <location filename="../qml/SettingsPage.qml" line="174"/>
         <location filename="../qml/SettingsPage.qml" line="181"/>
-        <location filename="../qml/SettingsPage.qml" line="598"/>
+        <location filename="../qml/SettingsPage.qml" line="650"/>
         <source>System default</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9466,7 +10010,7 @@
     </message>
     <message>
         <location filename="../qml/SettingsPage.qml" line="238"/>
-        <location filename="../qml/SettingsPage.qml" line="407"/>
+        <location filename="../qml/SettingsPage.qml" line="413"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9611,307 +10155,384 @@
     <message>
         <location filename="../qml/SettingsPage.qml" line="372"/>
         <location filename="../qml/SettingsPage.qml" line="373"/>
-        <source>Native UI automation</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="375"/>
-        <source>Input diagnostics</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="375"/>
-        <source>See which devices, permissions and services recording and playback can use, to copy into a bug report.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="378"/>
-        <source>GNOME window extension</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="378"/>
-        <source>GNOME on Wayland only lets window blocks see and move windows through a small Shell extension. Install it, then log out and back in.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="379"/>
-        <source>Install</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="380"/>
-        <source>Installed and running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="381"/>
-        <source>Installed. Log out and back in to start it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="382"/>
-        <source>Installed. Log out and back in, then turn on &quot;Blockwork windows&quot; in the Extensions app.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="388"/>
-        <source>TCP server stopped</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="388"/>
-        <source>TCP server listening on port %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="389"/>
-        <source>Allow local integrations to run Blockwork macros.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="391"/>
-        <source>Start</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="391"/>
-        <source>Stop</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="393"/>
-        <source>Start automatically</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="394"/>
-        <source>Start TCP server automatically</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="398"/>
-        <source>Secrets</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="406"/>
-        <source>Change</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="411"/>
-        <source>Add secret...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="420"/>
-        <location filename="../qml/SettingsPage.qml" line="440"/>
-        <source>Webhook server</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="421"/>
-        <source>Lets other programs start macros with a web request to a &quot;when webhook is called&quot; block. Only reachable from this computer.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="428"/>
-        <location filename="../qml/SettingsPage.qml" line="532"/>
-        <source>Off</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="428"/>
-        <location filename="../qml/SettingsPage.qml" line="532"/>
-        <source>Not running</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="428"/>
-        <source>Listening</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="432"/>
-        <source>Webhook port</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="468"/>
-        <source>Token</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="473"/>
-        <source>Hidden token</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="476"/>
-        <location filename="../qml/SettingsPage.qml" line="576"/>
-        <source>Hide</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="376"/>
-        <location filename="../qml/SettingsPage.qml" line="476"/>
-        <location filename="../qml/SettingsPage.qml" line="576"/>
-        <source>Show</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="480"/>
-        <location filename="../qml/SettingsPage.qml" line="508"/>
-        <location filename="../qml/SettingsPage.qml" line="580"/>
-        <source>Copied</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="480"/>
-        <location filename="../qml/SettingsPage.qml" line="508"/>
-        <location filename="../qml/SettingsPage.qml" line="580"/>
-        <source>Copy</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="497"/>
-        <source>Send the token in an X-Blockwork-Token header (or ?token= in the address). For a block listening on &quot;hello&quot;:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsPage.qml" line="483"/>
-        <source>New token</source>
+        <source>Agent access</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/SettingsPage.qml" line="372"/>
-        <source>Read and control desktop app elements through accessibility (AT-SPI on Linux, UI Automation on Windows). Imported macros still need permission.</source>
+        <source>Let AI agents and scripts use blockwork-agent to read, edit and run your macros and see the screen.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="375"/>
+        <location filename="../qml/SettingsPage.qml" line="376"/>
+        <source>Agent input</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="375"/>
+        <source>Let the agent press keys, move and click the mouse, and drive the virtual controller. Needs agent access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="378"/>
+        <location filename="../qml/SettingsPage.qml" line="379"/>
+        <source>Native UI automation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="381"/>
+        <source>Input diagnostics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="381"/>
+        <source>See which devices, permissions and services recording and playback can use, to copy into a bug report.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="384"/>
+        <source>GNOME window extension</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="384"/>
+        <source>GNOME on Wayland only lets window blocks see and move windows through a small Shell extension. Install it, then log out and back in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="385"/>
+        <source>Install</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="386"/>
+        <source>Installed and running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="387"/>
+        <source>Installed. Log out and back in to start it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="388"/>
+        <source>Installed. Log out and back in, then turn on &quot;Blockwork windows&quot; in the Extensions app.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="394"/>
+        <source>TCP server stopped</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="394"/>
+        <source>TCP server listening on port %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="395"/>
+        <source>Allow local integrations to run Blockwork macros.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="397"/>
+        <source>Start</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="397"/>
+        <source>Stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="399"/>
+        <source>Start automatically</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="400"/>
+        <source>Start TCP server automatically</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="404"/>
+        <source>Secrets</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="412"/>
+        <source>Change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="417"/>
+        <source>Add secret...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="426"/>
+        <location filename="../qml/SettingsPage.qml" line="446"/>
+        <source>Webhook server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="427"/>
+        <source>Lets other programs start macros with a web request to a &quot;when webhook is called&quot; block. Only reachable from this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="434"/>
+        <location filename="../qml/SettingsPage.qml" line="584"/>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="434"/>
+        <location filename="../qml/SettingsPage.qml" line="584"/>
+        <source>Not running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="434"/>
+        <source>Listening</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="438"/>
+        <source>Webhook port</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="474"/>
+        <source>Token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="479"/>
+        <source>Hidden token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="482"/>
+        <location filename="../qml/SettingsPage.qml" line="628"/>
+        <source>Hide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="382"/>
+        <location filename="../qml/SettingsPage.qml" line="482"/>
+        <location filename="../qml/SettingsPage.qml" line="628"/>
+        <source>Show</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="486"/>
+        <location filename="../qml/SettingsPage.qml" line="514"/>
+        <location filename="../qml/SettingsPage.qml" line="632"/>
+        <source>Copied</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="486"/>
+        <location filename="../qml/SettingsPage.qml" line="514"/>
+        <location filename="../qml/SettingsPage.qml" line="632"/>
+        <source>Copy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="503"/>
+        <source>Send the token in an X-Blockwork-Token header (or ?token= in the address). For a block listening on &quot;hello&quot;:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/SettingsPage.qml" line="489"/>
+        <source>New token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="378"/>
+        <source>Read and control desktop app elements through accessibility (AT-SPI on Linux, UI Automation on Windows). Imported macros still need permission.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="495"/>
         <source>How to call it</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="524"/>
+        <location filename="../qml/SettingsPage.qml" line="528"/>
+        <source>Background input</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="530"/>
+        <source>Lets the In window block type and click into one window while you keep using yours. Needs KDE Plasma and Blockwork&apos;s KWin plugin, which installs from here for your user only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="531"/>
+        <source>Lets the In window block type and click into one window while you keep using yours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="538"/>
+        <source>Checking</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="538"/>
+        <source>Ready</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="538"/>
+        <source>Not available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="551"/>
+        <source>Update plugin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="551"/>
+        <source>Install plugin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="556"/>
+        <source>Build here instead</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="561"/>
+        <source>Remove plugin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="564"/>
+        <source>Check again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="576"/>
         <source>The Browser blocks show up in the editor once a browser connects.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="746"/>
+        <location filename="../qml/SettingsPage.qml" line="799"/>
         <source>Hotkey</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Run Macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Stop Macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Emergency Stop (pauses triggers)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Next Macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Previous Macro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Start Recording (immediate)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Stop Recording</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Undo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="747"/>
+        <location filename="../qml/SettingsPage.qml" line="800"/>
         <source>Redo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="752"/>
+        <location filename="../qml/SettingsPage.qml" line="805"/>
         <source>Checking for updates...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="753"/>
+        <location filename="../qml/SettingsPage.qml" line="806"/>
         <source>Blockwork %1 is available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="754"/>
+        <location filename="../qml/SettingsPage.qml" line="807"/>
         <source>Blockwork is up to date</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="755"/>
+        <location filename="../qml/SettingsPage.qml" line="808"/>
         <source>Update check failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="756"/>
+        <location filename="../qml/SettingsPage.qml" line="809"/>
         <source>Software updates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="760"/>
+        <location filename="../qml/SettingsPage.qml" line="813"/>
         <source>Check for a new release of Blockwork.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="766"/>
+        <location filename="../qml/SettingsPage.qml" line="819"/>
         <source>Change &quot;%1&quot;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="766"/>
+        <location filename="../qml/SettingsPage.qml" line="819"/>
         <source>Add a secret</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="773"/>
+        <location filename="../qml/SettingsPage.qml" line="826"/>
         <source>Name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="774"/>
+        <location filename="../qml/SettingsPage.qml" line="827"/>
         <source>api token</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="775"/>
+        <location filename="../qml/SettingsPage.qml" line="828"/>
         <source>Value</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="776"/>
+        <location filename="../qml/SettingsPage.qml" line="829"/>
         <source>Paste it here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../qml/SettingsPage.qml" line="175"/>
-        <location filename="../qml/SettingsPage.qml" line="606"/>
+        <location filename="../qml/SettingsPage.qml" line="658"/>
         <source>Choose language</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9961,68 +10582,68 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="521"/>
-        <location filename="../qml/SettingsPage.qml" line="544"/>
+        <location filename="../qml/SettingsPage.qml" line="573"/>
+        <location filename="../qml/SettingsPage.qml" line="596"/>
         <source>Browser extension</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="522"/>
+        <location filename="../qml/SettingsPage.qml" line="574"/>
         <source>Connected: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="523"/>
+        <location filename="../qml/SettingsPage.qml" line="575"/>
         <source>Lets macros click, type and read on web pages with the Browser blocks, by element instead of by picture. Install the Blockwork extension in Chrome, Edge or Firefox and paste the pairing key into it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="533"/>
+        <location filename="../qml/SettingsPage.qml" line="585"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="533"/>
+        <location filename="../qml/SettingsPage.qml" line="585"/>
         <source>Waiting for a browser</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="537"/>
+        <location filename="../qml/SettingsPage.qml" line="589"/>
         <source>Browser extension port</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="568"/>
+        <location filename="../qml/SettingsPage.qml" line="620"/>
         <source>Pairing key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="573"/>
+        <location filename="../qml/SettingsPage.qml" line="625"/>
         <source>Hidden pairing key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="583"/>
+        <location filename="../qml/SettingsPage.qml" line="635"/>
         <source>New key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="587"/>
+        <location filename="../qml/SettingsPage.qml" line="639"/>
         <source>Open the extension&apos;s menu in your browser, choose Pairing and paste the key. A new key disconnects every browser until it gets the new one.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="627"/>
+        <location filename="../qml/SettingsPage.qml" line="679"/>
         <source>Untranslated text appears in English.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="634"/>
+        <location filename="../qml/SettingsPage.qml" line="686"/>
         <source>Search languages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="645"/>
+        <location filename="../qml/SettingsPage.qml" line="697"/>
         <source>Completeness</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10065,6 +10686,11 @@
     <message>
         <location filename="../../../blockstitch/qml/Blockstitch/StrandView.qml" line="9"/>
         <source>Block strand</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../blockstitch/qml/Blockstitch/StrandView.qml" line="92"/>
+        <source>Loading blocks…</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -10383,32 +11009,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="21"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="25"/>
         <source>choose</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="88"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="93"/>
         <source>Key %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="241"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="275"/>
         <source>This editor cannot replace reporter values.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="543"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="579"/>
         <source>Details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="898"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="936"/>
         <source>Add a component</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="898"/>
+        <location filename="../../../blockstitch/qml/Blockstitch/ValueChip.qml" line="936"/>
         <source>Remove %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10433,6 +11059,503 @@
     <message>
         <location filename="../qml/WindowControls.qml" line="44"/>
         <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WindowDesigner</name>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="11"/>
+        <source>Design Window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="28"/>
+        <source>Tab</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="28"/>
+        <location filename="../qml/WindowDesigner.qml" line="34"/>
+        <location filename="../qml/WindowDesigner.qml" line="35"/>
+        <location filename="../qml/WindowDesigner.qml" line="36"/>
+        <location filename="../qml/WindowDesigner.qml" line="37"/>
+        <location filename="../qml/WindowDesigner.qml" line="38"/>
+        <location filename="../qml/WindowDesigner.qml" line="39"/>
+        <location filename="../qml/WindowDesigner.qml" line="40"/>
+        <location filename="../qml/WindowDesigner.qml" line="41"/>
+        <source>Layout</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="34"/>
+        <source>Column</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="35"/>
+        <source>Row</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="36"/>
+        <source>Grid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="37"/>
+        <source>Scroll area</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="38"/>
+        <source>Group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="39"/>
+        <source>Spacer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="40"/>
+        <source>Tabs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="41"/>
+        <source>Split panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="42"/>
+        <source>Heading</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="42"/>
+        <location filename="../qml/WindowDesigner.qml" line="43"/>
+        <location filename="../qml/WindowDesigner.qml" line="44"/>
+        <location filename="../qml/WindowDesigner.qml" line="45"/>
+        <location filename="../qml/WindowDesigner.qml" line="46"/>
+        <location filename="../qml/WindowDesigner.qml" line="47"/>
+        <location filename="../qml/WindowDesigner.qml" line="48"/>
+        <location filename="../qml/WindowDesigner.qml" line="49"/>
+        <location filename="../qml/WindowDesigner.qml" line="50"/>
+        <location filename="../qml/WindowDesigner.qml" line="51"/>
+        <location filename="../qml/WindowDesigner.qml" line="52"/>
+        <source>Display</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="43"/>
+        <source>Subheading</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="44"/>
+        <location filename="../qml/WindowDesigner.qml" line="67"/>
+        <source>Text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="45"/>
+        <source>Caption</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="46"/>
+        <source>Divider</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="47"/>
+        <location filename="../qml/WindowDesigner.qml" line="72"/>
+        <source>Icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="48"/>
+        <source>Table</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="49"/>
+        <source>Progress bar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="50"/>
+        <source>Bar chart</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="51"/>
+        <source>Image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="52"/>
+        <location filename="../qml/WindowDesigner.qml" line="66"/>
+        <source>Label</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="53"/>
+        <source>Text box</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="53"/>
+        <location filename="../qml/WindowDesigner.qml" line="54"/>
+        <location filename="../qml/WindowDesigner.qml" line="55"/>
+        <location filename="../qml/WindowDesigner.qml" line="56"/>
+        <location filename="../qml/WindowDesigner.qml" line="57"/>
+        <location filename="../qml/WindowDesigner.qml" line="58"/>
+        <location filename="../qml/WindowDesigner.qml" line="59"/>
+        <location filename="../qml/WindowDesigner.qml" line="60"/>
+        <location filename="../qml/WindowDesigner.qml" line="61"/>
+        <source>Input</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="54"/>
+        <source>Checkbox</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="55"/>
+        <source>Drop-down</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="56"/>
+        <source>Slider</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="57"/>
+        <source>Multiline text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="58"/>
+        <source>Selectable list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="59"/>
+        <source>Selectable table</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="60"/>
+        <source>File picker</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="61"/>
+        <source>Folder picker</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="62"/>
+        <source>Button</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="62"/>
+        <location filename="../qml/WindowDesigner.qml" line="63"/>
+        <source>Actions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="63"/>
+        <source>When edited</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="66"/>
+        <source>Window title</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="67"/>
+        <source>Window ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="68"/>
+        <source>Width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="68"/>
+        <source>Height</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="69"/>
+        <source>Component ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="70"/>
+        <source>Grid columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="70"/>
+        <source>Data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="71"/>
+        <source>List options</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="72"/>
+        <source>Size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="124"/>
+        <location filename="../qml/WindowDesigner.qml" line="322"/>
+        <source>Window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="231"/>
+        <source>The window block changed. Reopen it to continue editing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="343"/>
+        <source>Expression from blocks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="351"/>
+        <source>Bind to variable…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="360"/>
+        <source>Use a fixed value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="365"/>
+        <source>Variable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="373"/>
+        <source>List</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="381"/>
+        <source>Look</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="385"/>
+        <source>auto</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="385"/>
+        <source>primary</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="385"/>
+        <source>quiet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="385"/>
+        <location filename="../qml/WindowDesigner.qml" line="393"/>
+        <source>danger</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="389"/>
+        <source>Tone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="393"/>
+        <source>default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="393"/>
+        <source>muted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="393"/>
+        <source>accent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="393"/>
+        <source>success</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="393"/>
+        <source>warning</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="397"/>
+        <source>Frame</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="401"/>
+        <source>plain</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="401"/>
+        <source>card</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="401"/>
+        <source>panel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="408"/>
+        <source>Pick icon…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="417"/>
+        <source>Close window on click</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/WindowDesigner.qml" line="424"/>
+        <source>%n action block(s). Edit actions on the block canvas.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="451"/>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesigner.qml" line="452"/>
+        <source>Apply</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WindowDesignerOutline</name>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="17"/>
+        <source>Inside Window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="18"/>
+        <source>Inside %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="19"/>
+        <source>After %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="68"/>
+        <source>Components</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="80"/>
+        <source>Move to another container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="92"/>
+        <source>Component actions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="103"/>
+        <source>Add tab</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="103"/>
+        <source>Add component</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="185"/>
+        <source>Window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="186"/>
+        <source>%1, %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="199"/>
+        <source>Expand</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="199"/>
+        <source>Collapse</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="268"/>
+        <source>Move up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="274"/>
+        <source>Move down</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="281"/>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="324"/>
+        <source>Find a destination…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="324"/>
+        <source>Find a component…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="332"/>
+        <source>Move %1 into</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/WindowDesignerOutline.qml" line="390"/>
+        <source>No matches</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
