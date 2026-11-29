@@ -357,7 +357,7 @@ fn table() -> Vec<ToolDef> {
             "agent_run_log",
             "run_log",
             "run-log",
-            "Recent run log. last keeps the newest N (default 50); since_seq returns only entries newer than a seq you already saw, so a run can be followed without diffing.",
+            "Recent run log. last keeps the newest N (default 50); since_seq returns only entries newer than a seq you already saw, so a run can be followed without diffing. Blocks slower than 500 ms log a line of their own.",
             json!({
                 "type": "object",
                 "properties": {
@@ -368,10 +368,17 @@ fn table() -> Vec<ToolDef> {
             })
         ),
         tool!(
+            "agent_held_input",
+            "held_input",
+            "held-input",
+            "Keys and mouse buttons still down from Blockwork's own presses, plus the agent controller's state when one is held. Reads only, never gated. Use it to check that a stop or failure left nothing held.",
+            obj(&[])
+        ),
+        tool!(
             "agent_trace",
             "trace",
             "trace",
-            "Active blocks trace",
+            "Where each running strand is (running), where strands stopped or failed (marks), and how long the last blocks took (timings, newest last, 200 kept).",
             obj(&[])
         ),
         tool!(

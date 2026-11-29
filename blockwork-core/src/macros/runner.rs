@@ -1039,6 +1039,46 @@ fn run_block(instructions: &[Instruction], ctx: &mut ExecCtx, depth: u32) -> Res
     )
 }
 
+/// Blocks slower than this are logged, so a slow capture or a timeout shows up
+/// without every step writing a line. Plain `Wait` sleeps are left out.
+const SLOW_BLOCK_MS: u64 = 500;
+
+/// Times one block and records it on the way out, whatever the block returns.
+struct BlockTimer {
+    block_id: String,
+    started: Instant,
+    source: Arc<crate::run_log::Source>,
+    log: bool,
+}
+
+impl BlockTimer {
+    fn start(ins: &Instruction, source: &Arc<crate::run_log::Source>) -> Self {
+        let role = ins.kind.info().role;
+        BlockTimer {
+            block_id: ins.id.clone(),
+            started: Instant::now(),
+            source: Arc::clone(source),
+            log: !matches!(role, Role::Header | Role::Trigger | Role::Comment)
+                && !matches!(ins.kind, InstructionKind::Wait(_)),
+        }
+    }
+}
+
+impl Drop for BlockTimer {
+    fn drop(&mut self) {
+        let ms = self.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        if self.log {
+            crate::macros::trace::note_duration(&self.block_id, ms);
+            if ms >= SLOW_BLOCK_MS {
+                crate::run_log::info(
+                    &self.source,
+                    format!("block {} took {} ms", self.block_id, ms),
+                );
+            }
+        }
+    }
+}
+
 /// Runs `instructions` in order, sending each block to its category's file.
 /// Returns early on a return or loop-control block; `Err` is a hard failure
 /// (too deep, or a bad return value). The stop flag is checked between blocks.
@@ -1100,6 +1140,7 @@ fn run_block_on_schedule(
         // `Header` and `Trigger` blocks are never reached: `run_with` leaves
         // their strands out of `entry_strands`, and a watcher starts from the
         // block after the header.
+        let _timer = BlockTimer::start(ins, &ctx.source);
         match ins.kind.info().role {
             Role::Header | Role::Trigger | Role::Comment => {
                 if ins.kind.is_window_part() {

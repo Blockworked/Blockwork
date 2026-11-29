@@ -83,11 +83,35 @@ fn unsupported() -> String {
 /// set by `InWindow`).
 pub struct LaneBackend {
     lane: Box<dyn Lane>,
+    /// Names of the keys and buttons this backend pressed and hasn't released,
+    /// so a stuck input is visible instead of guessed at.
+    held_keys: Vec<String>,
+    held_buttons: Vec<String>,
 }
 
 impl LaneBackend {
     pub fn new(lane: Box<dyn Lane>) -> Self {
-        LaneBackend { lane }
+        LaneBackend {
+            lane,
+            held_keys: Vec::new(),
+            held_buttons: Vec::new(),
+        }
+    }
+
+    fn note_key(&mut self, key: &MacroKey, held: bool) {
+        let name = crate::input::key_names::key_name(key);
+        self.held_keys.retain(|k| *k != name);
+        if held {
+            self.held_keys.push(name);
+        }
+    }
+
+    fn note_button(&mut self, button: &MacroButton, held: bool) {
+        let name = format!("{button:?}");
+        self.held_buttons.retain(|b| *b != name);
+        if held {
+            self.held_buttons.push(name);
+        }
     }
 
     fn local(x: f64, y: f64) -> Result<(f64, f64), String> {
@@ -165,12 +189,16 @@ impl InputBackend for LaneBackend {
             Direction::Press => {
                 if shift {
                     self.lane.key(LEFT_SHIFT, true)?;
+                    self.note_key(&MacroKey::LShift, true);
                 }
+                self.note_key(&key, true);
                 self.lane.key(code, true)
             }
             Direction::Release => {
+                self.note_key(&key, false);
                 let r = self.lane.key(code, false);
                 if shift {
+                    self.note_key(&MacroKey::LShift, false);
                     self.lane.key(LEFT_SHIFT, false)?;
                 }
                 r
@@ -185,6 +213,14 @@ impl InputBackend for LaneBackend {
                 }
                 r
             }
+        }
+    }
+
+    fn held(&self) -> crate::macros::backend::HeldInput {
+        crate::macros::backend::HeldInput {
+            supported: true,
+            keys: self.held_keys.clone(),
+            buttons: self.held_buttons.clone(),
         }
     }
 
@@ -209,8 +245,14 @@ impl InputBackend for LaneBackend {
         }
         let code = button_code(&button)?;
         match dir {
-            Direction::Press => self.lane.button(code, true),
-            Direction::Release => self.lane.button(code, false),
+            Direction::Press => {
+                self.note_button(&button, true);
+                self.lane.button(code, true)
+            }
+            Direction::Release => {
+                self.note_button(&button, false);
+                self.lane.button(code, false)
+            }
             Direction::Click => self.click(|lane, down| lane.button(code, down)),
         }
     }
@@ -325,5 +367,40 @@ mod tests {
         // No UseCoordinates/InWindow origin: screen and window agree.
         backend.move_mouse_abs(30, 40).unwrap();
         assert_eq!(log.lock().unwrap()[0], "motion 30 40");
+    }
+
+    #[test]
+    fn held_reports_presses_until_they_are_released() {
+        let mut backend = LaneBackend::new(Box::new(Log::default()));
+        let held = backend.held();
+        assert!(held.supported, "the lane backend can say");
+        assert!(held.keys.is_empty() && held.buttons.is_empty());
+
+        backend
+            .key(MacroKey::Unicode('e'), Direction::Press)
+            .unwrap();
+        assert_eq!(backend.held().keys, ["e"]);
+        // A second press of the same key doesn't list it twice.
+        backend
+            .key(MacroKey::Unicode('e'), Direction::Press)
+            .unwrap();
+        assert_eq!(backend.held().keys, ["e"]);
+        backend
+            .key(MacroKey::Unicode('e'), Direction::Release)
+            .unwrap();
+        assert!(backend.held().keys.is_empty());
+
+        backend.button(MacroButton::Left, Direction::Press).unwrap();
+        assert_eq!(backend.held().buttons, ["Left"]);
+        backend
+            .button(MacroButton::Left, Direction::Release)
+            .unwrap();
+        assert!(backend.held().buttons.is_empty());
+
+        // A click goes down and up again, so nothing is left held.
+        backend
+            .key(MacroKey::Unicode('e'), Direction::Click)
+            .unwrap();
+        assert!(backend.held().keys.is_empty());
     }
 }

@@ -1,6 +1,16 @@
 use crate::input::types::{Axis, Direction, MacroButton, MacroKey};
 use std::sync::{Arc, Mutex};
 
+/// What a backend is holding down right now. A backend that can't say returns
+/// `supported: false`, so an empty `keys` and `buttons` means unknown rather
+/// than nothing held.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct HeldInput {
+    pub supported: bool,
+    pub keys: Vec<String>,
+    pub buttons: Vec<String>,
+}
+
 pub enum CaptureDecision {
     Passthrough,
     Suppress,
@@ -108,6 +118,11 @@ pub trait InputBackend: Send + 'static {
     /// Why this backend can't send input at all, for `UnavailableBackend`.
     fn unavailable_reason(&self) -> Option<String> {
         None
+    }
+    /// Keys and buttons still down from this backend's own presses, so a
+    /// caller can tell a stuck key from a lost one.
+    fn held(&self) -> HeldInput {
+        HeldInput::default()
     }
 }
 

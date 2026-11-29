@@ -109,6 +109,15 @@ fn apply(
     Ok(next)
 }
 
+/// What the agent's controller is holding, without taking or changing its lease.
+pub(crate) fn snapshot() -> Value {
+    let pad = PAD.lock().unwrap_or_else(|p| p.into_inner());
+    match pad.as_ref() {
+        Some(lease) if lease.is_active() => receipt(lease.state()),
+        _ => Value::Null,
+    }
+}
+
 fn receipt(pad: &GamepadState) -> Value {
     json!({
         "buttons": pad.buttons.iter().map(|b| format!("{b:?}")).collect::<Vec<_>>(),

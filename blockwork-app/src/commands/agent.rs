@@ -985,7 +985,36 @@ pub(crate) async fn dispatch_agent(
             }
             Ok(json!({"log": entries}))
         }
-        "agent_trace" => Ok(json!({"trace": []})),
+        "agent_trace" => Ok(json!({
+            // What each strand is on, where it stopped, and how long the last
+            // blocks took; the three together explain a failure the log can't.
+            "running": blockwork_core::macros::trace::snapshot(),
+            "marks": blockwork_core::macros::trace::canvas_marks(),
+            "timings": blockwork_core::macros::trace::recent_timings(),
+        })),
+        "agent_held_input" => {
+            let held = {
+                let em = {
+                    let s = state.lock().map_err(|e| e.to_string())?;
+                    s.emulator.as_ref().map(Arc::clone)
+                };
+                match em {
+                    Some(em) => {
+                        let guard = em.lock().map_err(|e| e.to_string())?;
+                        guard.held()
+                    }
+                    None => blockwork_core::macros::backend::HeldInput::default(),
+                }
+            };
+            // Reads only: no input gate and no arbiter, since a caller asking
+            // what is stuck must be able to ask while something is stuck.
+            Ok(json!({
+                "supported": held.supported,
+                "keys": held.keys,
+                "buttons": held.buttons,
+                "pad": crate::commands::agent_gamepad::snapshot(),
+            }))
+        }
         "agent_emergency_stop" => {
             crate::commands::emergency_stop(state, app);
             Ok(json!({"ok": true}))

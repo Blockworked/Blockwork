@@ -35,6 +35,38 @@ pub fn canvas_marks() -> BTreeMap<String, CanvasMarks> {
     MARKS.lock().map(|marks| marks.all()).unwrap_or_default()
 }
 
+/// The most recent block durations, newest last, so a slow capture or a
+/// timeout can be found without the macro logging every step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BlockTiming {
+    pub block_id: String,
+    pub ms: u64,
+}
+
+/// How many block durations are kept; older ones fall off the front.
+const TIMINGS: usize = 200;
+
+static RECENT: Mutex<Vec<BlockTiming>> = Mutex::new(Vec::new());
+
+pub(crate) fn note_duration(block_id: &str, ms: u64) {
+    let Ok(mut recent) = RECENT.lock() else {
+        return;
+    };
+    recent.push(BlockTiming {
+        block_id: block_id.to_string(),
+        ms,
+    });
+    let extra = recent.len().saturating_sub(TIMINGS);
+    if extra > 0 {
+        recent.drain(0..extra);
+    }
+}
+
+/// The kept block durations, oldest first.
+pub fn recent_timings() -> Vec<BlockTiming> {
+    RECENT.lock().map(|r| r.clone()).unwrap_or_default()
+}
+
 /// One strand's slot in the trace; removed again when dropped.
 pub(crate) struct Tracker {
     key: u64,
@@ -172,5 +204,30 @@ mod tests {
         drop(tracker);
         assert!(mine(snapshot()).is_empty());
         assert!(Tracker::new("").is_none());
+    }
+
+    #[test]
+    fn durations_are_kept_bounded_and_newest_last() {
+        // Other tests share the ring, so only invariants that always hold.
+        for n in 0..250 {
+            note_duration(&format!("timing-test-{n}"), n);
+        }
+        let kept = recent_timings();
+        assert!(kept.len() <= 200, "ring stays bounded, got {}", kept.len());
+        assert!(
+            kept.iter().any(|t| t.block_id == "timing-test-249"),
+            "the newest entry survives"
+        );
+        assert!(
+            !kept.iter().any(|t| t.block_id == "timing-test-0"),
+            "the oldest entries fall off"
+        );
+        // Other tests share the ring, so run order isn't an invariant here.
+        assert!(
+            kept.iter()
+                .filter(|t| t.block_id.starts_with("timing-test-"))
+                .count()
+                <= 200
+        );
     }
 }

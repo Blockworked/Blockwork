@@ -317,12 +317,44 @@ fn key_click_events(key: KeyCode, needs_shift: bool, was_held: bool) -> Vec<Inpu
     events
 }
 
-pub struct EvdevBackend;
+pub struct EvdevBackend {
+    /// Names of the keys and buttons this backend pressed and hasn't released,
+    /// so a stuck input is visible instead of guessed at.
+    held_keys: Vec<String>,
+    held_buttons: Vec<String>,
+}
+
+impl Default for EvdevBackend {
+    fn default() -> Self {
+        EvdevBackend {
+            held_keys: Vec::new(),
+            held_buttons: Vec::new(),
+        }
+    }
+}
+
+impl EvdevBackend {
+    fn note_key(&mut self, key: &MacroKey, held: bool) {
+        let name = crate::input::key_names::key_name(key);
+        self.held_keys.retain(|k| *k != name);
+        if held {
+            self.held_keys.push(name);
+        }
+    }
+
+    fn note_button(&mut self, button: &MacroButton, held: bool) {
+        let name = format!("{button:?}");
+        self.held_buttons.retain(|b| *b != name);
+        if held {
+            self.held_buttons.push(name);
+        }
+    }
+}
 
 impl EvdevBackend {
     pub fn new() -> Result<Self, io::Error> {
         get_or_init_virtual_device()?;
-        Ok(Self)
+        Ok(Self::default())
     }
 }
 
@@ -563,12 +595,16 @@ impl InputBackend for EvdevBackend {
             Direction::Press => {
                 if needs_shift {
                     emit_key(KeyCode::KEY_LEFTSHIFT, true)?;
+                    self.note_key(&MacroKey::LShift, true);
                 }
+                self.note_key(&key, true);
                 emit_key(evdev_key, true)
             }
             Direction::Release => {
+                self.note_key(&key, false);
                 let r = emit_key(evdev_key, false);
                 if needs_shift {
+                    self.note_key(&MacroKey::LShift, false);
                     emit_key(KeyCode::KEY_LEFTSHIFT, false)?;
                 }
                 r
@@ -579,10 +615,26 @@ impl InputBackend for EvdevBackend {
 
     fn raw_keycode(&mut self, keycode: u16, dir: Direction) -> Result<(), String> {
         let key = KeyCode(keycode);
+        let name = format!("code:{keycode}");
         match dir {
-            Direction::Press => emit_key(key, true),
-            Direction::Release => emit_key(key, false),
+            Direction::Press => {
+                self.held_keys.retain(|k| *k != name);
+                self.held_keys.push(name);
+                emit_key(key, true)
+            }
+            Direction::Release => {
+                self.held_keys.retain(|k| *k != name);
+                emit_key(key, false)
+            }
             Direction::Click => emit_key_click(key, false),
+        }
+    }
+
+    fn held(&self) -> crate::macros::backend::HeldInput {
+        crate::macros::backend::HeldInput {
+            supported: true,
+            keys: self.held_keys.clone(),
+            buttons: self.held_buttons.clone(),
         }
     }
 
@@ -609,8 +661,14 @@ impl InputBackend for EvdevBackend {
         let evdev_btn = macro_button_to_evdev(&button)
             .ok_or_else(|| format!("no evdev mapping for {:?}", button))?;
         match dir {
-            Direction::Press => emit_key(evdev_btn, true),
-            Direction::Release => emit_key(evdev_btn, false),
+            Direction::Press => {
+                self.note_button(&button, true);
+                emit_key(evdev_btn, true)
+            }
+            Direction::Release => {
+                self.note_button(&button, false);
+                emit_key(evdev_btn, false)
+            }
             Direction::Click => emit_button_click(evdev_btn),
         }
     }

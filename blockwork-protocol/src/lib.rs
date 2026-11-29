@@ -124,7 +124,7 @@ impl std::fmt::Display for AgentError {
 /// `blockwork-agent` client all agree on it. Add a command in exactly three
 /// places: here, `blockwork-app::commands::agent`, and
 /// `blockwork-agent/tools.rs` - the parity test enforces the third.
-pub const AGENT_COMMANDS: [&str; 73] = [
+pub const AGENT_COMMANDS: [&str; 74] = [
     // Library
     "agent_list_macros",
     "agent_get_macro",
@@ -188,6 +188,7 @@ pub const AGENT_COMMANDS: [&str; 73] = [
     "agent_key",
     "agent_type_text",
     "agent_button",
+    "agent_held_input",
     "agent_gamepad_button",
     "agent_gamepad_stick",
     "agent_gamepad_trigger",
