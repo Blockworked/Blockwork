@@ -5,7 +5,7 @@
 use super::agent::{arbiter, bad_args, blocking, err, guard_focus, input_gate, opt_bool, opt_str};
 use crate::state::SharedState;
 use blockwork_core::input::gamepad::{GamepadButton, GamepadState, GamepadStick};
-use blockwork_core::input::virtual_gamepad::Lease;
+use blockwork_core::input::virtual_gamepad::{Lease, NeutralStatus};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -20,8 +20,12 @@ const CLICK_MS: u64 = 50;
 
 /// Drops the agent's controller back to neutral (emergency stop calls this).
 pub(crate) fn release() {
+    take_lease();
+}
+
+fn take_lease() -> Option<Lease> {
     CANCEL.store(true, Ordering::Release);
-    PAD.lock().unwrap_or_else(|p| p.into_inner()).take();
+    PAD.lock().unwrap_or_else(|p| p.into_inner()).take()
 }
 
 fn parse_button(name: &str) -> Result<GamepadButton, String> {
@@ -73,9 +77,17 @@ fn hold_ms(args: &Value) -> u64 {
 /// Applies `change` to the held state, taking the lease on first use.
 fn apply(
     state: &SharedState,
+    expected: Option<u64>,
     change: impl FnOnce(&mut GamepadState) + Send + 'static,
-) -> Result<GamepadState, String> {
+) -> Result<(GamepadState, u64), String> {
     let mut pad = PAD.lock().map_err(|e| e.to_string())?;
+    if let Some(expected) = expected
+        && !pad
+            .as_ref()
+            .is_some_and(|lease| lease.generation() == expected && lease.is_active())
+    {
+        return Err(err("CANCELLED", "The original controller hold ended"));
+    }
     if pad.as_ref().is_some_and(|lease| !lease.is_active()) {
         *pad = None;
     }
@@ -106,7 +118,7 @@ fn apply(
     let mut next = lease.state().clone();
     change(&mut next);
     lease.set(next.clone())?;
-    Ok(next)
+    Ok((next, lease.generation()))
 }
 
 /// What the agent's controller is holding, without taking or changing its lease.
@@ -136,11 +148,11 @@ async fn change_and_maybe_restore(
     restore: Option<Box<dyn FnOnce(&mut GamepadState) + Send + 'static>>,
 ) -> Result<Value, String> {
     let shared = state.clone();
-    let mut pad = blocking(move || apply(&shared, set)).await?;
+    let (mut pad, generation) = blocking(move || apply(&shared, None, set)).await?;
     if let Some(restore) = restore {
         tokio::time::sleep(Duration::from_millis(hold)).await;
         let shared = state.clone();
-        pad = blocking(move || apply(&shared, restore)).await?;
+        (pad, _) = blocking(move || apply(&shared, Some(generation), restore)).await?;
     }
     Ok(json!({"ok": true, "pad": receipt(&pad)}))
 }
@@ -237,11 +249,24 @@ pub(crate) async fn dispatch(state: &SharedState, cmd: &str, args: Value) -> Res
         "agent_gamepad_reset" => {
             input_gate(state)?;
             blocking(|| {
-                release();
-                Ok(())
+                let status = match take_lease() {
+                    Some(lease) => match lease.neutralize() {
+                        NeutralStatus::Faulted(_) => Lease::recover_faulted(),
+                        status => Some(status),
+                    },
+                    None => Lease::recover_faulted(),
+                };
+                let neutral = match status {
+                    Some(NeutralStatus::Acknowledged) => "backend_acknowledged",
+                    Some(NeutralStatus::Faulted(error)) => return Err(err("UNAVAILABLE", error)),
+                    Some(NeutralStatus::Active | NeutralStatus::Pending) => {
+                        return Err(err("BUSY", "Controller reset is pending"));
+                    }
+                    None => "no_agent_lease",
+                };
+                Ok(json!({"ok": true, "pad": receipt(&GamepadState::default()), "neutral": neutral}))
             })
-            .await?;
-            Ok(json!({"ok": true, "pad": receipt(&GamepadState::default())}))
+            .await
         }
         _ => Err(bad_args(format!("unknown agent command '{cmd}'"))),
     }

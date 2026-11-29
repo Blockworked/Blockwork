@@ -150,6 +150,7 @@ wire_blocks! {
     named {
         GamepadButton {button:GamepadButton,direction:Direction},
         GamepadStick {stick:GamepadStick,x:Value,y:Value},
+        GamepadStickPulse {stick:GamepadStick,x:Value,y:Value,duration:Value},
         GamepadTrigger {left:bool,amount:Value},
         WhenNativeUiChanged {selector:Value,property:UiProperty},
         WhenGamepadButton {controller:Value,button:GamepadButton,pressed:bool},
@@ -211,6 +212,7 @@ wire_blocks! {
         AskChoice { prompt: Value, list: String, name: String },
         WhenWebhook { path: Value, variable: String },
         DetectObjectsInWindow { pattern: Value, by: String, detector: Value, label: Value, confidence: Value, sort: String, results_list: String, count_variable: String, #[serde(default)] region: String },
+        ObserveWindow { pattern: Value, by: String, detector: Value, label: Value, confidence: Value, timeout: Value, max_age: Value, variable: String, #[serde(default)] region: String },
         WaitForDetection { pattern: Value, by: String, detector: Value, label: Value, confidence: Value, appear: bool, timeout: Value, #[serde(default)] region: String },
         AimStep { pattern: Value, by: String, target_x: Value, target_y: Value, gain: Value, max_step: Value, deadzone: Value },
         AimAtDetection { results_list: String, index: Value, gain: Value, max_step: Value, deadzone: Value, timeout: Value, settle_ms: Value, status_variable: String },

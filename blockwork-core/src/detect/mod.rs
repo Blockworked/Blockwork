@@ -5,6 +5,7 @@
 //! other players.
 
 pub mod aim;
+pub mod bounded;
 pub mod http;
 #[cfg(feature = "onnx")]
 pub mod models;
@@ -290,33 +291,57 @@ pub fn detect(
     let started = std::time::Instant::now();
     let shot = capture.capture_window(&query.pattern, query.by)?;
     let capture_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let window = Rect {
+        x: shot.origin.0,
+        y: shot.origin.1,
+        width: f64::from(shot.image.width) / shot.scale,
+        height: f64::from(shot.image.height) / shot.scale,
+    };
+    detect_shot(query, &shot, window, capture_ms, |image| {
+        detector.detect(image)
+    })
+}
+
+fn detect_shot<E: From<String>>(
+    query: &Query,
+    shot: &Shot,
+    window: Rect,
+    capture_ms: f64,
+    detect: impl FnOnce(&Image) -> Result<Vec<Detection>, E>,
+) -> Result<Frame, E> {
     // The crosshair stays the window's center even when only part is searched.
-    let crosshair = shot.center();
-    let window_height = shot.image.height as f64 / shot.scale;
+    let crosshair = (
+        window.x + window.width / 2.0,
+        window.y + window.height / 2.0,
+    );
+    let cropped;
     let shot = match query.region {
-        Some(r) => shot
-            .crop(Rect {
-                x: shot.origin.0 + r.x,
-                y: shot.origin.1 + r.y,
-                ..r
-            })
-            .map_err(|_| "the region is outside the window".to_string())?,
+        Some(r) => {
+            cropped = shot
+                .crop(Rect {
+                    x: window.x + r.x,
+                    y: window.y + r.y,
+                    ..r
+                })
+                .map_err(|_| "the region is outside the window".to_string())?;
+            &cropped
+        }
         None => shot,
     };
     let started = std::time::Instant::now();
-    let found = detector.detect(&shot.image)?;
+    let found = detect(&shot.image)?;
     let detect_ms = started.elapsed().as_secs_f64() * 1000.0;
     let label = query.label.trim().to_lowercase();
     let detections = found
         .into_iter()
         .filter(|d| label.is_empty() || d.label.to_lowercase() == label)
         .filter(|d| d.score >= query.min_score)
-        .map(|d| to_screen(&shot, d))
+        .map(|d| to_screen(shot, d))
         .collect();
     Ok(Frame {
         detections,
         crosshair,
-        window_height,
+        window_height: window.height,
         capture_ms,
         detect_ms,
     })
@@ -416,7 +441,7 @@ mod tests {
         }
     }
 
-    fn query(label: &str, min_score: f64) -> Query {
+    pub(super) fn query(label: &str, min_score: f64) -> Query {
         Query {
             pattern: String::new(),
             by: MatchBy::Any,

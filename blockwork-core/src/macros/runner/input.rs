@@ -272,6 +272,7 @@ pub(super) fn run_extended(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> 
         ins.kind,
         InstructionKind::GamepadButton { .. }
             | InstructionKind::GamepadStick { .. }
+            | InstructionKind::GamepadStickPulse { .. }
             | InstructionKind::GamepadTrigger { .. }
             | InstructionKind::ResetGamepad
     ) {
@@ -388,6 +389,42 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         }
         Ok(value)
     };
+    let stick_position = |ctx: &mut ExecCtx, x: &Value, y: &Value| -> Result<_, String> {
+        Ok((
+            (number(ctx, x, -1.0, 1.0)? * 32767.0).round() as i16,
+            (number(ctx, y, -1.0, 1.0)? * 32767.0).round() as i16,
+        ))
+    };
+    if let InstructionKind::GamepadStickPulse {
+        stick,
+        x,
+        y,
+        duration,
+    } = &ins.kind
+    {
+        if ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active()) {
+            return Err(
+                "A controller pulse needs its own lease; end held controller input first".into(),
+            );
+        }
+        let (x, y) = stick_position(ctx, x, y)?;
+        let duration = Duration::from_secs_f64(number(ctx, duration, 1.0, 1000.0)? / 1000.0);
+        let mut state = crate::input::gamepad::GamepadState::default();
+        set_stick(&mut state, *stick, x, y);
+        let cancelled = || {
+            ctx.stop_flag.as_ref().is_some_and(stop_requested)
+                || crate::macros::debug::is_paused(&ctx.source.macro_id)
+                || !crate::config::load_settings()
+                    .virtual_gamepad_enabled
+                    .unwrap_or(false)
+        };
+        return crate::input::virtual_gamepad::pulse(
+            Arc::clone(&ctx.emulator),
+            state,
+            Instant::now() + duration,
+            cancelled,
+        );
+    }
     enum Update {
         Button(crate::input::gamepad::GamepadButton, Direction),
         Stick(GamepadStick, i16, i16),
@@ -398,11 +435,10 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         InstructionKind::GamepadButton { button, direction } => {
             Update::Button(*button, direction.clone())
         }
-        InstructionKind::GamepadStick { stick, x, y } => Update::Stick(
-            *stick,
-            (number(ctx, x, -1.0, 1.0)? * 32767.0).round() as i16,
-            (number(ctx, y, -1.0, 1.0)? * 32767.0).round() as i16,
-        ),
+        InstructionKind::GamepadStick { stick, x, y } => {
+            let (x, y) = stick_position(ctx, x, y)?;
+            Update::Stick(*stick, x, y)
+        }
         InstructionKind::GamepadTrigger { left, amount } => Update::Trigger(
             *left,
             (number(ctx, amount, 0.0, 1.0)? * 1023.0).round() as u16,
@@ -423,14 +459,7 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         Update::Button(button, _) => {
             state.buttons.insert(button);
         }
-        Update::Stick(GamepadStick::Left, x, y) => {
-            state.left_x = x;
-            state.left_y = y;
-        }
-        Update::Stick(GamepadStick::Right, x, y) => {
-            state.right_x = x;
-            state.right_y = y;
-        }
+        Update::Stick(stick, x, y) => set_stick(&mut state, stick, x, y),
         Update::Trigger(true, value) => state.left_trigger = value,
         Update::Trigger(false, value) => state.right_trigger = value,
         Update::Reset => state = Default::default(),
@@ -470,4 +499,22 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         lease.set(state)?;
     }
     Ok(())
+}
+
+fn set_stick(
+    state: &mut crate::input::gamepad::GamepadState,
+    stick: crate::input::gamepad::GamepadStick,
+    x: i16,
+    y: i16,
+) {
+    match stick {
+        crate::input::gamepad::GamepadStick::Left => {
+            state.left_x = x;
+            state.left_y = y;
+        }
+        crate::input::gamepad::GamepadStick::Right => {
+            state.right_x = x;
+            state.right_y = y;
+        }
+    }
 }

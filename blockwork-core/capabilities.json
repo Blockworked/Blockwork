@@ -62,6 +62,9 @@
     "GamepadStick": [
       "input"
     ],
+    "GamepadStickPulse": [
+      "input"
+    ],
     "GamepadTrigger": [
       "input"
     ],
@@ -83,6 +86,9 @@
     ],
     "NativeUiAction": [
       "ui_automation"
+    ],
+    "ObserveWindow": [
+      "screen"
     ],
     "OpenApp": [
       "commands"

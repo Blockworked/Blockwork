@@ -141,6 +141,43 @@ pub(super) fn detect_query(
     })
 }
 
+fn observe_window(
+    ctx: &mut ExecCtx,
+    query: crate::detect::Query,
+    deadline: Instant,
+    max_age: Duration,
+) -> Result<crate::detect::bounded::Observation, crate::detect::bounded::ObserveError> {
+    use crate::detect::bounded::{ObservationWorker, ObserveError};
+
+    let barrier = Instant::now();
+    let stopped = || ctx.stop_flag.as_ref().is_some_and(stop_requested);
+    if stopped() {
+        return Err(ObserveError::Cancelled);
+    }
+    if barrier >= deadline {
+        return Err(ObserveError::Deadline);
+    }
+    if ctx
+        .observation
+        .as_ref()
+        .is_none_or(|(last, _)| *last != query)
+    {
+        ctx.observation = None;
+        let worker = ObservationWorker::for_latest_window(query.clone())?;
+        ctx.observation = Some((query, worker));
+    }
+    let (_, worker) = ctx.observation.as_mut().unwrap();
+    worker.set_capture_barrier(barrier);
+    worker.observe(deadline, max_age, stopped)
+}
+
+fn positive_milliseconds(value: f64) -> Result<Duration, String> {
+    Duration::try_from_secs_f64(value / 1000.0)
+        .ok()
+        .filter(|duration| !duration.is_zero())
+        .ok_or_else(|| "Observation times must be positive finite milliseconds".into())
+}
+
 /// One tracked detection pass, written to `list` in the query's order.
 pub(super) fn detect_into_list(
     ctx: &ExecCtx,
@@ -615,6 +652,56 @@ pub(super) fn run_screen_block(
                     Evaluated::Number(frame.detections.len() as f64),
                 ),
                 Err(e) => soft_fail(ctx, &ins.id, "Detect objects", e)?,
+            }
+        }
+        InstructionKind::ObserveWindow {
+            pattern,
+            by,
+            detector,
+            label,
+            confidence,
+            timeout,
+            max_age,
+            variable,
+            region,
+        } => {
+            use crate::detect::bounded::ObserveError;
+
+            let started = Instant::now();
+            let setup = (|| {
+                if host_clock::enabled() {
+                    return Err("Window observation requires the desktop clock".into());
+                }
+                if variable.trim().is_empty() {
+                    return Err("Choose a variable for the observation record".into());
+                }
+                let timeout = positive_milliseconds(ctx.resolve(timeout, depth)?.eval_number()?)?;
+                let max_age = positive_milliseconds(ctx.resolve(max_age, depth)?.eval_number()?)?;
+                let deadline = started
+                    .checked_add(timeout)
+                    .ok_or("Observation timeout is outside the clock range")?;
+                let query = detect_query(
+                    ctx, depth, pattern, by, detector, label, confidence, "Score", region,
+                )?;
+                Ok::<_, String>((query, deadline, max_age))
+            })();
+            let result =
+                setup
+                    .map_err(ObserveError::Provider)
+                    .and_then(|(query, deadline, max_age)| {
+                        observe_window(ctx, query, deadline, max_age)
+                    });
+            match result {
+                Ok(observation) => {
+                    set_variable(ctx, variable, Evaluated::Structured(observation.record()));
+                }
+                Err(ObserveError::Cancelled) => return Ok(Some(Flow::Normal)),
+                Err(error) => {
+                    set_variable(ctx, variable, Evaluated::Structured(error.record()));
+                    if let ObserveError::Provider(reason) = error {
+                        soft_fail(ctx, &ins.id, "Observe window", reason)?;
+                    }
+                }
             }
         }
         InstructionKind::WaitForDetection {

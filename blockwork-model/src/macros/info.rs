@@ -150,6 +150,7 @@ impl InstructionKind {
             | K::TouchSequence { .. }
             | K::GamepadButton { .. }
             | K::GamepadStick { .. }
+            | K::GamepadStickPulse { .. }
             | K::GamepadTrigger { .. }
             | K::ResetGamepad => of(Input, &["input"]),
             K::WaitForKey { .. } | K::ReadKeys { .. } | K::WithInputBlocked { .. } => {
@@ -182,6 +183,7 @@ impl InstructionKind {
             K::FindImage { .. }
             | K::WaitForImage { .. }
             | K::DetectObjectsInWindow { .. }
+            | K::ObserveWindow { .. }
             | K::WaitForDetection { .. }
             | K::FindColor { .. } => of(Vision, &["screen"]),
             K::ClickImage { .. } | K::AimAtDetection { .. } => of(Vision, &["screen", "input"]),

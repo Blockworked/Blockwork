@@ -68,6 +68,7 @@ pub enum FieldId {
     GlobalName,
     GlobalValue,
     WaitTimeout,
+    ObservationMaxAge,
     WaitErrorTimeout,
     ImageTolerance,
     ImageIndex,
@@ -314,6 +315,11 @@ pub(crate) fn slots_mut<'a>(
         InstructionKind::GamepadStick { x, y, .. } => {
             f(F::GamepadX, x, Any);
             f(F::GamepadY, y, Any);
+        }
+        InstructionKind::GamepadStickPulse { x, y, duration, .. } => {
+            f(F::GamepadX, x, Any);
+            f(F::GamepadY, y, Any);
+            f(F::WaitDuration, duration, Any);
         }
         InstructionKind::GamepadTrigger { amount, .. } => f(F::GamepadTriggerValue, amount, Any),
         InstructionKind::WhenGamepadButton { controller, .. }
@@ -600,6 +606,22 @@ pub(crate) fn slots_mut<'a>(
             f(F::DetectorUrl, detector, Any);
             f(F::DetectLabel, label, Any);
             f(F::DetectConfidence, confidence, Any);
+        }
+        InstructionKind::ObserveWindow {
+            pattern,
+            detector,
+            label,
+            confidence,
+            timeout,
+            max_age,
+            ..
+        } => {
+            f(F::WindowPattern, pattern, Any);
+            f(F::DetectorUrl, detector, Any);
+            f(F::DetectLabel, label, Any);
+            f(F::DetectConfidence, confidence, Any);
+            f(F::WaitTimeout, timeout, Any);
+            f(F::ObservationMaxAge, max_age, Any);
         }
         InstructionKind::WaitForDetection {
             pattern,

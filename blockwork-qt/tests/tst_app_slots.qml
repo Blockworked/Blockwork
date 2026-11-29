@@ -40,7 +40,7 @@ Item {
         }
         function test_window_blocks_pick_an_app_while_matching_by_app() {
             createTemporaryObject(editorComponent, scene);
-            for (const type of ["WindowAction", "SetWindow", "UseCoordinates", "InWindow", "MoveWindow", "DetectObjectsInWindow", "WaitForDetection", "AimStep", "WhenWindow"]) {
+            for (const type of ["WindowAction", "SetWindow", "UseCoordinates", "InWindow", "MoveWindow", "DetectObjectsInWindow", "ObserveWindow", "WaitForDetection", "AimStep", "WhenWindow"]) {
                 const pieces = patternPieces(type);
                 compare(pieces.length, 2, type);
                 const byApp = { type: type, by: "App", window: true };

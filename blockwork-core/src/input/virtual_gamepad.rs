@@ -1,148 +1,418 @@
 //! One strand owns the virtual controller; cancellation can revoke that ownership.
 use crate::input::gamepad::GamepadState;
 use crate::macros::backend::{InputBackend, ResetHandle};
+use blockstitch_core::execution::Deadline;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU64, Ordering},
+    mpsc,
 };
 use std::time::{Duration, Instant};
-static OWNER: Mutex<Option<u64>> = Mutex::new(None);
+
+const POLL: Duration = Duration::from_millis(10);
+const WRITE_WAIT: Duration = Duration::from_millis(250);
+
+static OWNER: Mutex<Owner> = Mutex::new(Owner::Free);
 static NEXT: AtomicU64 = AtomicU64::new(1);
-pub struct Lease {
+static PULSE_RUNNING: AtomicBool = AtomicBool::new(false);
+const PULSE_RESET_GRACE: Duration = Duration::from_millis(100);
+
+struct PulseWorker;
+
+impl Drop for PulseWorker {
+    fn drop(&mut self) {
+        PULSE_RUNNING.store(false, Ordering::Release);
+    }
+}
+
+enum Owner {
+    Free,
+    Reserved(u64),
+    Faulted(Arc<Control>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NeutralStatus {
+    Active,
+    Pending,
+    /// The backend acknowledged the reset.
+    Acknowledged,
+    Faulted(String),
+}
+
+struct LeaseState {
+    neutral: NeutralStatus,
+    expires: Deadline<Instant>,
+}
+
+impl LeaseState {
+    fn expired(&self, now: Instant) -> bool {
+        self.expires.check(now, false).is_err()
+    }
+}
+
+struct Control {
     id: u64,
     backend: Arc<Mutex<dyn InputBackend>>,
     reset: Option<ResetHandle>,
-    active: Arc<AtomicBool>,
-    quit: Arc<AtomicBool>,
+    state: Mutex<LeaseState>,
+    write: Mutex<()>,
+}
+
+pub struct Lease {
+    control: Arc<Control>,
     state: GamepadState,
     cancelled: Arc<dyn Fn() -> bool + Send + Sync>,
+    deadline: Deadline<Instant>,
 }
-fn release(
-    id: u64,
-    backend: &Arc<Mutex<dyn InputBackend>>,
-    reset: &Option<ResetHandle>,
-    active: &AtomicBool,
-) {
-    let mut owner = OWNER.lock().unwrap_or_else(|p| p.into_inner());
-    if *owner == Some(id) {
-        let result = if let Some(reset) = reset {
-            reset()
-        } else {
-            backend
+
+impl Control {
+    fn state(&self) -> std::sync::MutexGuard<'_, LeaseState> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn reset_if(self: &Arc<Self>, condition: impl FnOnce(&LeaseState) -> bool) -> NeutralStatus {
+        {
+            let mut state = self.state();
+            if !condition(&state) {
+                return state.neutral.clone();
+            }
+            state.neutral = NeutralStatus::Pending;
+        }
+        tracing::debug!(lease = self.id, "Virtual controller reset requested");
+        // An in-flight write finishes before reset. Revocation and admission use separate locks.
+        let _write = self.write.lock().unwrap_or_else(|p| p.into_inner());
+        let result = match &self.reset {
+            Some(reset) => reset(),
+            None => self
+                .backend
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
-                .reset_gamepad()
+                .reset_gamepad(),
         };
-        if let Err(error) = result {
-            tracing::warn!("Virtual controller reset failed: {error}");
+        let mut owner = OWNER.lock().unwrap_or_else(|p| p.into_inner());
+        let mut state = self.state();
+        match result {
+            Ok(()) => {
+                tracing::debug!(lease = self.id, "Virtual controller reset acknowledged");
+                state.neutral = NeutralStatus::Acknowledged;
+                *owner = Owner::Free;
+            }
+            Err(error) => {
+                tracing::warn!(lease = self.id, "Virtual controller reset failed: {error}");
+                state.neutral = NeutralStatus::Faulted(error);
+                *owner = Owner::Faulted(self.clone());
+            }
         }
-        *owner = None;
+        state.neutral.clone()
     }
-    active.store(false, Ordering::Release);
+
+    fn neutralize(self: &Arc<Self>) -> NeutralStatus {
+        self.reset_if(|state| state.neutral == NeutralStatus::Active)
+    }
 }
+
 impl Lease {
     pub fn acquire(
         backend: Arc<Mutex<dyn InputBackend>>,
         cancelled: Arc<dyn Fn() -> bool + Send + Sync>,
     ) -> Result<Self, String> {
-        if cancelled() {
-            return Err("Virtual controller run was cancelled".into());
+        Self::acquire_inner(backend, cancelled, Deadline::unbounded())
+    }
+
+    pub fn acquire_until(
+        backend: Arc<Mutex<dyn InputBackend>>,
+        cancelled: Arc<dyn Fn() -> bool + Send + Sync>,
+        deadline: Instant,
+    ) -> Result<Self, String> {
+        Self::acquire_inner(backend, cancelled, Deadline::at(deadline))
+    }
+
+    fn acquire_inner(
+        backend: Arc<Mutex<dyn InputBackend>>,
+        cancelled: Arc<dyn Fn() -> bool + Send + Sync>,
+        deadline: Deadline<Instant>,
+    ) -> Result<Self, String> {
+        if deadline.check(Instant::now(), cancelled()).is_err() {
+            return Err("Virtual controller run was cancelled or expired".into());
         }
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let reset = {
-            let mut owner = OWNER.lock().map_err(|e| e.to_string())?;
-            if owner.is_some() {
-                return Err("Another strand owns the virtual controller".into());
-            }
-            let mut backend = backend.lock().map_err(|e| e.to_string())?;
-            backend.ensure_gamepad_support()?;
-            let reset = backend.gamepad_reset_handle();
-            *owner = Some(id);
-            reset
-        };
-        let active = Arc::new(AtomicBool::new(true));
-        let quit = Arc::new(AtomicBool::new(false));
-        let (watch_active, watch_quit, watch_backend, watch_reset, watch_cancelled) = (
-            Arc::clone(&active),
-            Arc::clone(&quit),
-            Arc::clone(&backend),
-            reset.clone(),
-            Arc::clone(&cancelled),
-        );
-        if let Err(error) = std::thread::Builder::new()
-            .name("gamepad-safety".into())
-            .spawn(move || {
-                while !watch_quit.load(Ordering::Acquire) {
-                    if watch_cancelled() {
-                        release(id, &watch_backend, &watch_reset, &watch_active);
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-            })
         {
-            release(id, &backend, &reset, &active);
-            return Err(format!("Couldn't start controller safety monitor: {error}"));
+            let mut owner = OWNER.lock().map_err(|e| e.to_string())?;
+            match &*owner {
+                Owner::Free => *owner = Owner::Reserved(id),
+                Owner::Reserved(_) => {
+                    return Err("Another strand owns the virtual controller".into());
+                }
+                Owner::Faulted(_) => {
+                    return Err(
+                        "Virtual controller neutral is unconfirmed: retry the controller reset"
+                            .into(),
+                    );
+                }
+            }
         }
-        Ok(Self {
+        let prepare = || {
+            let mut backend = if let Some(limit) = deadline.limit() {
+                loop {
+                    let now = Instant::now();
+                    if deadline.check(now, cancelled()).is_err() {
+                        return Err("Virtual controller run was cancelled or expired".into());
+                    }
+                    match backend.try_lock() {
+                        Ok(backend) => break backend,
+                        Err(std::sync::TryLockError::WouldBlock) => {
+                            std::thread::sleep(POLL.min(limit.saturating_duration_since(now)));
+                        }
+                        Err(error) => return Err(error.to_string()),
+                    }
+                }
+            } else {
+                backend.lock().map_err(|e| e.to_string())?
+            };
+            if deadline.limit().is_some() && deadline.check(Instant::now(), cancelled()).is_err() {
+                return Err("Virtual controller run was cancelled or expired".into());
+            }
+            backend.ensure_gamepad_support()?;
+            Ok::<_, String>(backend.gamepad_reset_handle())
+        };
+        let reset = match prepare() {
+            Ok(reset) => reset,
+            Err(error) => {
+                let mut owner = OWNER.lock().unwrap_or_else(|p| p.into_inner());
+                if matches!(*owner, Owner::Reserved(current) if current == id) {
+                    *owner = Owner::Free;
+                }
+                return Err(error);
+            }
+        };
+        let control = Arc::new(Control {
             id,
             backend,
             reset,
-            active,
-            quit,
+            state: Mutex::new(LeaseState {
+                neutral: NeutralStatus::Active,
+                expires: deadline,
+            }),
+            write: Mutex::new(()),
+        });
+        if deadline.check(Instant::now(), cancelled()).is_err() {
+            control.neutralize();
+            return Err("Virtual controller run was cancelled or expired".into());
+        }
+        let watch = Arc::clone(&control);
+        let watch_cancelled = Arc::clone(&cancelled);
+        if let Err(error) = std::thread::Builder::new()
+            .name("gamepad-safety".into())
+            .spawn(move || {
+                loop {
+                    if watch.state().neutral != NeutralStatus::Active {
+                        break;
+                    }
+                    let cancelled = watch_cancelled();
+                    let status = watch.reset_if(|state| {
+                        state.neutral == NeutralStatus::Active
+                            && (cancelled || state.expired(Instant::now()))
+                    });
+                    if status != NeutralStatus::Active {
+                        break;
+                    }
+                    std::thread::sleep(POLL);
+                }
+            })
+        {
+            control.neutralize();
+            return Err(format!("Couldn't start controller safety monitor: {error}"));
+        }
+        Ok(Self {
+            control,
             state: GamepadState::default(),
             cancelled,
+            deadline,
         })
     }
-    pub fn is_active(&self) -> bool {
-        self.active.load(Ordering::Acquire)
+
+    pub fn generation(&self) -> u64 {
+        self.control.id
     }
+
+    pub fn neutral_status(&self) -> NeutralStatus {
+        self.control.state().neutral.clone()
+    }
+
+    pub fn neutralize(&self) -> NeutralStatus {
+        self.control.neutralize()
+    }
+
+    /// Retry a failed reset on the backend that reported the failure.
+    pub fn recover_faulted() -> Option<NeutralStatus> {
+        let control = {
+            let owner = OWNER.lock().unwrap_or_else(|p| p.into_inner());
+            match &*owner {
+                Owner::Faulted(control) => Arc::clone(control),
+                _ => return None,
+            }
+        };
+        Some(control.reset_if(|state| matches!(state.neutral, NeutralStatus::Faulted(_))))
+    }
+
+    pub fn is_active(&self) -> bool {
+        let state = self.control.state();
+        state.neutral == NeutralStatus::Active && !state.expired(Instant::now())
+    }
+
     pub fn state(&self) -> &GamepadState {
         &self.state
     }
+
     pub fn set(&mut self, state: GamepadState) -> Result<(), String> {
+        self.set_inner(state, self.deadline)
+    }
+
+    /// Renew a command up to the earlier of its expiry and the run deadline.
+    pub fn set_until(&mut self, state: GamepadState, expires: Instant) -> Result<(), String> {
+        self.set_inner(state, self.deadline.within(Deadline::at(expires)))
+    }
+
+    fn set_inner(&mut self, state: GamepadState, expires: Deadline<Instant>) -> Result<(), String> {
         state.validate()?;
-        let deadline = Instant::now() + Duration::from_millis(250);
+        let wait = expires.within(Deadline::at(Instant::now() + WRITE_WAIT));
         loop {
-            if (self.cancelled)() || Instant::now() > deadline {
-                release(self.id, &self.backend, &self.reset, &self.active);
-                return Err("Virtual controller was cancelled or its backend was busy".into());
-            }
-            let owner = OWNER.lock().map_err(|e| e.to_string())?;
-            if *owner != Some(self.id) || !self.is_active() {
-                return Err(
-                    "Virtual controller was reset while the run was stopped or paused".into(),
-                );
-            }
-            match self.backend.try_lock() {
-                Ok(mut backend) => {
-                    let result = backend.gamepad_state(&state);
-                    drop(backend);
-                    drop(owner);
-                    if let Err(error) = result {
-                        release(self.id, &self.backend, &self.reset, &self.active);
-                        return Err(error);
-                    }
+            let result = self.try_write(&state, expires, wait);
+            match result {
+                Ok(true) if self.is_active() && !(self.cancelled)() => {
                     self.state = state;
                     return Ok(());
                 }
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    drop(owner);
-                    std::thread::sleep(Duration::from_millis(2));
+                Ok(false) => std::thread::sleep(Duration::from_millis(2)),
+                Ok(true) => {
+                    self.neutralize();
+                    return Err("Virtual controller was revoked during the write".into());
                 }
                 Err(error) => {
-                    drop(owner);
-                    release(self.id, &self.backend, &self.reset, &self.active);
-                    return Err(error.to_string());
+                    self.neutralize();
+                    return Err(error);
                 }
+            }
+        }
+    }
+
+    fn try_write(
+        &self,
+        state: &GamepadState,
+        expires: Deadline<Instant>,
+        wait: Deadline<Instant>,
+    ) -> Result<bool, String> {
+        if wait.check(Instant::now(), (self.cancelled)()).is_err() || !self.is_active() {
+            return Err("Virtual controller was cancelled or its backend was busy".into());
+        }
+        let _write = match self.control.write.try_lock() {
+            Ok(write) => write,
+            Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
+            Err(error) => return Err(error.to_string()),
+        };
+        let mut backend = match self.control.backend.try_lock() {
+            Ok(backend) => backend,
+            Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
+            Err(error) => return Err(error.to_string()),
+        };
+        {
+            let mut lease = self.control.state();
+            let now = Instant::now();
+            if lease.neutral != NeutralStatus::Active
+                || lease.expired(now)
+                || wait.check(now, false).is_err()
+            {
+                return Err("Virtual controller lease or command expired".into());
+            }
+            lease.expires = expires;
+        }
+        backend.gamepad_state(state)?;
+        Ok(true)
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.neutralize();
+    }
+}
+
+/// Applies a standalone pulse and waits for backend neutral acknowledgement.
+/// An unresponsive driver keeps ownership reserved after the caller times out.
+pub(crate) fn pulse(
+    backend: Arc<Mutex<dyn InputBackend>>,
+    state: GamepadState,
+    deadline: Instant,
+    cancelled: impl Fn() -> bool,
+) -> Result<(), String> {
+    if Deadline::at(deadline)
+        .check(Instant::now(), cancelled())
+        .is_err()
+    {
+        return Err("Controller pulse was cancelled or expired".into());
+    }
+    PULSE_RUNNING
+        .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .map_err(|_| "The previous controller pulse is still finishing")?;
+    let worker = PulseWorker;
+    let stop = Arc::new(AtomicBool::new(false));
+    let worker_stop = stop.clone();
+    let (reply, result) = mpsc::sync_channel(1);
+    std::thread::Builder::new()
+        .name("gamepad-pulse".into())
+        .spawn(move || {
+            let outcome = run_pulse(backend, state, deadline, worker_stop);
+            drop(worker);
+            let _ = reply.send(outcome);
+        })
+        .map_err(|error| format!("Couldn't start controller pulse: {error}"))?;
+
+    let mut finish = deadline + PULSE_RESET_GRACE;
+    let mut revoked = false;
+    loop {
+        let now = Instant::now();
+        if !revoked && cancelled() {
+            stop.store(true, Ordering::Release);
+            revoked = true;
+            finish = finish.min(now + PULSE_RESET_GRACE);
+        }
+        if now >= finish {
+            stop.store(true, Ordering::Release);
+            return Err("Controller pulse ended without neutral acknowledgement".into());
+        }
+        match result.recv_timeout(POLL.min(finish.saturating_duration_since(now))) {
+            Ok(Ok(())) if revoked => return Err("Controller pulse was cancelled".into()),
+            Ok(outcome) => return outcome,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("Controller pulse worker ended unexpectedly".into());
             }
         }
     }
 }
-impl Drop for Lease {
-    fn drop(&mut self) {
-        self.quit.store(true, Ordering::Release);
-        release(self.id, &self.backend, &self.reset, &self.active);
+
+fn run_pulse(
+    backend: Arc<Mutex<dyn InputBackend>>,
+    state: GamepadState,
+    deadline: Instant,
+    stop: Arc<AtomicBool>,
+) -> Result<(), String> {
+    let cancelled = Arc::new(move || stop.load(Ordering::Acquire));
+    let mut lease = Lease::acquire_until(backend, cancelled.clone(), deadline)?;
+    let outcome = lease.set(state);
+    while outcome.is_ok() && !cancelled() && Instant::now() < deadline {
+        std::thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
+    }
+    let mut status = lease.neutralize();
+    while status == NeutralStatus::Pending {
+        std::thread::sleep(POLL);
+        status = lease.neutral_status();
+    }
+    match status {
+        NeutralStatus::Acknowledged => outcome,
+        NeutralStatus::Faulted(reason) => Err(format!("Controller neutral failed: {reason}")),
+        _ => Err("Controller neutral is unconfirmed".into()),
     }
 }
 
@@ -153,16 +423,23 @@ mod tests {
         gamepad::GamepadButton,
         types::{Axis, Direction, MacroButton, MacroKey},
     };
+    use std::sync::{atomic::AtomicBool, mpsc};
     static SERIAL: Mutex<()> = Mutex::new(());
     struct Fake {
         states: Arc<Mutex<Vec<GamepadState>>>,
         fail: Arc<AtomicBool>,
+        fail_reset: Arc<AtomicBool>,
+        block_write: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
     }
     impl InputBackend for Fake {
         fn ensure_gamepad_support(&mut self) -> Result<(), String> {
             Ok(())
         }
         fn gamepad_state(&mut self, state: &GamepadState) -> Result<(), String> {
+            if let Some((entered, release)) = self.block_write.take() {
+                entered.send(()).unwrap();
+                release.recv().unwrap();
+            }
             self.states.lock().unwrap().push(state.clone());
             if self.fail.load(Ordering::Relaxed) {
                 Err("partial failure".into())
@@ -172,7 +449,11 @@ mod tests {
         }
         fn gamepad_reset_handle(&self) -> Option<ResetHandle> {
             let states = Arc::clone(&self.states);
+            let fail = Arc::clone(&self.fail_reset);
             Some(Arc::new(move || {
+                if fail.load(Ordering::Relaxed) {
+                    return Err("reset write failed".into());
+                }
                 states.lock().unwrap().push(GamepadState::default());
                 Ok(())
             }))
@@ -212,6 +493,8 @@ mod tests {
         let backend: Arc<Mutex<dyn InputBackend>> = Arc::new(Mutex::new(Fake {
             states: Arc::clone(&states),
             fail,
+            fail_reset: Arc::default(),
+            block_write: None,
         }));
         let flag = Arc::clone(&stop);
         let mut first = Lease::acquire(
@@ -226,7 +509,7 @@ mod tests {
         let keyboard = backend.lock().unwrap();
         stop.store(true, Ordering::Release);
         let deadline = Instant::now() + Duration::from_secs(1);
-        while first.is_active() {
+        while first.neutral_status() != NeutralStatus::Acknowledged {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -253,6 +536,8 @@ mod tests {
         let backend: Arc<Mutex<dyn InputBackend>> = Arc::new(Mutex::new(Fake {
             states: Arc::clone(&states),
             fail: Arc::clone(&fail),
+            fail_reset: Arc::default(),
+            block_write: None,
         }));
         let mut lease = Lease::acquire(Arc::clone(&backend), Arc::new(|| false)).unwrap();
         let mut held = GamepadState::default();
@@ -266,5 +551,309 @@ mod tests {
         fail.store(false, Ordering::Release);
         let next = Lease::acquire(backend, Arc::new(|| false)).unwrap();
         drop(next);
+    }
+
+    #[test]
+    fn a_pulse_cannot_report_success_before_neutral_or_overlap_a_stalled_write() {
+        let _serial = SERIAL.lock().unwrap();
+        let states = Arc::new(Mutex::new(vec![]));
+        let (entered, in_write) = mpsc::channel();
+        let (release, blocked) = mpsc::channel();
+        let backend: Arc<Mutex<dyn InputBackend>> = Arc::new(Mutex::new(Fake {
+            states: states.clone(),
+            fail: Arc::default(),
+            fail_reset: Arc::default(),
+            block_write: Some((entered, blocked)),
+        }));
+        let held = GamepadState {
+            left_y: 12000,
+            ..GamepadState::default()
+        };
+        let pulse_backend = backend.clone();
+        let pulse_state = held.clone();
+        let caller = std::thread::spawn(move || {
+            pulse(
+                pulse_backend,
+                pulse_state,
+                Instant::now() + Duration::from_millis(150),
+                || false,
+            )
+        });
+        in_write.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(
+            caller.join().unwrap().unwrap_err(),
+            "Controller pulse ended without neutral acknowledgement"
+        );
+        assert_eq!(
+            pulse(
+                backend.clone(),
+                held.clone(),
+                Instant::now() + Duration::from_secs(1),
+                || false,
+            )
+            .unwrap_err(),
+            "The previous controller pulse is still finishing"
+        );
+        release.send(()).unwrap();
+        let finished = Instant::now() + Duration::from_secs(1);
+        while PULSE_RUNNING.load(Ordering::Acquire) {
+            assert!(Instant::now() < finished);
+            std::thread::sleep(POLL);
+        }
+        assert_eq!(
+            *states.lock().unwrap(),
+            [held.clone(), GamepadState::default()]
+        );
+        states.lock().unwrap().clear();
+        pulse(
+            backend,
+            held.clone(),
+            Instant::now() + Duration::from_millis(150),
+            || false,
+        )
+        .unwrap();
+        assert_eq!(*states.lock().unwrap(), [held, GamepadState::default()]);
+    }
+
+    #[test]
+    fn bounded_acquisition_times_out_while_the_backend_is_locked() {
+        let _serial = SERIAL.lock().unwrap();
+        let states = Arc::new(Mutex::new(vec![]));
+        let backend: Arc<Mutex<dyn InputBackend>> = Arc::new(Mutex::new(Fake {
+            states: states.clone(),
+            fail: Arc::default(),
+            fail_reset: Arc::default(),
+            block_write: None,
+        }));
+        let desktop = backend.lock().unwrap();
+        let (reply, result) = mpsc::channel();
+        let candidate = backend.clone();
+        let worker = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_millis(80);
+            let lease = Lease::acquire_until(candidate, Arc::new(|| false), deadline);
+            reply.send(lease.err()).unwrap();
+        });
+        let error = result.recv_timeout(Duration::from_millis(300));
+        drop(desktop);
+        worker.join().unwrap();
+        assert_eq!(
+            error.unwrap().as_deref(),
+            Some("Virtual controller run was cancelled or expired")
+        );
+        assert!(states.lock().unwrap().is_empty());
+        Lease::acquire(backend, Arc::new(|| false)).unwrap();
+    }
+
+    #[test]
+    fn renewing_a_command_cannot_extend_the_run_deadline() {
+        let _serial = SERIAL.lock().unwrap();
+        let states = Arc::new(Mutex::new(vec![]));
+        let backend: Arc<Mutex<dyn InputBackend>> = Arc::new(Mutex::new(Fake {
+            states: states.clone(),
+            fail: Arc::default(),
+            fail_reset: Arc::default(),
+            block_write: None,
+        }));
+        let started = Instant::now();
+        let deadline = started + Duration::from_millis(180);
+        let command_end = started + Duration::from_secs(2);
+        let mut lease = Lease::acquire_until(backend, Arc::new(|| false), deadline).unwrap();
+        let held = GamepadState {
+            left_y: 12000,
+            ..GamepadState::default()
+        };
+        lease.set_until(held.clone(), command_end).unwrap();
+        assert_eq!(states.lock().unwrap().as_slice(), &[held.clone()]);
+        while lease.neutral_status() != NeutralStatus::Acknowledged {
+            assert!(Instant::now() < deadline + Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(lease.set_until(held.clone(), command_end).is_err());
+        assert_eq!(
+            states.lock().unwrap().as_slice(),
+            &[held, GamepadState::default()]
+        );
+    }
+
+    #[test]
+    fn expiry_revokes_during_a_blocked_write_and_orders_reset_after_it() {
+        let _serial = SERIAL.lock().unwrap();
+        let states = Arc::new(Mutex::new(vec![]));
+        let (entered, in_write) = mpsc::channel();
+        let (release, blocked) = mpsc::channel();
+        let backend: Arc<Mutex<dyn InputBackend>> = Arc::new(Mutex::new(Fake {
+            states: states.clone(),
+            fail: Arc::default(),
+            fail_reset: Arc::default(),
+            block_write: Some((entered, blocked)),
+        }));
+        let lease = Lease::acquire(backend.clone(), Arc::new(|| false)).unwrap();
+        let control = lease.control.clone();
+        let deadline = Instant::now() + Duration::from_millis(180);
+        let held = GamepadState {
+            left_y: 12000,
+            ..GamepadState::default()
+        };
+        let command = held.clone();
+        let writer = std::thread::spawn(move || {
+            let mut lease = lease;
+            assert!(lease.set_until(command, deadline).is_err());
+            lease
+        });
+        in_write.recv_timeout(Duration::from_secs(1)).unwrap();
+        while control.state().neutral != NeutralStatus::Pending {
+            assert!(Instant::now() < deadline + Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(Lease::acquire(backend.clone(), Arc::new(|| false)).is_err());
+        assert!(states.lock().unwrap().is_empty());
+        release.send(()).unwrap();
+        let lease = writer.join().unwrap();
+        let limit = Instant::now() + Duration::from_secs(1);
+        while lease.neutral_status() != NeutralStatus::Acknowledged {
+            assert!(Instant::now() < limit);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(
+            states.lock().unwrap().as_slice(),
+            &[held, GamepadState::default()]
+        );
+        let next = Lease::acquire(backend, Arc::new(|| false)).unwrap();
+        drop(lease);
+        assert_eq!(states.lock().unwrap().len(), 2);
+        drop(next);
+    }
+
+    #[test]
+    fn a_failed_reset_blocks_new_owners_until_recovery_acknowledges_neutral() {
+        let _serial = SERIAL.lock().unwrap();
+        let states = Arc::new(Mutex::new(vec![]));
+        let fail_reset = Arc::new(AtomicBool::new(true));
+        let backend: Arc<Mutex<dyn InputBackend>> = Arc::new(Mutex::new(Fake {
+            states: states.clone(),
+            fail: Arc::default(),
+            fail_reset: fail_reset.clone(),
+            block_write: None,
+        }));
+        let mut lease = Lease::acquire(backend.clone(), Arc::new(|| false)).unwrap();
+        let held = GamepadState {
+            left_y: 12000,
+            ..GamepadState::default()
+        };
+        lease.set(held.clone()).unwrap();
+        assert_eq!(
+            lease.neutralize(),
+            NeutralStatus::Faulted("reset write failed".into())
+        );
+        drop(lease);
+        assert!(Lease::acquire(backend.clone(), Arc::new(|| false)).is_err());
+        assert_eq!(states.lock().unwrap().as_slice(), &[held.clone()]);
+        fail_reset.store(false, Ordering::Relaxed);
+        assert_eq!(Lease::recover_faulted(), Some(NeutralStatus::Acknowledged));
+        assert_eq!(
+            states.lock().unwrap().as_slice(),
+            &[held, GamepadState::default()]
+        );
+        drop(Lease::acquire(backend, Arc::new(|| false)).unwrap());
+    }
+
+    #[test]
+    fn stalled_observation_does_not_hold_the_controller_past_the_shared_deadline() {
+        use crate::detect::bounded::{ObservationWorker, ObserveError};
+        use crate::detect::{Detection, Detector, Query, Sort, WindowCapture};
+        use crate::screen::{Image, Shot};
+        use crate::window::MatchBy;
+        use std::cell::Cell;
+
+        struct FreshFrames;
+        impl WindowCapture for FreshFrames {
+            fn capture_window(&self, _: &str, _: MatchBy) -> Result<Shot, String> {
+                Ok(Shot {
+                    image: Image::new(10, 10),
+                    origin: (0.0, 0.0),
+                    scale: 1.0,
+                    captured: Instant::now(),
+                })
+            }
+        }
+
+        struct StallsAfterFirstFrame {
+            started: Cell<bool>,
+            release: mpsc::Receiver<()>,
+        }
+        impl Detector for StallsAfterFirstFrame {
+            fn detect(&self, _: &Image) -> Result<Vec<Detection>, String> {
+                if self.started.replace(true) {
+                    let _ = self.release.recv_timeout(Duration::from_secs(5));
+                }
+                Ok(vec![Detection {
+                    x: 4.0,
+                    y: 2.0,
+                    w: 2.0,
+                    h: 4.0,
+                    label: "gate".into(),
+                    score: 0.9,
+                    id: None,
+                }])
+            }
+        }
+
+        let _serial = SERIAL.lock().unwrap();
+        let states = Arc::new(Mutex::new(vec![]));
+        let backend: Arc<Mutex<dyn InputBackend>> = Arc::new(Mutex::new(Fake {
+            states: states.clone(),
+            fail: Arc::default(),
+            fail_reset: Arc::default(),
+            block_write: None,
+        }));
+        let query = Query {
+            pattern: "fixture".into(),
+            by: MatchBy::Any,
+            detector: String::new(),
+            label: "gate".into(),
+            min_score: 0.5,
+            sort: Sort::Score,
+            region: None,
+        };
+        let (release, blocked) = mpsc::channel();
+        let mut worker = ObservationWorker::start(query, FreshFrames, move || {
+            Ok(Box::new(StallsAfterFirstFrame {
+                started: Cell::new(false),
+                release: blocked,
+            }))
+        })
+        .unwrap();
+
+        let budget = Duration::from_millis(250);
+        let first = worker
+            .observe(Instant::now() + budget, budget, || false)
+            .unwrap();
+        assert_eq!(first.frame.detections[0].label, "gate");
+        let deadline = Instant::now() + budget;
+        let mut lease = Lease::acquire_until(backend, Arc::new(|| false), deadline).unwrap();
+        let held = GamepadState {
+            left_y: 12000,
+            ..GamepadState::default()
+        };
+        lease.set_until(held.clone(), deadline).unwrap();
+        assert_eq!(
+            worker.observe(deadline, budget, || false).unwrap_err(),
+            ObserveError::Deadline
+        );
+        assert!(Instant::now() < deadline + Duration::from_millis(100));
+        while lease.neutral_status() != NeutralStatus::Acknowledged {
+            assert!(Instant::now() < deadline + Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(
+            lease
+                .set_until(held.clone(), Instant::now() + budget)
+                .is_err()
+        );
+        assert_eq!(
+            states.lock().unwrap().as_slice(),
+            &[held, GamepadState::default()]
+        );
+        release.send(()).unwrap();
     }
 }

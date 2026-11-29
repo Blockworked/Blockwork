@@ -149,11 +149,14 @@ pub(super) fn cursor() -> Result<(i32, i32), String> {
 }
 
 /// A window's client area as the window draws it, even while covered.
-pub(super) fn capture_window(window: &crate::window::WindowRef) -> Option<Shot> {
+pub(super) fn capture_window(
+    window: &crate::window::WindowRef,
+    bounds: Rect,
+    _native: bool,
+) -> Option<Shot> {
     use windows_sys::Win32::Storage::Xps::{PW_CLIENTONLY, PrintWindow};
     use windows_sys::Win32::UI::WindowsAndMessaging::PW_RENDERFULLCONTENT;
     let hwnd = crate::window::windows_hwnd(window).ok()?;
-    let bounds = crate::window::bounds_of(window).ok()?;
     let (w, h) = (bounds.width as i32, bounds.height as i32);
     // SAFETY: plain GDI calls; every handle made here is released below.
     unsafe {

@@ -3,6 +3,27 @@
 use super::*;
 
 #[test]
+fn a_rejected_controller_pulse_stops_the_strand() {
+    let vars = empty_vars();
+    run_instructions(
+        vec![
+            Instruction::new(InstructionKind::GamepadStickPulse {
+                stick: crate::input::gamepad::GamepadStick::Left,
+                x: Value::number(0.0),
+                y: Value::number(0.5),
+                duration: Value::number(0.0),
+            }),
+            set("after pulse", Value::number(1.0)),
+        ],
+        noop_emulator(),
+        None,
+        1.0,
+        vars.clone(),
+    );
+    assert!(!vars.lock().unwrap().contains_key("after pulse"));
+}
+
+#[test]
 fn without_input_emulation_other_blocks_run_and_input_reports_once() {
     let _log = crate::run_log::TEST_LOCK
         .lock()

@@ -82,7 +82,7 @@ pub trait InputBackend: Send + 'static {
         Err("Native virtual controller output isn't supported by this backend".into())
     }
     fn reset_gamepad(&mut self) -> Result<(), String> {
-        Ok(())
+        self.gamepad_state(&crate::input::gamepad::GamepadState::default())
     }
     fn ensure_touch_support(&mut self) -> Result<(), String> {
         Err("Native touch isn't supported by this input backend".into())

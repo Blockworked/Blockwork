@@ -73,6 +73,10 @@ struct ExecCtx<'a> {
     /// signals started inside one still get the desktop.
     desktop_emulator: Option<Arc<Mutex<dyn InputBackend>>>,
     gamepad: Option<crate::input::virtual_gamepad::Lease>,
+    observation: Option<(
+        crate::detect::Query,
+        crate::detect::bounded::ObservationWorker,
+    )>,
     stop_flag: Option<StrandStop>,
     speed_multiplier: f64,
     variables: VariableStore,
@@ -922,6 +926,7 @@ pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
     {
         let mut ctx = ExecCtx {
             gamepad: None,
+            observation: None,
             emulator: Arc::clone(&emulator),
             desktop_emulator: None,
             stop_flag,
@@ -950,6 +955,7 @@ pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
             warn!("Strand ended with an error: {e}");
             crate::run_log::block_error(&source, &ctx.error_block, e);
         }
+        drop(ctx.observation.take());
         for thread in ctx.signal_threads.drain(..) {
             let _ = thread.join();
         }
@@ -1181,6 +1187,17 @@ fn run_block_on_schedule(
                 }
             }
             Role::Input => {
+                if matches!(ins.kind, InstructionKind::GamepadStickPulse { .. }) {
+                    let result = match &ctx.input_unavailable {
+                        Some(reason) => Err(reason.clone()),
+                        None => input::run_extended(ins, ctx, depth),
+                    };
+                    if let Err(error) = result {
+                        ctx.error_block = ins.id.clone();
+                        return Err(format!("Controller pulse: {error}"));
+                    }
+                    continue;
+                }
                 if let Some(reason) = &ctx.input_unavailable {
                     if !ctx.input_unavailable_reported {
                         ctx.input_unavailable_reported = true;

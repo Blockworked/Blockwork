@@ -111,7 +111,11 @@ fn normalize_image(image: &CGImage) -> Image {
 }
 
 /// One window as it draws itself, even while covered by others.
-pub(super) fn capture_window(window: &crate::window::WindowRef, native: bool) -> Option<Shot> {
+pub(super) fn capture_window(
+    window: &crate::window::WindowRef,
+    bounds: Rect,
+    native: bool,
+) -> Option<Shot> {
     use core_graphics::window::{
         kCGWindowImageBoundsIgnoreFraming, kCGWindowListOptionIncludingWindow,
     };
@@ -119,7 +123,6 @@ pub(super) fn capture_window(window: &crate::window::WindowRef, native: bool) ->
         return None;
     }
     let (_, number) = crate::window::macos_window(window).ok()?;
-    let bounds = crate::window::bounds_of(window).ok()?;
     let resolution = if native {
         kCGWindowImageBestResolution
     } else {

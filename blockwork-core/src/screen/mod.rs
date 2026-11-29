@@ -9,6 +9,7 @@
 
 mod find;
 pub mod image;
+pub mod latest;
 mod ocr;
 
 #[cfg(target_os = "linux")]
@@ -199,26 +200,27 @@ pub fn set_capture_source(
 /// which sees whatever covers the window.
 fn source_shot() -> Option<Shot> {
     let window = SOURCE.with(|s| s.borrow().clone())?;
+    capture_resolved(&window, true).ok().map(|(_, shot)| shot)
+}
+
+pub(crate) fn capture_resolved(
+    window: &crate::window::WindowRef,
+    native: bool,
+) -> Result<(Rect, Shot), String> {
+    let bounds = crate::window::bounds_of(window)?;
     #[cfg(target_os = "linux")]
-    {
-        if let Some(shot) = linux::capture_window(&window, true) {
-            return Some(shot);
-        }
-    }
+    let shot = linux::capture_window(window, bounds, native);
     #[cfg(windows)]
-    {
-        if let Some(shot) = windows::capture_window(&window) {
-            return Some(shot);
-        }
-    }
+    let shot = windows::capture_window(window, bounds, native);
     #[cfg(target_os = "macos")]
-    {
-        if let Some(shot) = macos::capture_window(&window, true) {
-            return Some(shot);
-        }
-    }
-    let _ = window;
-    None
+    let shot = macos::capture_window(window, bounds, native);
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    let shot: Option<Shot> = {
+        let _ = native;
+        None
+    };
+    shot.map(|shot| (bounds, shot))
+        .ok_or_else(|| "Couldn't capture the resolved window".into())
 }
 
 /// The current screen contents (reused for a few ms).

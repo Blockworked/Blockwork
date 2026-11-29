@@ -111,6 +111,12 @@ pub enum InstructionKind {
         x: Value,
         y: Value,
     },
+    GamepadStickPulse {
+        stick: GamepadStick,
+        x: Value,
+        y: Value,
+        duration: Value,
+    },
     GamepadTrigger {
         left: bool,
         amount: Value,
@@ -815,6 +821,18 @@ pub enum InstructionKind {
         sort: String,
         results_list: String,
         count_variable: String,
+        #[serde(default)]
+        region: String,
+    },
+    ObserveWindow {
+        pattern: Value,
+        by: String,
+        detector: Value,
+        label: Value,
+        confidence: Value,
+        timeout: Value,
+        max_age: Value,
+        variable: String,
         #[serde(default)]
         region: String,
     },

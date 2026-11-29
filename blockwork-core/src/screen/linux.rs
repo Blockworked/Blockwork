@@ -68,11 +68,14 @@ pub(super) fn capture_area(rect: Rect, native: bool) -> Option<Shot> {
 }
 
 /// One window alone, drawn by KWin even when it's covered (KDE only).
-pub(super) fn capture_window(window: &crate::window::WindowRef, native: bool) -> Option<Shot> {
+pub(super) fn capture_window(
+    window: &crate::window::WindowRef,
+    bounds: Rect,
+    native: bool,
+) -> Option<Shot> {
     if !wayland() || window.desktop != crate::window::DesktopKind::Kde {
         return None;
     }
-    let bounds = crate::window::bounds_of(window).ok()?;
     let image = kwin::window(&window.id, native)?;
     let scale = if bounds.width > 0.0 {
         image.width as f64 / bounds.width

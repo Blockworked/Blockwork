@@ -952,6 +952,19 @@
   "id": "detectobjectsinwindow"
  },
  {
+  "type": "ObserveWindow",
+  "pattern": {"kind": "Text", "value": "Fixture"},
+  "by": "Title",
+  "detector": {"kind": "Text", "value": "http://127.0.0.1:5000"},
+  "label": {"kind": "Text", "value": "gate"},
+  "confidence": {"kind": "Number", "value": 50},
+  "timeout": {"kind": "Number", "value": 750},
+  "max_age": {"kind": "Number", "value": 250},
+  "variable": "ObserveWindow.variable",
+  "region": "10,20,40,50",
+  "id": "observewindow"
+ },
+ {
   "type": "WaitForDetection",
   "pattern": {
    "kind": "Number",
@@ -1219,6 +1232,14 @@
    "kind": "Number",
    "value": -0.7
   }
+ },
+ {
+  "type": "GamepadStickPulse",
+  "id": "gamepadstickpulse",
+  "stick": "Left",
+  "x": {"kind": "Number", "value": 0.3},
+  "y": {"kind": "Number", "value": -0.7},
+  "duration": {"kind": "Number", "value": 100}
  },
  {
   "type": "GamepadTrigger",

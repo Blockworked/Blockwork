@@ -63,6 +63,9 @@ macro_rules! for_each_ref {
                 $f(RefKind::List, results_list);
                 $f(RefKind::Variable, status_variable);
             }
+            InstructionKind::ObserveWindow { variable, .. } => {
+                $f(RefKind::Variable, variable);
+            }
             InstructionKind::AddToList { name, .. }
             | InstructionKind::DeleteOfList { name, .. }
             | InstructionKind::DeleteAllOfList { name }

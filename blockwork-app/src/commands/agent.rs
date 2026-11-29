@@ -1567,18 +1567,13 @@ mod tests {
                 .join(format!("blockwork-agent-arbiter-{}", std::process::id()));
             let backend = Backend::for_tests(dir);
             assert!(arbiter(&backend.state, false).is_ok(), "idle arbiter");
-            backend
+            let created = backend
                 .dispatch_agent("agent_create_macro", json!({"name": "spin"}))
                 .await
                 .unwrap();
-            let id = blockwork_core::macros::run_registry::running_ids();
-            assert!(id.is_empty());
-            let listed = backend
-                .dispatch_agent("agent_list_macros", json!({}))
-                .await
-                .unwrap();
-            let id = listed["macros"][0]["id"].as_str().unwrap().to_string();
-            let flag = blockwork_core::macros::run_registry::begin_macro_run(&id);
+            assert!(blockwork_core::macros::run_registry::running_ids().is_empty());
+            let id = created["id"].as_str().unwrap();
+            let flag = blockwork_core::macros::run_registry::begin_macro_run(id);
             // An unknown blocker is what costs a hunt, so the message names it.
             let err = arbiter(&backend.state, false).unwrap_err();
             assert!(err.contains("spin"), "{err}");
