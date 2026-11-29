@@ -100,13 +100,7 @@ fn schedule_save() {
 fn without_secrets(store: &BTreeMap<String, Evaluated>) -> BTreeMap<String, Evaluated> {
     store
         .iter()
-        .map(|(name, value)| {
-            let value = match value {
-                Evaluated::Text(text) => Evaluated::Text(crate::secrets::redact(text)),
-                other => other.clone(),
-            };
-            (name.clone(), value)
-        })
+        .map(|(name, value)| (name.clone(), crate::secrets::redact_evaluated(value)))
         .collect()
 }
 
@@ -172,10 +166,19 @@ mod tests {
             Evaluated::Text("Bearer hunter2-globals".into()),
         );
         store.insert("count".to_string(), Evaluated::Number(3.0));
+        let nested = serde_json::json!({"labels": ["hunter2-globals", "plain"]});
+        store.insert(
+            "record".into(),
+            Evaluated::Structured(serde_json::from_value(nested).unwrap()),
+        );
         let saved = without_secrets(&store);
         assert_eq!(
             saved["token"],
             Evaluated::Text(format!("Bearer {}", crate::secrets::MASK))
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&saved["record"].as_text()).unwrap(),
+            serde_json::json!({"labels": [crate::secrets::MASK, "plain"]}),
         );
         assert_eq!(saved["count"], Evaluated::Number(3.0));
         let _ = crate::secrets::delete("globals-test-secret");

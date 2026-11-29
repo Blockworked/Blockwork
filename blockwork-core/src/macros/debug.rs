@@ -148,9 +148,8 @@ pub(crate) fn run_ended(macro_id: &str) {
 fn display(value: &Evaluated) -> String {
     let text = match value {
         Evaluated::Number(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{n:.0}"),
-        Evaluated::Number(n) => n.to_string(),
-        Evaluated::Text(t) => t.clone(),
-        Evaluated::Bool(b) => b.to_string(),
+        Evaluated::Structured(_) => crate::secrets::redact_evaluated(value).as_text(),
+        _ => value.as_text(),
     };
     crate::secrets::redact(&text)
 }

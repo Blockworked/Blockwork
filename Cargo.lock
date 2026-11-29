@@ -544,7 +544,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-core"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=bf5bbb10baee5a897fbb9e8972dfafa692c34c88#bf5bbb10baee5a897fbb9e8972dfafa692c34c88"
+source = "git+https://github.com/Blockworked/blockstitch?rev=aa8b321c71b5466751b2147a948ba8271e71a711#aa8b321c71b5466751b2147a948ba8271e71a711"
 dependencies = [
  "chrono",
  "rand 0.10.3",
@@ -556,7 +556,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-ffi"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=bf5bbb10baee5a897fbb9e8972dfafa692c34c88#bf5bbb10baee5a897fbb9e8972dfafa692c34c88"
+source = "git+https://github.com/Blockworked/blockstitch?rev=aa8b321c71b5466751b2147a948ba8271e71a711#aa8b321c71b5466751b2147a948ba8271e71a711"
 dependencies = [
  "blockstitch-core",
  "serde",
@@ -566,7 +566,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-qml"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=bf5bbb10baee5a897fbb9e8972dfafa692c34c88#bf5bbb10baee5a897fbb9e8972dfafa692c34c88"
+source = "git+https://github.com/Blockworked/blockstitch?rev=aa8b321c71b5466751b2147a948ba8271e71a711#aa8b321c71b5466751b2147a948ba8271e71a711"
 dependencies = [
  "cxx-qt",
  "cxx-qt-build",

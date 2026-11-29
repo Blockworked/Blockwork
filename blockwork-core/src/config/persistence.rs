@@ -149,9 +149,13 @@ pub fn read_macro_by_id(id: &str) -> Option<Macro> {
 /// lists, or `None` when it holds none.
 fn without_secrets(mac: &Macro) -> Option<Macro> {
     use crate::input::value::Evaluated;
+    use crate::secrets::redact_evaluated;
     use blockstitch_core::graph::ListItem;
-    let secret_var =
-        |v: &Evaluated| matches!(v, Evaluated::Text(t) if crate::secrets::contains_secret(t));
+    let secret_var = |v: &Evaluated| match v {
+        Evaluated::Text(text) => crate::secrets::contains_secret(text),
+        Evaluated::Structured(_) => redact_evaluated(v) != *v,
+        _ => false,
+    };
     let secret_item =
         |i: &ListItem| matches!(i, ListItem::Text(t) if crate::secrets::contains_secret(t));
     if !mac.variables.iter().any(|v| secret_var(&v.value))
@@ -166,15 +170,11 @@ fn without_secrets(mac: &Macro) -> Option<Macro> {
     }
     let mut clean = mac.clone();
     for var in &mut clean.graph.variables {
-        if let Evaluated::Text(t) = &mut var.value {
-            *t = crate::secrets::redact(t);
-        }
+        var.value = redact_evaluated(&var.value);
     }
     for pack in &mut clean.settings.block_packs {
         for var in &mut pack.variables {
-            if let Evaluated::Text(text) = &mut var.value {
-                *text = crate::secrets::redact(text);
-            }
+            var.value = redact_evaluated(&var.value);
         }
     }
     for list in &mut clean.graph.lists {

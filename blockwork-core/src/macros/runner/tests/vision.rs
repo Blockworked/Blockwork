@@ -3,6 +3,76 @@
 use super::*;
 
 #[test]
+fn detection_record_reporter_reads_saved_text_items_and_survives_variable_reads() {
+    use crate::input::value::{Op, register_blockwork_operators};
+    use blockstitch_core::value::StructuredValue;
+    use serde_json::json;
+
+    register_blockwork_operators();
+    let legacy = r#"{"x":120.0,"y":60.0,"w":32.0,"h":64.0,"label":"player","score":0.9,"id":7}"#;
+    let list: crate::macros::ListDef = serde_json::from_value(json!({
+        "name": "detections",
+        "items": [{"kind": "Text", "value": legacy}],
+    }))
+    .unwrap();
+    let variables: VariableStore = Arc::new(Mutex::new(HashMap::new()));
+    let lists: ListStore = Arc::new(Mutex::new(HashMap::from([(list.name, list.items)])));
+    let detection = |field| {
+        Value::op(
+            Op::from_name("Detection"),
+            vec![
+                Value::text(field),
+                Value::op(
+                    Op::from_name("ListItem"),
+                    vec![Value::number(1.0), Value::text("detections")],
+                ),
+            ],
+        )
+    };
+    run_instructions_with_lists(
+        vec![
+            Instruction::new(InstructionKind::SetVariable(
+                "record".into(),
+                detection("record"),
+            )),
+            Instruction::new(InstructionKind::SetVariable(
+                "copy".into(),
+                Value::Var {
+                    name: "record".into(),
+                },
+            )),
+            Instruction::new(InstructionKind::SetVariable(
+                "score".into(),
+                detection("score"),
+            )),
+        ],
+        noop_emulator(),
+        None,
+        1.0,
+        variables.clone(),
+        lists.clone(),
+    );
+
+    let variables = variables.lock().unwrap();
+    let expected = json!({
+        "label": "player",
+        "confidence": 0.9,
+        "bounds": {"x": 120.0, "y": 60.0, "width": 32.0, "height": 64.0},
+        "source": {"coordinates": "screen"},
+        "id": 7,
+    });
+    let record =
+        Evaluated::Structured(serde_json::from_value::<StructuredValue>(expected).unwrap());
+    assert_eq!(variables.get("record"), Some(&record));
+    assert_eq!(variables.get("copy"), Some(&record));
+    assert_eq!(variables.get("score"), Some(&Evaluated::Number(90.0)));
+    assert_eq!(
+        lists.lock().unwrap()["detections"],
+        vec![ListItem::Text(legacy.into())]
+    );
+}
+
+#[test]
 fn image_matches_are_picked_by_number_or_by_nearness() {
     use crate::screen::ScreenMatch;
     // Reading order: two on the top row, one below; the middle one looks best.

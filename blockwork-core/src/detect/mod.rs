@@ -14,9 +14,12 @@ pub mod overlay;
 pub mod track;
 pub mod yolo;
 
+use crate::input::value::Evaluated;
 use crate::screen::{Image, Rect, Shot};
 use crate::window::MatchBy;
+use blockstitch_core::value::StructuredValue;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 pub use aim::{AimController, Glide};
 
@@ -56,9 +59,31 @@ impl Detection {
             .map_err(|_| format!("'{}' isn't a detection", short(text)))
     }
 
+    /// The saved detection item carries screen coordinates for its bounds.
+    fn observation(&self) -> Evaluated {
+        let mut fields = std::collections::BTreeMap::from([
+            ("label".into(), json!(self.label)),
+            ("confidence".into(), json!(self.score)),
+            (
+                "bounds".into(),
+                json!({
+                    "x": self.x,
+                    "y": self.y,
+                    "width": self.w,
+                    "height": self.h,
+                }),
+            ),
+            ("source".into(), json!({"coordinates": "screen"})),
+        ]);
+        if let Some(id) = self.id {
+            fields.insert("id".into(), json!(id));
+        }
+        Evaluated::Structured(StructuredValue::Record(fields))
+    }
+
     /// The reporter's fields: `x`, `y`, `width`, `height`, `center x`,
-    /// `center y`, `score` (0-100), `label` and `id`.
-    pub fn field(&self, name: &str) -> Result<crate::input::value::Evaluated, String> {
+    /// `center y`, `score` (0-100), `label`, `id` and `record`.
+    pub fn field(&self, name: &str) -> Result<Evaluated, String> {
         use crate::input::value::Evaluated::{Number, Text};
         let (cx, cy) = self.center();
         Ok(match name.trim() {
@@ -71,6 +96,7 @@ impl Detection {
             "score" => Number((self.score * 1000.0).round() / 10.0),
             "label" => Text(self.label.clone()),
             "id" => Number(self.id.map_or(-1.0, |id| id as f64)),
+            "record" => self.observation(),
             other => return Err(format!("detections have no '{other}'")),
         })
     }

@@ -22,8 +22,7 @@ pub(super) fn run_data_block(
         }
         InstructionKind::ChangeVariable(name, value) => {
             match ctx.resolve(value, depth).and_then(|v| v.eval()) {
-                // The delta must be numeric - text/bool are a deliberate no-op.
-                Ok(Evaluated::Text(_) | Evaluated::Bool(_)) => {}
+                // Only numeric deltas change the variable.
                 Ok(Evaluated::Number(delta)) => {
                     if let Ok(mut vars) = ctx.variables.lock() {
                         // Non-numeric (or missing) current value coerces
@@ -35,6 +34,7 @@ pub(super) fn run_data_block(
                         vars.insert(name.clone(), Evaluated::Number(current + delta));
                     }
                 }
+                Ok(_) => {}
                 Err(e) => soft_fail(ctx, &ins.id, "Change variable", e)?,
             }
         }

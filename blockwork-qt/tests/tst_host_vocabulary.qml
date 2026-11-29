@@ -45,6 +45,7 @@ Item {
             verify(BlockRegistry.blockMenu.some(item => item.id === "recording_target"));
             compare(BlockRegistry.operator("BatteryPercentage").result, "number");
             compare(BlockRegistry.operator("ClipboardHasFiles").result, "bool");
+            verify(BlockRegistry.operator("Detection").enumArg.options.some(option => option.value === "record"));
             compare(BlockRegistry.iconFor("MoveMouse"), "move");
             compare(BlockRegistry.iconFor("WhenRan"), "play");
             compare(BlockRegistry.iconFor("If"), "git-branch");

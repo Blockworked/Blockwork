@@ -183,7 +183,7 @@ QtObject {
             WindowInfo: { prefix: qsTr("window"), result: "number",
                 enumArg: { index: 1, options: choices([["x", qsTr("x")], ["y", qsTr("y")], ["width", qsTr("width")], ["height", qsTr("height")], ["center x", qsTr("center x")], ["center y", qsTr("center y")]]) } },
             Detection: { infix: qsTr("of detection"), result: "text",
-                enumArg: { index: 0, options: choices([["center x", qsTr("center x")], ["center y", qsTr("center y")], ["x", qsTr("x")], ["y", qsTr("y")], ["width", qsTr("width")], ["height", qsTr("height")], ["score", qsTr("score")], ["label", qsTr("label")], ["id", qsTr("id")]]) } },
+                enumArg: { index: 0, options: choices([["center x", qsTr("center x")], ["center y", qsTr("center y")], ["x", qsTr("x")], ["y", qsTr("y")], ["width", qsTr("width")], ["height", qsTr("height")], ["score", qsTr("score")], ["label", qsTr("label")], ["id", qsTr("id")], ["record", qsTr("record")]]) } },
             AppRunning: { prefix: qsTr("app"), suffix: qsTr("is running?"), result: "bool", pickArg: { index: 0, action: "pickRunningApp", icon: "app-window" } },
             AppPid: { prefix: qsTr("process ID of app"), result: "number", pickArg: { index: 0, action: "pickRunningApp", icon: "app-window" } },
             SystemInfo: { prefix: qsTr("computer"), result: "text",

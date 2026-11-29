@@ -133,6 +133,7 @@ fn resolve_calls_and_params(value: &Value, ctx: &mut ExecCtx, depth: u32) -> Res
             value: value.clone(),
         }),
         Value::Bool => Ok(Value::Bool),
+        Value::Structured { .. } => Ok(value.clone()),
         // Shouldn't appear here (resolve_vars already ran), but a harmless
         // passthrough rather than a hard error keeps this function total.
         Value::Var { name } => Ok(Value::Var { name: name.clone() }),

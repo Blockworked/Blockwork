@@ -155,6 +155,45 @@ pub fn contains_secret(text: &str) -> bool {
     redact(text) != text
 }
 
+/// Masks strings before JSON escaping, including nested structured results.
+pub(crate) fn redact_evaluated(
+    value: &crate::input::value::Evaluated,
+) -> crate::input::value::Evaluated {
+    use crate::input::value::Evaluated;
+    use blockstitch_core::value::StructuredValue;
+    use serde_json::Value;
+
+    fn redact_json(value: &Value) -> Value {
+        match value {
+            Value::String(text) => Value::String(redact(text)),
+            Value::Array(items) => Value::Array(items.iter().map(redact_json).collect()),
+            Value::Object(fields) => Value::Object(
+                fields
+                    .iter()
+                    .map(|(key, value)| (redact(key), redact_json(value)))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    match value {
+        Evaluated::Text(text) => Evaluated::Text(redact(text)),
+        Evaluated::Structured(StructuredValue::List(items)) => Evaluated::Structured(
+            StructuredValue::List(items.iter().map(redact_json).collect()),
+        ),
+        Evaluated::Structured(StructuredValue::Record(fields)) => {
+            Evaluated::Structured(StructuredValue::Record(
+                fields
+                    .iter()
+                    .map(|(key, value)| (redact(key), redact_json(value)))
+                    .collect(),
+            ))
+        }
+        other => other.clone(),
+    }
+}
+
 #[cfg(test)]
 mod backend {
     use std::collections::HashMap;
