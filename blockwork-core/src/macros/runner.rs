@@ -1048,18 +1048,24 @@ struct BlockTimer {
     block_id: String,
     started: Instant,
     source: Arc<crate::run_log::Source>,
+    role: Role,
     log: bool,
 }
 
 impl BlockTimer {
     fn start(ins: &Instruction, source: &Arc<crate::run_log::Source>) -> Self {
         let role = ins.kind.info().role;
+        // Blocks that hold a body time the whole body, so their line would
+        // repeat the sum of their children's.
+        let leaf = ins.kind.body(0).is_none();
         BlockTimer {
             block_id: ins.id.clone(),
             started: Instant::now(),
             source: Arc::clone(source),
+            role,
             log: !matches!(role, Role::Header | Role::Trigger | Role::Comment)
-                && !matches!(ins.kind, InstructionKind::Wait(_)),
+                && !matches!(ins.kind, InstructionKind::Wait(_))
+                && leaf,
         }
     }
 }
@@ -1072,7 +1078,7 @@ impl Drop for BlockTimer {
             if ms >= SLOW_BLOCK_MS {
                 crate::run_log::info(
                     &self.source,
-                    format!("block {} took {} ms", self.block_id, ms),
+                    format!("{:?} block {} took {} ms", self.role, self.block_id, ms),
                 );
             }
         }
