@@ -65,10 +65,6 @@ fn reporter(id: &str, inputs: &[&str], value: Value) -> (Strand, BlockDef) {
 /// Runs `x0`, `x1`, ... = each of `values` against the fixture blocks, and
 /// answers the variables plus the run log's errors.
 fn run_calls(macro_id: &str, values: Vec<Value>) -> (Vec<Option<Evaluated>>, Vec<String>) {
-    let _log = crate::run_log::TEST_LOCK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    crate::input::value::register_blockwork_operators();
     let fact = op(
         Op::Mul,
         vec![
@@ -127,6 +123,18 @@ fn run_calls(macro_id: &str, values: Vec<Value>) -> (Vec<Option<Evaluated>>, Vec
         strands.push(body);
         block_defs.push(def);
     }
+    run_call_fixture(macro_id, strands, block_defs)
+}
+
+fn run_call_fixture(
+    macro_id: &str,
+    strands: Vec<Strand>,
+    block_defs: Vec<BlockDef>,
+) -> (Vec<Option<Evaluated>>, Vec<String>) {
+    let _log = crate::run_log::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::input::value::register_blockwork_operators();
     let count = strands[0].instructions.len() - 1;
     let mac = Macro {
         id: macro_id.into(),
@@ -243,4 +251,46 @@ fn a_failed_middle_argument() {
     // binds the failed argument as 0 and reports "x0z".
     assert_eq!(values, [None, Some(Evaluated::Text("after".into()))]);
     assert_eq!(errors, ["Set variable: division by zero"]);
+}
+
+#[test]
+fn command_call_shifts_arguments_after_a_failed_middle_argument() {
+    let join_inputs = op(
+        Op::Join,
+        vec![op(Op::Join, vec![param("a"), param("b")]), param("c")],
+    );
+    let (mut body, mut def) = reporter("join_into_variable", &["a", "b", "c"], join_inputs.clone());
+    def.shape = BlockShape::Normal;
+    body.instructions[1] = Instruction::new(InstructionKind::SetVariable("x0".into(), join_inputs));
+    let caller = Strand {
+        id: "caller".into(),
+        x: 0,
+        y: 0,
+        instructions: vec![
+            Instruction::new(InstructionKind::WhenRan),
+            Instruction::new(InstructionKind::CallBlock {
+                block_id: def.id.clone(),
+                args: vec![
+                    Value::text("x"),
+                    op(Op::Div, vec![Value::number(1.0), Value::number(0.0)]),
+                    Value::text("z"),
+                ],
+                branches: vec![],
+            }),
+            Instruction::new(InstructionKind::SetVariable(
+                "x1".into(),
+                Value::text("after"),
+            )),
+        ],
+    };
+
+    let (values, errors) = run_call_fixture("command-calls-middle", vec![caller, body], vec![def]);
+    assert_eq!(
+        values,
+        [
+            Some(Evaluated::Text("xz0".into())),
+            Some(Evaluated::Text("after".into()))
+        ]
+    );
+    assert_eq!(errors, ["Call to 'join_into_variable': division by zero"]);
 }
