@@ -2,6 +2,118 @@
 
 use super::*;
 
+/// A frame in place of the desktop, with a chosen age and a red patch at
+/// (20, 10) when `patch` is set.
+struct ProbeFrame {
+    age: std::time::Duration,
+    patch: bool,
+}
+
+impl crate::screen::FrameSource for ProbeFrame {
+    fn shot(&self) -> Result<crate::screen::Shot, String> {
+        let mut image = crate::screen::Image::new(40, 30);
+        if self.patch {
+            for y in 10..14 {
+                for x in 20..24 {
+                    let i = ((y * image.width + x) * 4) as usize;
+                    image.rgba[i..i + 4].copy_from_slice(&[255, 0, 0, 255]);
+                }
+            }
+        }
+        Ok(crate::screen::Shot {
+            image,
+            origin: (0.0, 0.0),
+            scale: 1.0,
+            captured: std::time::Instant::now() - self.age,
+        })
+    }
+}
+
+/// The red patch as a template, as a macro stores it.
+fn patch_needle() -> String {
+    use base64::Engine as _;
+    let mut image = crate::screen::Image::new(4, 4);
+    for pixel in image.rgba.chunks_mut(4) {
+        pixel.copy_from_slice(&[255, 0, 0, 255]);
+    }
+    let png = image.to_png().unwrap();
+    format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    )
+}
+
+fn wait_for_patch(block_id: &str) -> Instruction {
+    let mut wait = Instruction::new(InstructionKind::WaitForImage {
+        image: patch_needle(),
+        tolerance: Some(Value::number(0.0)),
+        appear: true,
+        // Failing, not giving up quietly: the timeout is the thing under test.
+        timeout: None,
+        region: None,
+        error_timeout: Some(Value::number(200.0)),
+    });
+    wait.id = block_id.to_string();
+    wait
+}
+
+fn probe_run(instruction: Instruction) {
+    run_instructions_with_lists(
+        vec![instruction],
+        noop_emulator(),
+        None,
+        1.0,
+        Default::default(),
+        Default::default(),
+    );
+}
+
+fn probe_log(block_id: &str) -> Vec<String> {
+    crate::run_log::snapshot()
+        .into_iter()
+        .filter(|e| e.block_id == block_id)
+        .map(|e| e.message)
+        .collect()
+}
+
+#[test]
+fn a_stale_frame_is_refused_instead_of_matched() {
+    // The frame still shows the image, but nothing has captured the screen
+    // for long enough that a match would be a lie.
+    crate::screen::set_frame_source(Some(std::sync::Arc::new(ProbeFrame {
+        age: crate::screen::MAX_FRAME_AGE + std::time::Duration::from_secs(5),
+        patch: true,
+    })));
+    probe_run(wait_for_patch("stale-probe"));
+    crate::screen::set_frame_source(None);
+
+    let log = probe_log("stale-probe");
+    assert!(
+        log.iter().any(|m| m.contains("old")),
+        "the stale frame is reported: {log:?}"
+    );
+    assert!(
+        !log.iter().any(|m| m.contains("didn't appear")),
+        "and not as a plain timeout: {log:?}"
+    );
+}
+
+#[test]
+fn a_wait_times_out_when_the_frame_never_shows_the_image() {
+    crate::screen::set_frame_source(Some(std::sync::Arc::new(ProbeFrame {
+        age: std::time::Duration::ZERO,
+        patch: false,
+    })));
+    probe_run(wait_for_patch("timeout-probe"));
+    crate::screen::set_frame_source(None);
+
+    let log = probe_log("timeout-probe");
+    assert!(
+        log.iter().any(|m| m.contains("didn't appear")),
+        "a fresh frame without the image is a timeout: {log:?}"
+    );
+}
+
 #[test]
 fn detection_reporters_read_saved_text_items_and_survive_variable_reads() {
     use crate::input::value::{Op, register_blockwork_operators};

@@ -103,6 +103,7 @@ fn grab(x: i32, y: i32, w: i32, h: i32) -> Result<Shot, String> {
             },
             origin: (x as f64, y as f64),
             scale: 1.0,
+            captured: std::time::Instant::now(),
         })
     }
 }
@@ -198,6 +199,7 @@ pub(super) fn capture_window(window: &crate::window::WindowRef) -> Option<Shot> 
             },
             origin: (bounds.x, bounds.y),
             scale: 1.0,
+            captured: std::time::Instant::now(),
         })
     }
 }

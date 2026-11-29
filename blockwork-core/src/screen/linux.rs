@@ -30,6 +30,7 @@ pub(super) fn capture() -> Result<Shot, String> {
         image,
         origin,
         scale,
+        captured: std::time::Instant::now(),
     })
 }
 
@@ -62,6 +63,7 @@ pub(super) fn capture_area(rect: Rect, native: bool) -> Option<Shot> {
         image,
         origin: (x, y),
         scale,
+        captured: std::time::Instant::now(),
     })
 }
 
@@ -81,6 +83,7 @@ pub(super) fn capture_window(window: &crate::window::WindowRef, native: bool) ->
         image,
         origin: (bounds.x, bounds.y),
         scale,
+        captured: std::time::Instant::now(),
     })
 }
 
@@ -485,6 +488,7 @@ mod x11 {
             },
             origin: (0.0, 0.0),
             scale: 1.0,
+            captured: std::time::Instant::now(),
         })
     }
 

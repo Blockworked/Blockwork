@@ -66,6 +66,9 @@ pub struct Shot {
     pub origin: (f64, f64),
     /// Image pixels per screen unit (2 on a Retina display, 1.5 at 150%).
     pub scale: f64,
+    /// When this frame was taken. A frame that is old by the time it is
+    /// matched is a stale screen, not a screen that happens to look like that.
+    pub captured: Instant,
 }
 
 impl Shot {
@@ -123,6 +126,7 @@ impl Shot {
             image: self.image.crop(x0, y0, x1 - x0, y1 - y0),
             origin: self.to_screen(x0 as f64, y0 as f64),
             scale: self.scale,
+            captured: self.captured,
         })
     }
 
@@ -133,13 +137,48 @@ impl Shot {
             self.image.height as f64 / 2.0,
         )
     }
+
+    /// How long ago this frame was captured.
+    pub fn age(&self) -> Duration {
+        self.captured.elapsed()
+    }
 }
 
 /// How long a capture is reused, so one expression reading several pixels
 /// takes one screenshot.
 const REUSE_FOR: Duration = Duration::from_millis(60);
 
+/// How old a frame may be when a block matches against it. A live capture is
+/// at most [`REUSE_FOR`] old, so anything past this means the screen stopped
+/// being captured (a frozen or replayed source) rather than that it matched.
+pub const MAX_FRAME_AGE: Duration = Duration::from_millis(2000);
+
 static LAST: Mutex<Option<(Instant, Arc<Shot>)>> = Mutex::new(None);
+
+/// Where captures come from. Normally the desktop, so a block reads what is
+/// on screen now. A test installs its own source and vision works against
+/// fixed frames instead.
+pub trait FrameSource: Send + Sync {
+    fn shot(&self) -> Result<Shot, String>;
+}
+
+thread_local! {
+    /// This thread's capture source (a test's fixed frames), if any. Thread
+    /// local like [`SOURCE`] so one test can't change what another reads.
+    static INSTALLED: std::cell::RefCell<Option<Arc<dyn FrameSource>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Installs a capture source for the calling thread, returning what it
+/// replaced. `None` puts the desktop back. The source is asked for a frame on
+/// every capture; it is not reused like a live shot.
+pub fn set_frame_source(source: Option<Arc<dyn FrameSource>>) -> Option<Arc<dyn FrameSource>> {
+    INSTALLED.with(|slot| std::mem::replace(&mut *slot.borrow_mut(), source))
+}
+
+fn installed_source() -> Option<Arc<dyn FrameSource>> {
+    INSTALLED.with(|slot| slot.borrow().clone())
+}
 
 thread_local! {
     /// The window this strand reads the screen from (`InWindow` in the
@@ -184,6 +223,9 @@ fn source_shot() -> Option<Shot> {
 
 /// The current screen contents (reused for a few ms).
 pub fn capture() -> Result<Arc<Shot>, String> {
+    if let Some(source) = installed_source() {
+        return Ok(Arc::new(source.shot()?));
+    }
     if let Some(shot) = source_shot() {
         return Ok(Arc::new(shot));
     }
@@ -208,6 +250,9 @@ pub fn capture_fresh() -> Result<Arc<Shot>, String> {
 /// What's under a screen rectangle: captured on its own where that's cheap,
 /// otherwise cut from the shared desktop capture.
 fn area(rect: Rect) -> Result<Shot, String> {
+    if installed_source().is_some() {
+        return capture()?.crop(rect);
+    }
     if let Some(shot) = source_shot() {
         return shot.crop(rect);
     }
@@ -332,38 +377,50 @@ pub fn find_image_all(
         .collect())
 }
 
-/// Best image block match, including common changes in display scale.
+/// Best image block match, including common changes in display scale, and the
+/// age of the frame it looked in so a caller can refuse a stale screen. The
+/// age comes back even when nothing matched: a frozen frame makes "not there"
+/// indistinguishable from a real miss.
 pub(crate) fn find_scaled_image_in(
     needle: &Image,
     tolerance: f64,
     region: Option<Rect>,
-) -> Result<Option<(f64, f64)>, String> {
+) -> Result<(Option<(f64, f64)>, Duration), String> {
     let shot = search_area(region)?;
-    Ok(find::find_scaled(&shot.image, needle, tolerance).map(|m| {
-        let (x, y) = m.center();
-        shot.to_screen(x, y)
-    }))
+    let age = shot.age();
+    Ok((
+        find::find_scaled(&shot.image, needle, tolerance).map(|m| {
+            let (x, y) = m.center();
+            shot.to_screen(x, y)
+        }),
+        age,
+    ))
 }
 
-/// All image block matches at the original or a different display scale.
+/// All image block matches at the original or a different display scale, and
+/// the age of the frame they were found in.
 pub(crate) fn find_scaled_image_all(
     needle: &Image,
     tolerance: f64,
     region: Option<Rect>,
-) -> Result<Vec<ScreenMatch>, String> {
+) -> Result<(Vec<ScreenMatch>, Duration), String> {
     let shot = search_area(region)?;
-    Ok(find::find_all_scaled(&shot.image, needle, tolerance)
-        .into_iter()
-        .map(|m| {
-            let (px, py) = m.center();
-            let (x, y) = shot.to_screen(px, py);
-            ScreenMatch {
-                x,
-                y,
-                diff: m.hit.diff,
-            }
-        })
-        .collect())
+    let age = shot.age();
+    Ok((
+        find::find_all_scaled(&shot.image, needle, tolerance)
+            .into_iter()
+            .map(|m| {
+                let (px, py) = m.center();
+                let (x, y) = shot.to_screen(px, py);
+                ScreenMatch {
+                    x,
+                    y,
+                    diff: m.hit.diff,
+                }
+            })
+            .collect(),
+        age,
+    ))
 }
 
 /// The screen point of the first pixel within `tolerance` percent of
@@ -652,6 +709,7 @@ mod tests {
             image: Image::new(300, 150),
             origin: (-100.0, 0.0),
             scale: 1.5,
+            captured: Instant::now(),
         };
         assert_eq!(shot.to_image(-100.0, 0.0), (0, 0));
         assert_eq!(shot.to_image(0.0, 10.0), (150, 15));
@@ -671,6 +729,70 @@ mod tests {
         assert_eq!(crop.origin, (-100.0, 10.0));
         assert_eq!((crop.image.width, crop.image.height), (30, 30));
         assert_eq!(crop.center(), (-90.0, 20.0));
+    }
+
+    /// A 40x30 frame with a 4x4 red patch at (20, 10).
+    fn probe_image() -> Image {
+        let mut image = Image::new(40, 30);
+        for y in 10..14 {
+            for x in 20..24 {
+                let i = ((y * image.width + x) * 4) as usize;
+                image.rgba[i..i + 4].copy_from_slice(&[255, 0, 0, 255]);
+            }
+        }
+        image
+    }
+
+    /// Fixed frames of a chosen age, in place of the desktop.
+    struct Fixed(Duration);
+
+    impl FrameSource for Fixed {
+        fn shot(&self) -> Result<Shot, String> {
+            Ok(Shot {
+                image: probe_image(),
+                origin: (0.0, 0.0),
+                scale: 1.0,
+                captured: Instant::now() - self.0,
+            })
+        }
+    }
+
+    #[test]
+    fn a_frame_source_replaces_the_desktop() {
+        let replaced = set_frame_source(Some(Arc::new(Fixed(Duration::ZERO))));
+        assert!(replaced.is_none(), "nothing was installed yet");
+        let needle = probe_image().crop(20, 10, 4, 4);
+        // Both the region path and the whole-screen path read the source.
+        assert_eq!(
+            find_image_in(&needle, 0.0, None).unwrap(),
+            Some((22.0, 12.0))
+        );
+        assert_eq!(
+            find_image_in(
+                &needle,
+                0.0,
+                Some(Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 40.0,
+                    height: 30.0,
+                })
+            )
+            .unwrap(),
+            Some((22.0, 12.0))
+        );
+        assert_eq!(pixel_color(21.0, 11.0).unwrap(), "#ff0000");
+        set_frame_source(None);
+    }
+
+    #[test]
+    fn a_frame_carries_the_age_of_its_capture() {
+        set_frame_source(Some(Arc::new(Fixed(Duration::from_secs(10)))));
+        let needle = probe_image().crop(20, 10, 4, 4);
+        let (at, age) = find_scaled_image_in(&needle, 0.0, None).unwrap();
+        assert!(at.is_some(), "the frame still contains the needle");
+        assert!(age > MAX_FRAME_AGE, "and is old enough to refuse: {age:?}");
+        set_frame_source(None);
     }
 }
 

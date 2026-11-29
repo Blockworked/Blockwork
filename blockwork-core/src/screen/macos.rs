@@ -70,6 +70,7 @@ fn capture_rect(rect: Rect, native: bool) -> Result<Shot, String> {
         image: normalize_image(&image),
         origin: (x, y),
         scale: image.width() as f64 / bounds.size.width,
+        captured: std::time::Instant::now(),
     })
 }
 
@@ -139,6 +140,7 @@ pub(super) fn capture_window(window: &crate::window::WindowRef, native: bool) ->
         scale: image.width() as f64 / bounds.width.max(1.0),
         image: normalize_image(&image),
         origin: (bounds.x, bounds.y),
+        captured: std::time::Instant::now(),
     })
 }
 

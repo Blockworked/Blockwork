@@ -65,6 +65,7 @@ mod tests {
             image,
             origin: (-100.0, 0.0),
             scale: 2.0,
+            captured: std::time::Instant::now(),
         };
 
         let point = pick_from(&shot, -85.0, 10.5, 0.0, 0.0).unwrap();

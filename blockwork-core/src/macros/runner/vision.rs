@@ -24,7 +24,8 @@ pub(super) fn find_picked_image(
     let needle = crate::screen::image::load_cached(search.image)?;
     let region = screen_region(search.region.unwrap_or(""))?;
     if search.pick.is_none() && !count {
-        let at = crate::screen::find_scaled_image_in(&needle, tolerance, region)?;
+        let (at, age) = crate::screen::find_scaled_image_in(&needle, tolerance, region)?;
+        refuse_stale(age)?;
         return Ok((at, at.map_or(0, |_| 1)));
     }
     let target = match search.pick {
@@ -44,9 +45,22 @@ pub(super) fn find_picked_image(
             }
         },
     };
-    let matches = crate::screen::find_scaled_image_all(&needle, tolerance, region)?;
+    let (matches, age) = crate::screen::find_scaled_image_all(&needle, tolerance, region)?;
+    refuse_stale(age)?;
     let picked = pick_match(&matches, target)?;
     Ok((picked.map(|m| (m.x, m.y)), matches.len()))
+}
+
+/// A match or a miss against a frame the screen stopped updating says
+/// nothing, so say that instead of acting on it.
+fn refuse_stale(age: std::time::Duration) -> Result<(), String> {
+    if age > crate::screen::MAX_FRAME_AGE {
+        return Err(format!(
+            "the screen frame is {} ms old: the screen isn't being captured",
+            age.as_millis()
+        ));
+    }
+    Ok(())
 }
 
 /// A saved `x,y,width,height` search region, in screen coordinates.
@@ -552,8 +566,15 @@ pub(super) fn run_screen_block(
             let started = Instant::now();
             loop {
                 match crate::screen::find_scaled_image_in(&needle, tolerance, region) {
-                    Ok(at) if at.is_some() == *appear => break,
-                    Ok(_) => {}
+                    Ok((at, age)) => {
+                        if let Err(e) = refuse_stale(age) {
+                            soft_fail(ctx, &ins.id, "Wait for image", e)?;
+                            break;
+                        }
+                        if at.is_some() == *appear {
+                            break;
+                        }
+                    }
                     Err(e) => {
                         soft_fail(ctx, &ins.id, "Wait for image", e)?;
                         break;

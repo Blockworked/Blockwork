@@ -391,6 +391,7 @@ mod tests {
                 image: self.0.image.clone(),
                 origin: self.0.origin,
                 scale: self.0.scale,
+                captured: self.0.captured,
             })
         }
     }
@@ -434,6 +435,7 @@ mod tests {
             image: Image::new(400, 200),
             origin: (100.0, 50.0),
             scale: 2.0,
+            captured: std::time::Instant::now(),
         });
         let detector = FakeDetector(vec![boxed(40.0, 20.0, 64.0, 128.0, "player", 0.9)]);
         let frame = detect(&query("", 0.0), &capture, &detector).unwrap();
@@ -451,6 +453,7 @@ mod tests {
             image: Image::new(400, 200),
             origin: (100.0, 50.0),
             scale: 2.0,
+            captured: std::time::Instant::now(),
         });
         let detector = FakeDetector(vec![boxed(10.0, 4.0, 20.0, 40.0, "player", 0.9)]);
         let part = Query {
@@ -504,6 +507,7 @@ mod tests {
             image: Image::new(10, 10),
             origin: (0.0, 0.0),
             scale: 1.0,
+            captured: std::time::Instant::now(),
         });
         let detector = FakeDetector(vec![
             boxed(0.0, 0.0, 1.0, 1.0, "Player", 0.9),
