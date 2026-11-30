@@ -59,7 +59,6 @@ Linux checks command expiry and revocation under submission authorization after 
 
 The renderer and detector use flat synthetic colors and a stable small image. This workload measures the control and timing path. Route replanning, portability to a second visual environment, production capture budget selection, and gameplay qualification need separate evidence.
 
-
 Use `scripts/visual-benchmark.sh --authored-steering` to run the serialized
 **Steer observed window** document under private KWin. It requests three
 headings from separate observations, holds a constant forward axis, and then
@@ -72,3 +71,6 @@ The [visual portability benchmark](visual-portability-benchmark.md) runs the
 same saved observation, steering and guarded effects in a separately rendered
 rail scene with different controls, an observed route closure and a
 physically scored dock visit.
+
+The [dynamic navigation benchmark](dynamic-navigation-benchmark.md) adds a
+fixed-step headless mode for route selection and recovery.
