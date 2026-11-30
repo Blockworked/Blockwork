@@ -683,6 +683,109 @@ pub fn color_distance(a: [u8; 3], b: [u8; 3]) -> f64 {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires the two colored windows of the isolated KWin fixture"]
+    fn kde_latest_frames_capture_the_resolved_window() {
+        use crate::screen::latest::{CaptureOptions, LatestFrames, Watermark};
+        use crate::window::{MatchBy, resolve};
+
+        for (title, expected) in [
+            ("Blockwork focus fixture A", [0x32_u8, 0x64, 0x6f]),
+            ("Blockwork focus fixture B", [0xa4_u8, 0x5f, 0x32]),
+        ] {
+            let check_pixels = |image: &Image| {
+                let offset = ((image.height / 2 * image.width + image.width / 2) * 4) as usize;
+                let center = &image.rgba[offset..offset + 3];
+                assert!(
+                    center
+                        .iter()
+                        .zip(expected)
+                        .all(|(actual, expected)| actual.abs_diff(expected) <= 5),
+                    "{title}: expected {expected:?} at the center, got {center:?}"
+                );
+            };
+            let window = resolve(title, MatchBy::Exact).unwrap();
+            let bounds = crate::window::bounds_of(&window).unwrap();
+            let after_time = Instant::now();
+            let frames =
+                LatestFrames::for_window(window.clone(), CaptureOptions::default()).unwrap();
+            let deadline = after_time + Duration::from_secs(2);
+            let mut watermark = Watermark {
+                after_time: Some(after_time),
+                ..Default::default()
+            };
+            for _ in 0..2 {
+                let frame = frames
+                    .wait(watermark, Duration::from_millis(300), deadline, || false)
+                    .unwrap_or_else(|error| panic!("{title}: {error:?}"));
+                assert_eq!(frame.meta.geometry.window, bounds);
+                let image = &frame.shot.image;
+                check_pixels(image);
+                assert_eq!(frame.meta.geometry.scale, image.width as f64 / bounds.width);
+                assert!(frame.meta.started > after_time);
+                println!(
+                    "{title}: {}x{} frame {} capture {:.1} ms",
+                    image.width,
+                    image.height,
+                    frame.meta.key.sequence,
+                    (frame.meta.finished - frame.meta.started).as_secs_f64() * 1000.0
+                );
+                watermark.after = Some(frame.meta.key);
+            }
+            let (native_bounds, native) = capture_resolved(&window, true).unwrap();
+            assert_eq!(native_bounds, bounds);
+            assert!(native.scale >= 1.0);
+            check_pixels(&native.image);
+            println!(
+                "{title}: native {}x{} at scale {:.2}",
+                native.image.width, native.image.height, native.scale
+            );
+
+            let region = Rect {
+                x: 20.0,
+                y: 10.0,
+                width: 50.0,
+                height: 30.0,
+            };
+            let options = CaptureOptions {
+                region: Some(region),
+                ..Default::default()
+            };
+            let cropped = LatestFrames::for_window(window, options)
+                .unwrap()
+                .wait(
+                    Watermark::default(),
+                    Duration::from_millis(300),
+                    Instant::now() + Duration::from_secs(2),
+                    || false,
+                )
+                .unwrap();
+            let geometry = cropped.meta.geometry;
+            assert_eq!(geometry.window, bounds);
+            assert_eq!(
+                geometry.crop,
+                Rect {
+                    x: bounds.x + region.x,
+                    y: bounds.y + region.y,
+                    ..region
+                }
+            );
+            assert_eq!(
+                geometry.image_size,
+                (
+                    (region.width * geometry.scale).round() as u32,
+                    (region.height * geometry.scale).round() as u32
+                )
+            );
+            check_pixels(&cropped.shot.image);
+            println!(
+                "{title}: crop {:?} at scale {:.2}",
+                geometry.image_size, geometry.scale
+            );
+        }
+    }
+
     #[test]
     fn first_color_reads_rows_in_order() {
         let mut rgba = vec![0u8; 3 * 2 * 4];
