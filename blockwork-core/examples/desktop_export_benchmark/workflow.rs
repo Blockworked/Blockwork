@@ -103,6 +103,7 @@ pub(super) enum CommitRoute {
     Ordinary,
     AfterReplacement,
     ProbeOriginal,
+    Guarded,
 }
 
 pub(super) fn document(case_dir: &Path, route: CommitRoute) -> Macro {
@@ -159,6 +160,8 @@ pub(super) fn document(case_dir: &Path, route: CommitRoute) -> Macro {
     }
     if route == CommitRoute::ProbeOriginal {
         body.push(set("outcome", Value::text("probe complete")));
+    } else if route == CommitRoute::Guarded {
+        body.push(set("outcome", Value::text("guard boundary complete")));
     } else {
         body.extend([
             set("phase", Value::text("commit export")),

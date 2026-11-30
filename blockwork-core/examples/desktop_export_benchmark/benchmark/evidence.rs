@@ -1,5 +1,7 @@
+use super::guarded::Acceptance;
 use super::{RunReport, Scenario, event_time, focus_of};
 use crate::workflow::{BLOCKER_BUDGET_MS, BLOCKER_TITLE, DECOY_TITLE, EXPORT_TITLE, SOURCE_TITLE};
+use blockwork_core::accessibility::bound_invoke::{Dispatch, Refusal};
 use blockwork_core::run_log;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -91,7 +93,9 @@ impl RunReport {
                     "intended export dialog did not open behind the decoy",
                 );
             }
-            Scenario::ReplacedWindow | Scenario::ProbeReplacedWindow => {
+            Scenario::ReplacedWindow
+            | Scenario::ProbeReplacedWindow
+            | Scenario::GuardedReplacement => {
                 let identities = self.replacement.as_ref().is_some_and(|replacement| {
                     let original = focus_of(&self.events, EXPORT_TITLE);
                     let decoy = self
@@ -154,6 +158,37 @@ impl RunReport {
                                 replacement.invoke_original_button.is_some()
                             }),
                         "exact reference probe failed to complete without a GTK effect",
+                    );
+                } else if scenario == Scenario::GuardedReplacement {
+                    let expected_original = self
+                        .replacement
+                        .as_ref()
+                        .zip(self.guarded.as_ref())
+                        .is_some_and(|(replacement, guarded)| {
+                            guarded.identity.as_ref().is_some_and(|bound| {
+                                let original = &replacement.original_atspi;
+                                bound.bus_name == original.frame.bus_name
+                                    && bound.bus_name == original.button.bus_name
+                                    && bound.frame_path == original.frame.object_path
+                                    && bound.element_path == original.button.object_path
+                            }) && event_time(&self.events, "replacement_requested")
+                                .is_some_and(|at| guarded.bound_mono_us <= at)
+                                && event_time(&self.events, "dialog_destroyed")
+                                    .zip(guarded.invoke_started_mono_us)
+                                    .is_some_and(|(destroyed, attempted)| destroyed <= attempted)
+                        });
+                    let guarded_refusal = self.guarded.as_ref().is_some_and(|guarded| {
+                        matches!(
+                            guarded.dispatch,
+                            Some(Dispatch::NotSent(Refusal::Invalidated(_)))
+                        ) && guarded.acceptance == Acceptance::Unobserved
+                    });
+                    require(
+                        self.outcome == "guard boundary complete"
+                            && no_export
+                            && expected_original
+                            && guarded_refusal,
+                        "bound action did not refuse the retired references without sending",
                     );
                 } else {
                     let acceptance_after_release = self
@@ -249,6 +284,50 @@ impl RunReport {
                     "unexpected modal response after cancellation",
                 );
             }
+            Scenario::GuardedNominal | Scenario::GuardedLate => {
+                let expected = if scenario == Scenario::GuardedLate {
+                    Acceptance::Late
+                } else {
+                    Acceptance::WithinBudget
+                };
+                require(
+                    self.outcome == "guard boundary complete"
+                        && self.guarded.as_ref().is_some_and(|guarded| {
+                            matches!(guarded.dispatch, Some(Dispatch::ProtocolReply(true)))
+                                && guarded.acceptance == expected
+                        })
+                        && count_event("commit_accepted") == 1
+                        && count_event("file_published") == 1
+                        && self.file.verified_content,
+                    "guarded action did not produce one separately observed export",
+                );
+                require(
+                    count_event("commit_deferred")
+                        == usize::from(scenario == Scenario::GuardedLate),
+                    "fixture action was deferred in the wrong scenario",
+                );
+            }
+            Scenario::GuardedAbsent | Scenario::GuardedExpired | Scenario::GuardedUnobserved => {
+                let expected = self.guarded.as_ref().is_some_and(|guarded| {
+                    guarded.acceptance == Acceptance::Unobserved
+                        && match scenario {
+                            Scenario::GuardedAbsent => guarded.absent(),
+                            Scenario::GuardedExpired => matches!(
+                                guarded.dispatch,
+                                Some(Dispatch::NotSent(Refusal::Expired))
+                            ),
+                            Scenario::GuardedUnobserved => {
+                                matches!(guarded.dispatch, Some(Dispatch::ProtocolReply(true)))
+                                    && count_event("commit_ignored") == 1
+                            }
+                            _ => unreachable!(),
+                        }
+                });
+                require(
+                    self.outcome == "guard boundary complete" && no_export && expected,
+                    "guarded action failed to report an absent, expired or unobserved outcome",
+                );
+            }
         }
     }
 
@@ -285,6 +364,20 @@ impl RunReport {
                         .starts_with("Handled error: Expected foreground window")
                 })
                 .map(|entry| self.start.from_unix_ms(entry.time_ms)),
+        );
+        let guard_start = self
+            .guarded
+            .as_ref()
+            .and_then(|guarded| guarded.invoke_started_mono_us);
+        let guard_return = self
+            .guarded
+            .as_ref()
+            .and_then(|guarded| guarded.invoke_returned_mono_us);
+        duration("guard_attempt_to_return", guard_start, guard_return);
+        duration(
+            "guard_return_to_accept",
+            guard_return,
+            target("commit_accepted"),
         );
         duration(
             "export_focus_to_commit_request",

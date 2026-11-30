@@ -20,8 +20,8 @@ pub(super) struct Sample {
 
 #[derive(PartialEq, Eq, Serialize)]
 pub(super) struct Identity {
-    bus_name: String,
-    object_path: String,
+    pub(super) bus_name: String,
+    pub(super) object_path: String,
 }
 
 impl Identity {

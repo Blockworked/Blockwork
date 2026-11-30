@@ -14,7 +14,8 @@ static gboolean is_case(const char *name) {
 }
 
 static gboolean replaces_window(void) {
-    return is_case("replaced_window") || is_case("probe_replaced_window");
+    return is_case("replaced_window") || is_case("probe_replaced_window") ||
+           is_case("guarded_replacement");
 }
 
 static void event(const char *name, const char *surface) {
@@ -115,9 +116,26 @@ static gboolean publish_export(gpointer unused) {
     return G_SOURCE_REMOVE;
 }
 
+static gboolean late_accept(gpointer data) {
+    GtkDialog *dialog = GTK_DIALOG(data);
+    accepted(GTK_WINDOW(dialog), "commit_accepted", "export");
+    gtk_widget_destroy(GTK_WIDGET(dialog));
+    g_timeout_add(60, publish_export, NULL);
+    return G_SOURCE_REMOVE;
+}
+
 static void export_response(GtkDialog *dialog, gint response, gpointer unused) {
     (void)unused;
     if (response == GTK_RESPONSE_ACCEPT) {
+        if (is_case("guarded_late")) {
+            event("commit_deferred", "export");
+            g_timeout_add_full(G_PRIORITY_DEFAULT, 450, late_accept, g_object_ref(dialog), g_object_unref);
+            return;
+        }
+        if (is_case("guarded_unobserved")) {
+            event("commit_ignored", "export");
+            return;
+        }
         accepted(GTK_WINDOW(dialog), "commit_accepted", "export");
         g_timeout_add(is_case("cancel_after_accept") ? 750 : 60, publish_export, NULL);
     }
@@ -164,6 +182,8 @@ static void show_decoy(void) {
 
 static void show_export(void) {
     GtkWidget *dialog = new_export_dialog();
+    if (is_case("guarded_absent"))
+        gtk_widget_destroy(gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT));
     watch_focus(dialog, "export");
     g_signal_connect(dialog, "response", G_CALLBACK(export_response), NULL);
     if (is_case("wrong_window"))

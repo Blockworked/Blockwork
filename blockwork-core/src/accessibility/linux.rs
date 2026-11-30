@@ -271,6 +271,9 @@ macro_rules! proxy {
             .map_err(|e| e.to_string())?
     };
 }
+#[path = "linux/bound_invoke.rs"]
+pub mod bound_invoke;
+
 pub fn applications() -> Result<Vec<String>, String> {
     bounded(async {
         let connection = shared().await?;

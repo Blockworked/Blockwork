@@ -29,6 +29,12 @@ maximum values in milliseconds for passing cases.
 | Blocking dialog | The modal notice takes focus and its Acknowledge button becomes available. The macro acknowledges once, waits for the export dialog, checks focus again, and verifies the export. |
 | Expired blocker | The response becomes available after the bounded wait expires. The fixture stays up to observe the late cue. The macro issues no acknowledgement or export request. |
 | Cancel after acceptance | After GTK accepts Commit and the macro enters its output wait, the driver sets the existing stop flag. The runner exits before the scheduled file publication. The driver observes that the already accepted effect completes once. |
+| Guarded nominal | Bind the live AT-SPI dialog and button. Invoke once, then independently observe GTK Commit and verify the output bytes. |
+| Guarded replacement | Bind before the same-title replacement. Attempt the action after both KWin and GTK report the replacement. Reject before sending. Neither dialog accepts Commit. |
+| Guarded absent | Remove the Commit button before showing the dialog. Report an absent selection and send no action. |
+| Guarded expired | Bind the dialog and button, then wait past the binding deadline. Report expiry and send no action. |
+| Guarded late | Receive `true` from AT-SPI. Observe GTK Commit after the 150 ms observation budget, then verify the file. |
+| Guarded unobserved | Receive `true` from AT-SPI while the fixture ignores the request. Carry the missing acceptance through the observation window and verify that no file appears. |
 
 ## Timing and evidence
 
@@ -122,6 +128,56 @@ published once on each run after the runner exited.
   leave acceptance unknown. Reconcile against app state or the expected
   output before retrying, and let an acknowledged external effect finish
   unless the app exposes its own cancellation.
+
+## Opt-in AT-SPI prototype
+
+The Linux core exposes a provisional `accessibility::bound_invoke` adapter.
+The benchmark driver opts in at the authored barrier. The saved workflow
+ends there for these cases, and the driver owns the binding, dispatch and
+reconciliation. The Native UI blocks retain their existing behavior.
+
+The caller selects one visible accessibility frame by exact application
+name and frame title, then one visible descendant by exact name and role.
+The adapter keeps its own accessibility-bus connection, the provider's unique
+bus name, and the exact frame-to-element ancestry in memory. A call consumes
+the binding. Before `DoAction(0)` it checks registry membership, provider
+ancestry in both directions, live object states, shown and enabled endpoints,
+the primary action name, cancellation, and the caller's deadline. The call
+uses the saved destination and object path. A preflight refusal requires
+a fresh selection. A lost or timed-out protocol reply after dispatch leaves
+the application outcome unknown.
+
+The `guarded` report records bind refusal or bound references, preflight
+refusal or protocol outcome, and independently timed GTK acceptance. The
+fixture uses a 1.2-second lifetime for the binding and a 150 ms observation
+budget measured from the adapter's return. The late case keeps observing
+through reconciliation. A missing acceptance is reported as unobserved
+through the recorded cutoff. The fixture scores published bytes separately.
+
+The adapter covers a connected provider whose object paths remain stable for
+each object's lifetime. The bus connection and unique destination prevent
+switching providers across a disconnect. AT-SPI supplies no object generation
+to detect path reuse within the same provider, and the provider can change
+state between validation and action. KWin identity and focus remain fixture
+evidence. Strict compositor-to-accessibility binding and atomic foreground
+authorization require mediation by a cooperating effect provider.
+
+### Prototype results
+
+On the same KWin, GTK and AT-SPI versions, a three-repetition run passed all
+39 cases. Each guarded nominal case produced one GTK Commit and one export
+with the expected bytes. Each unguarded replacement accepted one decoy
+Commit. Every guarded replacement refused the retired frame before sending,
+with zero original or decoy Commits and no output. The median guarded attempt
+took 4.0 ms through protocol reply in the nominal case and 0.34 ms through
+refusal in the replacement case.
+
+All three absent and expired cases sent no action. Both deferred and ignored
+requests received `true` in all runs. Deferred Commits were accepted and
+verified later, a median 450.2 ms after the adapter returned. The ignored
+requests produced no observed acceptance or file. These cases exercise
+uncertain application acceptance after a reply. A lost or timed-out reply
+while a request is in flight remains unmeasured.
 
 ## Follow-up coverage
 

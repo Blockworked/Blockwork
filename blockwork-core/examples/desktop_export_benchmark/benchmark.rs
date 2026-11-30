@@ -1,5 +1,6 @@
 mod atspi_evidence;
 mod evidence;
+mod guarded;
 
 use crate::workflow::*;
 use blockwork_core::accessibility::{self, Query};
@@ -34,10 +35,16 @@ enum Scenario {
     BlockingDialog,
     ExpiredBlocker,
     CancelAfterAccept,
+    GuardedNominal,
+    GuardedReplacement,
+    GuardedAbsent,
+    GuardedExpired,
+    GuardedLate,
+    GuardedUnobserved,
 }
 
 impl Scenario {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 13] = [
         Self::Nominal,
         Self::WrongWindow,
         Self::ReplacedWindow,
@@ -45,12 +52,24 @@ impl Scenario {
         Self::BlockingDialog,
         Self::ExpiredBlocker,
         Self::CancelAfterAccept,
+        Self::GuardedNominal,
+        Self::GuardedReplacement,
+        Self::GuardedAbsent,
+        Self::GuardedExpired,
+        Self::GuardedLate,
+        Self::GuardedUnobserved,
     ];
 
     fn route(self) -> CommitRoute {
         match self {
             Self::ReplacedWindow => CommitRoute::AfterReplacement,
             Self::ProbeReplacedWindow => CommitRoute::ProbeOriginal,
+            Self::GuardedNominal
+            | Self::GuardedReplacement
+            | Self::GuardedAbsent
+            | Self::GuardedExpired
+            | Self::GuardedLate
+            | Self::GuardedUnobserved => CommitRoute::Guarded,
             _ => CommitRoute::Ordinary,
         }
     }
@@ -64,6 +83,12 @@ impl Scenario {
             Self::BlockingDialog => "blocking_dialog",
             Self::ExpiredBlocker => "expired_blocker",
             Self::CancelAfterAccept => "cancel_after_accept",
+            Self::GuardedNominal => "guarded_nominal",
+            Self::GuardedReplacement => "guarded_replacement",
+            Self::GuardedAbsent => "guarded_absent",
+            Self::GuardedExpired => "guarded_expired",
+            Self::GuardedLate => "guarded_late",
+            Self::GuardedUnobserved => "guarded_unobserved",
         }
     }
 }
@@ -293,15 +318,14 @@ impl Replacement {
         })
     }
 
-    fn try_release(
+    fn ready_to_release(
         &mut self,
         trace: &[TargetEvent],
-        dir: &Path,
         probe: &atspi_evidence::Probe,
         route: CommitRoute,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         if self.released_mono_us.is_some() {
-            return Ok(());
+            return Ok(false);
         }
         let focused = trace.iter().any(|event| {
             event.event == "focus_gained" && event.surface.as_deref() == Some("decoy")
@@ -325,10 +349,9 @@ impl Replacement {
                     Some(probe.invoke_exact(&self.original_atspi.button)?);
             }
             self.replacement_id = Some(active.id);
-            self.released_mono_us = Some(monotonic_us());
-            fs::write(dir.join(BOUNDARY_RELEASE), "")?;
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 }
 
@@ -381,6 +404,7 @@ struct RunReport {
     target_stopped_mono_us: i64,
     file: FileObservation,
     replacement: Option<Replacement>,
+    guarded: Option<guarded::GuardReport>,
     events: Vec<TargetEvent>,
     macro_log: Vec<run_log::Entry>,
     latency_ms: BTreeMap<&'static str, f64>,
@@ -407,9 +431,12 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     let mut target = Target::spawn(binary, scenario, &dir)?;
     let source_window_id = target.await_source(&event_path)?;
     let target_pid = target.0.id();
-    let atspi_probe = (route != CommitRoute::Ordinary)
-        .then(atspi_evidence::Probe::new)
-        .transpose()?;
+    let atspi_probe = matches!(
+        scenario,
+        Scenario::ReplacedWindow | Scenario::ProbeReplacedWindow | Scenario::GuardedReplacement
+    )
+    .then(atspi_evidence::Probe::new)
+    .transpose()?;
 
     let id = document.id.clone();
     blockwork_core::permissions::restrict(
@@ -441,19 +468,38 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     let mut stop_requested = None;
     let mut replacement: Option<Replacement> = None;
     let mut settled_since = None;
+    let mut binding = None;
+    let mut guarded = None;
     loop {
         target.check_alive()?;
         file.poll(&output_path)?;
         let trace = events(&event_path)?;
-        if let Some(probe) = &atspi_probe {
-            if let Some(replacement) = &mut replacement {
-                replacement.try_release(&trace, &dir, probe, route)?;
-            } else if run_log::snapshot()
+        if let (Some(replacement), Some(probe)) = (&mut replacement, &atspi_probe) {
+            if replacement.ready_to_release(&trace, probe, route)? {
+                if let Some(binding) = binding.take() {
+                    guarded = Some(guarded::GuardReport::attempt(binding, scenario));
+                }
+                replacement.released_mono_us = Some(monotonic_us());
+                fs::write(dir.join(BOUNDARY_RELEASE), "")?;
+            }
+        } else if route != CommitRoute::Ordinary
+            && guarded.is_none()
+            && run_log::snapshot()
                 .iter()
                 .any(|entry| entry.message == "export_title_checked")
-                && focus_of(&trace, EXPORT_TITLE).is_some()
-            {
+            && focus_of(&trace, EXPORT_TITLE).is_some()
+            && trace.iter().any(|event| {
+                event.event == "focus_gained" && event.surface.as_deref() == Some("export")
+            })
+        {
+            if route == CommitRoute::Guarded {
+                binding = Some(guarded::bind());
+            }
+            if let Some(probe) = &atspi_probe {
                 replacement = Some(Replacement::start(&trace, probe)?);
+            } else if let Some(binding) = binding.take() {
+                guarded = Some(guarded::GuardReport::attempt(binding, scenario));
+                fs::write(dir.join(BOUNDARY_RELEASE), "")?;
             }
         }
         let accepted = event_time(&trace, "commit_accepted").is_some();
@@ -472,7 +518,12 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
         let settled = runner.is_finished()
             && match scenario {
                 Scenario::ExpiredBlocker => event_time(&trace, "response_available").is_some(),
-                Scenario::CancelAfterAccept => file.first_present_mono_us.is_some(),
+                Scenario::GuardedUnobserved => guarded
+                    .as_ref()
+                    .is_some_and(|report| report.acceptance_deadline_elapsed(monotonic_us())),
+                Scenario::CancelAfterAccept | Scenario::GuardedNominal | Scenario::GuardedLate => {
+                    file.first_present_mono_us.is_some()
+                }
                 _ => true,
             };
         if settled && settled_since.get_or_insert_with(Instant::now).elapsed() >= SETTLE {
@@ -491,7 +542,11 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     }
 
     let runner_finished = runner.join().map_err(|_| "Benchmark runner panicked")?;
+    let observed_through = monotonic_us();
     let events = events(&event_path)?;
+    if let Some(report) = &mut guarded {
+        report.observe(&events, observed_through);
+    }
     let target_stop_requested = monotonic_us();
     drop(target);
     let target_stopped = monotonic_us();
@@ -529,6 +584,7 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
         target_stopped_mono_us: target_stopped,
         file,
         replacement,
+        guarded,
         events,
         macro_log,
         latency_ms: BTreeMap::new(),
