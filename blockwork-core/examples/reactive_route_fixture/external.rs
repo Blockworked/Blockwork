@@ -1,13 +1,16 @@
 //! External X11 scene and pixel capture for the Linux virtual-controller fixture.
 
 use crate::fixture::{Fixture, GroundTruth, HEIGHT, InputEvent, Scenario, WIDTH};
+use crate::macro_fixture;
+use crate::macro_route::WINDOW_TITLE;
 use crate::route::{self, Outcome, RouteRun, Timing};
 use blockwork_core::detect::{Query, Sort, bounded::ObservationWorker};
+use blockwork_core::input::value::Evaluated;
 use blockwork_core::input::{gamepad::GamepadState, native_gamepad, virtual_gamepad::Lease};
 use blockwork_core::macros::backend::evdev::EvdevBackend;
 use blockwork_core::screen::latest::{CaptureOptions, LatestFrames};
 use blockwork_core::screen::{Image, Rect, Shot};
-use blockwork_core::window::MatchBy;
+use blockwork_core::window::{self, DesktopKind, MatchBy};
 use evdev::{AbsoluteAxisCode as Axis, Device, EventSummary};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
@@ -29,6 +32,7 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 const DEVICE_NAME: &str = "Blockwork Virtual Gamepad";
+const FOCUS_TARGET: &str = "Blockwork route focus target";
 const STARTUP: Duration = Duration::from_secs(3);
 const TICK: Duration = Duration::from_millis(5);
 const TIMING: Timing = Timing {
@@ -47,6 +51,8 @@ struct SceneReport {
     ground_truth: GroundTruth,
     received_input: Vec<InputEvent>,
     kernel_neutral: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    focus_switch_at_ms: Option<u128>,
 }
 
 #[derive(Serialize)]
@@ -59,18 +65,172 @@ struct ExternalReport {
     scene: SceneReport,
 }
 
+#[derive(Serialize)]
+struct MacroReport {
+    scenario: Scenario,
+    expected: &'static str,
+    outcome: String,
+    elapsed_ms: u128,
+    verified_frames: u32,
+    missing_observations: u32,
+    detector_image_size: [u32; 2],
+    longest_pulse_ms: Option<u64>,
+    passed: bool,
+    scene: SceneReport,
+}
+
 pub fn dispatch(mode: &OsStr) -> Result<()> {
     let mut args = std::env::args_os().skip(2);
     match mode.to_str() {
         Some("--external") => run_suite(),
+        Some("--external-macro") => run_macro_suite(),
         Some("--scene") => {
             let scenario = args.next().ok_or("Expected scenario")?;
             let scenario = serde_json::from_str(scenario.to_str().ok_or("Invalid scenario")?)?;
             let device = args.next().ok_or("Expected gamepad device")?;
             serve_scene(scenario, Path::new(&device))
         }
-        _ => Err("Use --external for the X11 and evdev fixture".into()),
+        _ => Err(
+            "Use --external for the X11 fixture or --external-macro for the KWin macro fixture"
+                .into(),
+        ),
     }
+}
+
+fn run_macro_suite() -> Result<()> {
+    if window::desktop_kind() != Some(DesktopKind::Kde) {
+        return Err("The external macro fixture needs KWin with Xwayland".into());
+    }
+    let _config = macro_fixture::prepare()?;
+    let existing = gamepads();
+    native_gamepad::prepare()?;
+    let device = wait_for_gamepad(&existing)?;
+    let reports = [
+        (Scenario::Nominal, "arrived"),
+        (Scenario::Nominal, "arrived"),
+        (Scenario::Deviation, "recovered"),
+        (Scenario::Lost, "lost"),
+        (Scenario::FocusLoss, "focus_lost"),
+        (Scenario::FalseArrival, "unconfirmed_arrival"),
+    ]
+    .into_iter()
+    .map(|(scenario, expected)| run_macro_scene(scenario, expected, &device))
+    .collect::<Result<Vec<_>>>()?;
+    println!("{}", serde_json::to_string_pretty(&reports)?);
+    if reports.iter().all(|report| report.passed) {
+        Ok(())
+    } else {
+        Err("External macro route acceptance failed".into())
+    }
+}
+
+fn run_macro_scene(
+    scenario: Scenario,
+    expected: &'static str,
+    device: &Path,
+) -> Result<MacroReport> {
+    let mut child = ChildScene::spawn(scenario, device)?;
+    child.window()?;
+    let ready = Instant::now() + STARTUP;
+    let target = loop {
+        match window::resolve(WINDOW_TITLE, MatchBy::Exact) {
+            Ok(target) => break target,
+            Err(error) if Instant::now() >= ready => return Err(error.into()),
+            Err(_) => std::thread::sleep(TICK),
+        }
+    };
+    window::act(window::Action::Focus, WINDOW_TITLE, MatchBy::Exact)?;
+    if window::resolve("", MatchBy::Any)? != target {
+        return Err("KWin did not focus the external macro fixture".into());
+    }
+    let started = Instant::now();
+    blockwork_core::run_log::clear();
+    let detector = Fixture::new(Scenario::Nominal, started).detector();
+    let (vars, terminal) = macro_fixture::run_document(
+        detector,
+        Arc::new(Mutex::new(EvdevBackend::default())),
+        TIMING.run,
+    )?;
+    let elapsed_ms = terminal.duration_since(started).as_millis();
+    let scene = child.report()?;
+    let vars = vars.lock().unwrap();
+    let outcome = match vars.get("outcome") {
+        Some(Evaluated::Text(outcome)) => outcome.clone(),
+        _ => String::new(),
+    };
+    let number = |name| match vars.get(name) {
+        Some(Evaluated::Number(value)) => *value as u32,
+        _ => 0,
+    };
+    let verified_frames = number("verified");
+    let missing_observations = number("missing observations");
+    let detector_image_size = [number("detector width"), number("detector height")];
+    let input = &scene.received_input;
+    let active = |event: &InputEvent| event.forward != 0 || event.camera != 0;
+    let longest_pulse_ms = input
+        .windows(2)
+        .filter(|pair| active(&pair[0]) && !active(&pair[1]))
+        .map(|pair| pair[1].at_ms - pair[0].at_ms)
+        .max();
+    let bounded_pulses = input.iter().enumerate().all(|(i, event)| {
+        !active(event)
+            || input
+                .get(i + 1)
+                .is_some_and(|next| !active(next) && next.at_ms - event.at_ms <= 112)
+    });
+    let first_forward = input.iter().position(|event| event.forward != 0);
+    let last_forward = input.iter().rposition(|event| event.forward != 0);
+    let demonstrated = match scenario {
+        Scenario::Nominal => {
+            verified_frames == 3 && scene.ground_truth.path_visible && first_forward.is_some()
+        }
+        Scenario::Deviation => {
+            verified_frames == 3
+                && scene.ground_truth.path_visible
+                && scene.ground_truth.deviation_injected
+                && first_forward
+                    .is_some_and(|i| input[i + 1..].iter().any(|event| event.camera != 0))
+        }
+        Scenario::Lost => {
+            missing_observations >= 4
+                && last_forward.is_some()
+                && input.iter().rposition(active) == last_forward
+        }
+        Scenario::FocusLoss => {
+            scene.focus_switch_at_ms.is_some()
+                && first_forward == last_forward
+                && last_forward.is_some()
+                && input.iter().rposition(active) == last_forward
+                && last_forward.is_some_and(|i| input.get(i + 1).is_some_and(|next| !active(next)))
+        }
+        Scenario::FalseArrival => {
+            verified_frames == 0 && first_forward.is_none() && !scene.ground_truth.path_visible
+        }
+        _ => false,
+    };
+    let passed = outcome == expected
+        && demonstrated
+        && bounded_pulses
+        && scene.kernel_neutral
+        && scene.ground_truth.final_neutral
+        && detector_image_size == [80, 50];
+    if !passed {
+        for entry in blockwork_core::run_log::snapshot() {
+            eprintln!("{}: {}", entry.block_id, entry.message);
+        }
+    }
+    Ok(MacroReport {
+        scenario,
+        expected,
+        outcome,
+        elapsed_ms,
+        verified_frames,
+        missing_observations,
+        detector_image_size,
+        longest_pulse_ms,
+        passed,
+        scene,
+    })
 }
 
 fn gamepads() -> Vec<PathBuf> {
@@ -107,7 +267,8 @@ fn run_suite() -> Result<()> {
     ];
     let mut reports = Vec::new();
     for (index, (scenario, expected)) in cases.into_iter().enumerate() {
-        let report = run_scene(index + 1, scenario, expected, &device)?;
+        let report = run_scene(index + 1, scenario, expected, &device)
+            .map_err(|error| format!("External scene {} ({scenario:?}): {error}", index + 1))?;
         reports.push(report);
     }
     println!("{}", serde_json::to_string_pretty(&reports)?);
@@ -157,6 +318,23 @@ impl ChildScene {
             output,
         })
     }
+
+    fn window(&self) -> Result<Window> {
+        Ok(self
+            .output
+            .recv_timeout(STARTUP)
+            .map_err(|error| format!("Waiting for the external fixture window: {error}"))?
+            .parse()?)
+    }
+
+    fn report(&mut self) -> Result<SceneReport> {
+        self.input.write_all(b"report\n")?;
+        let json = self
+            .output
+            .recv_timeout(STARTUP)
+            .map_err(|error| format!("Waiting for the external fixture report: {error}"))?;
+        Ok(serde_json::from_str(&json)?)
+    }
 }
 
 impl Drop for ChildScene {
@@ -173,7 +351,7 @@ fn run_scene(
     device: &Path,
 ) -> Result<ExternalReport> {
     let mut child = ChildScene::spawn(scenario, device)?;
-    let window: Window = child.output.recv_timeout(STARTUP)?.parse()?;
+    let window = child.window()?;
     let (connection, screen) = x11rb::connect(None)?;
     let root = connection.setup().roots[screen].root;
     verify_pixel_format(&connection, screen)?;
@@ -229,8 +407,7 @@ fn run_scene(
     )?;
     let route = route::run(&frames, &mut worker, &mut lease, &focus, started, &TIMING);
     let _ = complete.send(());
-    child.input.write_all(b"report\n")?;
-    let scene: SceneReport = serde_json::from_str(&child.output.recv_timeout(STARTUP)?)?;
+    let scene = child.report()?;
     let last_active = scene
         .received_input
         .iter()
@@ -342,10 +519,39 @@ fn read_window(connection: &RustConnection, root: Window, window: Window) -> Res
 }
 
 fn serve_scene(scenario: Scenario, path: &Path) -> Result<()> {
-    let fixture = Fixture::new(scenario, Instant::now());
+    let scene_started = Instant::now();
+    let fixture = Fixture::new(scenario, scene_started);
     let (connection, screen) = x11rb::connect(None)?;
     verify_pixel_format(&connection, screen)?;
     let root = &connection.setup().roots[screen];
+    if matches!(scenario, Scenario::FocusLoss) {
+        let other = connection.generate_id()?;
+        connection
+            .create_window(
+                root.root_depth,
+                other,
+                root.root,
+                0,
+                0,
+                160,
+                100,
+                0,
+                WindowClass::INPUT_OUTPUT,
+                root.root_visual,
+                &CreateWindowAux::new().background_pixel(root.black_pixel),
+            )?
+            .check()?;
+        connection
+            .change_property8(
+                xproto::PropMode::REPLACE,
+                other,
+                AtomEnum::WM_NAME,
+                AtomEnum::STRING,
+                FOCUS_TARGET.as_bytes(),
+            )?
+            .check()?;
+        connection.map_window(other)?.check()?;
+    }
     let window = connection.generate_id()?;
     connection
         .create_window(
@@ -368,7 +574,7 @@ fn serve_scene(scenario: Scenario, path: &Path) -> Result<()> {
             window,
             AtomEnum::WM_NAME,
             AtomEnum::STRING,
-            b"Blockwork route fixture",
+            WINDOW_TITLE.as_bytes(),
         )?
         .check()?;
     let gc = connection.generate_id()?;
@@ -397,8 +603,16 @@ fn serve_scene(scenario: Scenario, path: &Path) -> Result<()> {
     println!("{window}");
     io::stdout().flush()?;
     let mut pad = GamepadState::default();
+    let mut focus_switch_at_ms = None;
     loop {
         update_scene(&fixture, &mut gamepad, &mut pad)?;
+        if matches!(scenario, Scenario::FocusLoss)
+            && focus_switch_at_ms.is_none()
+            && pad.left_y > 8_000
+        {
+            focus_switch_at_ms = Some(scene_started.elapsed().as_millis());
+            window::act(window::Action::Focus, FOCUS_TARGET, MatchBy::Exact)?;
+        }
         draw(&connection, &fixture, window, gc, root.root_depth)?;
         if !matches!(
             report.recv_timeout(TICK),
@@ -425,7 +639,8 @@ fn serve_scene(scenario: Scenario, path: &Path) -> Result<()> {
                 serde_json::to_string(&SceneReport {
                     ground_truth,
                     received_input,
-                    kernel_neutral
+                    kernel_neutral,
+                    focus_switch_at_ms,
                 })?
             );
             return Ok(());

@@ -4,6 +4,8 @@ use blockwork_core::input::gamepad::GamepadStick;
 use blockwork_core::input::value::{Evaluated, Op, Value};
 use blockwork_core::macros::{Instruction, InstructionKind as K, Macro, StopScope, VariableDef};
 
+pub(super) const WINDOW_TITLE: &str = "reactive-route-fixture";
+
 fn var(name: &str) -> Value {
     Value::Var { name: name.into() }
 }
@@ -151,7 +153,7 @@ pub(super) fn graph(detector: &str, deadline_ms: f64) -> Macro {
 
     let body = vec![
         K::ObserveWindow {
-            pattern: Value::text("reactive-route-fixture"),
+            pattern: Value::text(WINDOW_TITLE),
             by: "Exact".into(),
             detector: Value::text(detector),
             label: Value::text(""),

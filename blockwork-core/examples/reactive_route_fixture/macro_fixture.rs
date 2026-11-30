@@ -2,7 +2,11 @@
 
 use blockwork_core::detect::{Detector, http::HttpDetector};
 use blockwork_core::input::value::Evaluated;
-use blockwork_core::macros::{Macro, Run, runner::RunOptions};
+use blockwork_core::macros::{
+    Macro, Run,
+    backend::InputBackend,
+    runner::{RunOptions, VariableStore},
+};
 use blockwork_core::screen::{self, FrameSource, Image, Shot};
 use serde::Serialize;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -29,12 +33,25 @@ impl FrameSource for FixtureScreen {
     }
 }
 
-struct ConfigDir(PathBuf);
+pub(super) struct ConfigDir(PathBuf);
 
 impl Drop for ConfigDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+pub(super) fn prepare() -> Result<ConfigDir, Box<dyn std::error::Error>> {
+    blockwork_core::input::value::register_blockwork_operators();
+    let path = std::env::temp_dir().join(format!("blockwork-route-macro-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&path)?;
+    let sandbox = ConfigDir(path);
+    blockwork_core::config::set_config_dir_override(sandbox.0.clone());
+    blockwork_core::config::save_settings(&blockwork_core::config::AppSettings {
+        virtual_gamepad_enabled: Some(true),
+        ..Default::default()
+    })?;
+    Ok(sandbox)
 }
 
 fn serve(stream: TcpStream, detector: &PixelDetector) -> Result<(), Box<dyn std::error::Error>> {
@@ -87,16 +104,11 @@ struct Evidence {
     input: Vec<InputEvent>,
 }
 
-fn exercise(
-    scenario: Scenario,
-    expected: &'static str,
+pub(super) fn run_document(
+    detector: PixelDetector,
+    backend: Arc<Mutex<dyn InputBackend>>,
     limit: Duration,
-) -> Result<Evidence, Box<dyn std::error::Error>> {
-    let started = Instant::now();
-    // Keep the transient occlusion visible across at least one 100 ms capture tick.
-    let fixture =
-        Fixture::new(scenario, started).with_occlusion_duration(Duration::from_millis(170));
-    let detector = fixture.detector();
+) -> Result<(VariableStore, Instant), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/detect", listener.local_addr()?);
     let document = super::macro_route::graph(&address, limit.as_secs_f64() * 1000.0);
@@ -127,18 +139,34 @@ fn exercise(
     });
     blockwork_core::permissions::restrict(&document.id, vec!["input".into(), "screen".into()]);
     let vars = document.variable_store();
-    let previous = screen::set_frame_source(Some(Arc::new(FixtureScreen(fixture.clone()))));
-    document.run_with(RunOptions::new(
-        Arc::new(Mutex::new(fixture.clone())),
-        vars.clone(),
-    ));
-    screen::set_frame_source(previous);
-    let elapsed_ms = started.elapsed().as_millis();
-    let (ground_truth, input) = fixture.evidence();
+    document.run_with(RunOptions::new(backend, vars.clone()));
+    let terminal = Instant::now();
     done.store(true, Ordering::Release);
     server
         .join()
         .map_err(|_| "fixture detector thread panicked")?;
+    Ok((vars, terminal))
+}
+
+fn exercise(
+    scenario: Scenario,
+    expected: &'static str,
+    limit: Duration,
+) -> Result<Evidence, Box<dyn std::error::Error>> {
+    let started = Instant::now();
+    // Keep the transient occlusion visible across at least one 100 ms capture tick.
+    let fixture =
+        Fixture::new(scenario, started).with_occlusion_duration(Duration::from_millis(170));
+    let previous = screen::set_frame_source(Some(Arc::new(FixtureScreen(fixture.clone()))));
+    let result = run_document(
+        fixture.detector(),
+        Arc::new(Mutex::new(fixture.clone())),
+        limit,
+    );
+    screen::set_frame_source(previous);
+    let (vars, terminal) = result?;
+    let elapsed_ms = terminal.duration_since(started).as_millis();
+    let (ground_truth, input) = fixture.evidence();
     let vars = vars.lock().unwrap();
     let outcome = match vars.get("outcome") {
         Some(Evaluated::Text(outcome)) => outcome.clone(),
@@ -218,15 +246,7 @@ fn exercise(
 }
 
 pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
-    blockwork_core::input::value::register_blockwork_operators();
-    let path = std::env::temp_dir().join(format!("blockwork-route-macro-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir(&path)?;
-    let sandbox = ConfigDir(path);
-    blockwork_core::config::set_config_dir_override(sandbox.0.clone());
-    blockwork_core::config::save_settings(&blockwork_core::config::AppSettings {
-        virtual_gamepad_enabled: Some(true),
-        ..Default::default()
-    })?;
+    let _sandbox = prepare()?;
     let reports = [
         (Scenario::Nominal, "arrived", RUN_LIMIT),
         (Scenario::Nominal, "arrived", RUN_LIMIT),
