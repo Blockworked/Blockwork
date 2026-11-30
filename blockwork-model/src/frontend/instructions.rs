@@ -157,6 +157,7 @@ wire_blocks! {
         WhenGamepadConnection {controller:Value,connected:bool},
         WhenGamepadAxis {controller:Value,axis:GamepadAxis,threshold:Value,above:bool},
         NativeUiAction {selector: Value, action: UiAction, value: Value},
+        InvokeBoundNativeButton { selector: Value, duration: Value, body: Vec<InstructionDto> },
         TouchGesture { gesture: TouchGestureKind, fingers: u8, x: Box<Value>, y: Box<Value>, end_x: Box<Value>, end_y: Box<Value>, duration: Box<Value>, span: Box<Value>, amount: Box<Value>, #[serde(default)] normalized: bool, #[serde(default)] monitor: u32 },
         TouchSequence { sequence: Box<Value>, #[serde(default)] normalized: bool, #[serde(default)] monitor: u32 },
         #[serde(alias = "StopMacro")] Stop { #[serde(default)] scope: StopScope },

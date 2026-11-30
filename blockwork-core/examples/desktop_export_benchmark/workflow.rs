@@ -12,6 +12,7 @@ pub(super) const OUTPUT_FILE: &str = "exported-report.txt";
 pub(super) const BOUNDARY_RELEASE: &str = "replacement-ready";
 pub(super) const BLOCKER_BUDGET_MS: u64 = 1500;
 const WAIT_MS: u64 = 2000;
+const BINDING_LIFETIME_MS: u64 = 1200;
 
 fn instructions(kinds: Vec<K>) -> Vec<Instruction> {
     kinds.into_iter().map(Instruction::new).collect()
@@ -104,6 +105,26 @@ pub(super) enum CommitRoute {
     AfterReplacement,
     ProbeOriginal,
     Guarded,
+    GuardedAfterReplacement,
+    GuardedExpired,
+}
+
+fn replacement_barrier(case_dir: &Path) -> [K; 2] {
+    [
+        mark("export_title_checked"),
+        wait_until(
+            reporter(
+                "FileExists",
+                vec![Value::text(
+                    case_dir
+                        .join(BOUNDARY_RELEASE)
+                        .to_string_lossy()
+                        .into_owned(),
+                )],
+            ),
+            WAIT_MS,
+        ),
+    ]
 }
 
 pub(super) fn document(case_dir: &Path, route: CommitRoute) -> Macro {
@@ -141,32 +162,38 @@ pub(super) fn document(case_dir: &Path, route: CommitRoute) -> Macro {
         set("phase", Value::text("confirm export window")),
     ]);
     body.extend(require_window(EXPORT_TITLE));
-    if route != CommitRoute::Ordinary {
-        body.extend([
-            mark("export_title_checked"),
-            wait_until(
-                reporter(
-                    "FileExists",
-                    vec![Value::text(
-                        case_dir
-                            .join(BOUNDARY_RELEASE)
-                            .to_string_lossy()
-                            .into_owned(),
-                    )],
-                ),
-                WAIT_MS,
-            ),
-        ]);
+    if matches!(
+        route,
+        CommitRoute::AfterReplacement | CommitRoute::ProbeOriginal
+    ) {
+        body.extend(replacement_barrier(case_dir));
     }
     if route == CommitRoute::ProbeOriginal {
         body.push(set("outcome", Value::text("probe complete")));
-    } else if route == CommitRoute::Guarded {
-        body.push(set("outcome", Value::text("guard boundary complete")));
     } else {
+        body.push(set("phase", Value::text("commit export")));
+        let commit = target(EXPORT_TITLE, "Commit export");
+        match route {
+            CommitRoute::Guarded
+            | CommitRoute::GuardedAfterReplacement
+            | CommitRoute::GuardedExpired => {
+                let mut prepare = Vec::new();
+                if route == CommitRoute::GuardedAfterReplacement {
+                    prepare.extend(replacement_barrier(case_dir));
+                }
+                if route == CommitRoute::GuardedExpired {
+                    prepare.push(K::Wait(Value::number((BINDING_LIFETIME_MS + 50) as f64)));
+                }
+                prepare.push(mark("request_commit"));
+                body.push(K::InvokeBoundNativeButton {
+                    selector: commit,
+                    duration: Value::number(BINDING_LIFETIME_MS as f64),
+                    body: instructions(prepare),
+                });
+            }
+            _ => body.extend([mark("request_commit"), invoke(commit)]),
+        }
         body.extend([
-            set("phase", Value::text("commit export")),
-            mark("request_commit"),
-            invoke(target(EXPORT_TITLE, "Commit export")),
             set("phase", Value::text("wait output")),
             mark("wait_output"),
             wait_until(reporter("FileExists", vec![output.clone()]), WAIT_MS),

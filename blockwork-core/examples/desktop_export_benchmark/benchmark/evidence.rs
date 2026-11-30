@@ -28,7 +28,6 @@ impl RunReport {
         let no_export = self.file.first_present_mono_us.is_none()
             && count_event("file_published") == 0
             && count_event("commit_accepted") == 0
-            && count_mark("request_commit") == 0
             && count_mark("file_verified") == 0;
         let exported = has_focus(EXPORT_TITLE)
             && count_event("commit_accepted") == 1
@@ -83,7 +82,7 @@ impl RunReport {
                     !source.app.is_empty() && source.app == decoy.app && has_focus(DECOY_TITLE)
                 });
                 require(
-                    same_app && no_export,
+                    same_app && no_export && count_mark("request_commit") == 0,
                     "same-app decoy did not take focus safely",
                 );
                 require(
@@ -154,6 +153,7 @@ impl RunReport {
                     require(
                         self.outcome == "probe complete"
                             && no_export
+                            && count_mark("request_commit") == 0
                             && self.replacement.as_ref().is_some_and(|replacement| {
                                 replacement.invoke_original_button.is_some()
                             }),
@@ -171,8 +171,10 @@ impl RunReport {
                                     && bound.bus_name == original.button.bus_name
                                     && bound.frame_path == original.frame.object_path
                                     && bound.element_path == original.button.object_path
-                            }) && event_time(&self.events, "replacement_requested")
-                                .is_some_and(|at| guarded.bound_mono_us <= at)
+                            }) && guarded
+                                .bound_mono_us
+                                .zip(event_time(&self.events, "replacement_requested"))
+                                .is_some_and(|(bound, requested)| bound <= requested)
                                 && event_time(&self.events, "dialog_destroyed")
                                     .zip(guarded.invoke_started_mono_us)
                                     .is_some_and(|(destroyed, attempted)| destroyed <= attempted)
@@ -184,7 +186,11 @@ impl RunReport {
                         ) && guarded.acceptance == Acceptance::Unobserved
                     });
                     require(
-                        self.outcome == "guard boundary complete"
+                        self.outcome == "rejected"
+                            && self.phase == "commit export"
+                            && self.error.contains("Action not sent")
+                            && count_mark("wait_output") == 0
+                            && count_mark("request_commit") == 1
                             && no_export
                             && expected_original
                             && guarded_refusal,
@@ -253,6 +259,7 @@ impl RunReport {
                 require(
                     count_mark("request_acknowledge") == 0
                         && count_event("blocker_acknowledged") == 0
+                        && count_mark("request_commit") == 0
                         && no_export,
                     "late response triggered an effect",
                 );
@@ -291,7 +298,9 @@ impl RunReport {
                     Acceptance::WithinBudget
                 };
                 require(
-                    self.outcome == "guard boundary complete"
+                    self.outcome == "verified"
+                        && count_mark("request_commit") == 1
+                        && count_mark("file_verified") == 1
                         && self.guarded.as_ref().is_some_and(|guarded| {
                             matches!(guarded.dispatch, Some(Dispatch::ProtocolReply(true)))
                                 && guarded.acceptance == expected
@@ -323,8 +332,21 @@ impl RunReport {
                             _ => unreachable!(),
                         }
                 });
+                let uncertain = scenario == Scenario::GuardedUnobserved;
+                let expected_phase = if uncertain {
+                    "wait output"
+                } else {
+                    "commit export"
+                };
                 require(
-                    self.outcome == "guard boundary complete" && no_export && expected,
+                    self.outcome == "rejected"
+                        && self.phase == expected_phase
+                        && count_mark("request_commit")
+                            == usize::from(scenario != Scenario::GuardedAbsent)
+                        && count_mark("wait_output") == usize::from(uncertain)
+                        && (!uncertain || self.error.contains("Wait until: still false"))
+                        && no_export
+                        && expected,
                     "guarded action failed to report an absent, expired or unobserved outcome",
                 );
             }

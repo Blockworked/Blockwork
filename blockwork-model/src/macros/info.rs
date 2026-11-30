@@ -52,6 +52,7 @@ impl InstructionKind {
             K::WhenRan | K::BlockHeader(_) => of(Header, &[]),
             K::Comment(_) => of(Comment, &[]),
             K::NativeUiAction { .. } => of(System, &["ui_automation"]),
+            K::InvokeBoundNativeButton { .. } => of(Control, &["ui_automation"]),
             K::WhenNativeUiChanged { .. } => of(Trigger, &["ui_automation"]),
 
             K::WhenSystemStarts

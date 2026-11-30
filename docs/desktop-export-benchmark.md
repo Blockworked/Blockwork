@@ -12,7 +12,8 @@ starts a virtual KWin output, a private session bus, and a separate
 accessibility bus. Each case starts a GTK target in that session and uses a
 fresh input and output directory. The benchmark runs the regular macro
 runner in-process with the keyboard and mouse backend unavailable. It
-uses the Native UI, Window and File blocks.
+uses the Native UI, Window and File blocks, plus a scoped Linux runner
+prototype for invoking the bound AT-SPI button in the guarded cases.
 
 The script prints the artifact directory under `/tmp`. Each case keeps its
 saved `workflow.json`, source and any export, target event log, and JSON
@@ -29,12 +30,12 @@ maximum values in milliseconds for passing cases.
 | Blocking dialog | The modal notice takes focus and its Acknowledge button becomes available. The macro acknowledges once, waits for the export dialog, checks focus again, and verifies the export. |
 | Expired blocker | The response becomes available after the bounded wait expires. The fixture stays up to observe the late cue. The macro issues no acknowledgement or export request. |
 | Cancel after acceptance | After GTK accepts Commit and the macro enters its output wait, the driver sets the existing stop flag. The runner exits before the scheduled file publication. The driver observes that the already accepted effect completes once. |
-| Guarded nominal | Bind the live AT-SPI dialog and button. Invoke once, then independently observe GTK Commit and verify the output bytes. |
-| Guarded replacement | Bind before the same-title replacement. Attempt the action after both KWin and GTK report the replacement. Reject before sending. Neither dialog accepts Commit. |
+| Guarded nominal | The saved macro binds the live AT-SPI dialog and button, invokes once and verifies the output. The driver independently checks one GTK Commit and the output bytes. |
+| Guarded replacement | The saved macro binds before the same-title replacement and waits inside the block. The driver releases it after KWin and GTK report the replacement. The runner refuses the retired references before sending. Neither dialog accepts Commit. |
 | Guarded absent | Remove the Commit button before showing the dialog. Report an absent selection and send no action. |
-| Guarded expired | Bind the dialog and button, then wait past the binding deadline. Report expiry and send no action. |
-| Guarded late | Receive `true` from AT-SPI. Observe GTK Commit after the 150 ms observation budget, then verify the file. |
-| Guarded unobserved | Receive `true` from AT-SPI while the fixture ignores the request. Carry the missing acceptance through the observation window and verify that no file appears. |
+| Guarded expired | Bind the dialog and button, then wait inside the block past the binding deadline. Report expiry and send no action. |
+| Guarded late | Receive `true` from AT-SPI. The driver observes GTK Commit after its 150 ms observation budget. The macro then verifies the output. |
+| Guarded unobserved | Receive `true` from AT-SPI while the fixture ignores the request. The macro reports its output wait expired. The driver observes neither GTK acceptance nor a file through the recorded cutoff. |
 
 ## Timing and evidence
 
@@ -47,8 +48,9 @@ action catches invocation without GTK focus.
 GTK events, cancellation, runner exit and file-probe times use Linux's
 monotonic clock. KWin and macro log markers use millisecond wall time. The
 report stores the start and end clock anchors and the estimated conversion
-uncertainty. Request markers come from Log blocks immediately before Invoke
-and include any subsequent runner and accessibility dispatch overhead.
+uncertainty. Request markers come from Log blocks before Invoke and include runner
+and accessibility preflight time. A guarded request marker records an
+attempt. The separate dispatch record says whether AT-SPI was contacted.
 File arrival is bracketed by the last absent and first present filesystem
 probes, with a nominal five-millisecond poll interval. The published
 artifact is read back independently after the run.
@@ -129,43 +131,72 @@ published once on each run after the runner exited.
   output before retrying, and let an acknowledged external effect finish
   unless the app exposes its own cancellation.
 
-## Opt-in AT-SPI prototype
+## Opt-in AT-SPI runner prototype
 
-The Linux core exposes a provisional `accessibility::bound_invoke` adapter.
-The benchmark driver opts in at the authored barrier. The saved workflow
-ends there for these cases, and the driver owns the binding, dispatch and
-reconciliation. The Native UI blocks retain their existing behavior.
+A saved `InvokeBoundNativeButton` instruction takes a `selector` value, a
+`duration` value in milliseconds (1 to 5,000), and a preparation `body`.
+The selector uses exact AT-SPI application, window and button names in
+Window scope, for example
+`app=blockwork-export-target;window=Export report;name=Commit export`.
+The block only supports buttons. Saved files carry selector text. The editor
+can display loaded instances, and the normal Native UI palette remains
+available for fresh selector actions. This prototype has no palette entry
+or picker. The recorded `workflow.json` is a saved example.
 
-The caller selects one visible accessibility frame by exact application
-name and frame title, then one visible descendant by exact name and role.
-The adapter keeps its own accessibility-bus connection, the provider's unique
-bus name, and the exact frame-to-element ancestry in memory. A call consumes
-the binding. Before `DoAction(0)` it checks registry membership, provider
-ancestry in both directions, live object states, shown and enabled endpoints,
-the primary action name, cancellation, and the caller's deadline. The call
-uses the saved destination and object path. A preflight refusal requires
-a fresh selection. A lost or timed-out protocol reply after dispatch leaves
-the application outcome unknown.
+On Linux the runner checks the existing Native UI setting and permission.
+It selects one visible frame and one visible button, then holds the unique
+provider name, exact accessible ancestry and a single bus connection while
+the body runs. A preparation error or stop prevents invocation. The lifetime
+covers binding and dispatch. Expiry prevents dispatch, and the preparation
+blocks keep their own wait and cancellation rules. When preparation
+completes, the runner revalidates the exact references and consumes the
+binding on an attempt. There is no fallback selector lookup. On other
+platforms the prototype reports that it requires Linux AT-SPI.
 
-The `guarded` report records bind refusal or bound references, preflight
-refusal or protocol outcome, and independently timed GTK acceptance. The
-fixture uses a 1.2-second lifetime for the binding and a 150 ms observation
-budget measured from the adapter's return. The late case keeps observing
-through reconciliation. A missing acceptance is reported as unobserved
-through the recorded cutoff. The fixture scores published bytes separately.
+A preflight refusal ends the strand or enters its authored catch branch.
+A true or false AT-SPI reply and a missing reply after possible dispatch
+produce distinct run-log entries. In all three cases the runner continues
+to authored reconciliation. The sample macro waits up to two seconds for
+the export and compares its content with the source. It issues the Commit
+once. When authoring reconciliation, use app state or expected output
+before any explicit retry or another invocation.
 
-The adapter covers a connected provider whose object paths remain stable for
-each object's lifetime. The bus connection and unique destination prevent
-switching providers across a disconnect. AT-SPI supplies no object generation
-to detect path reuse within the same provider, and the provider can change
-state between validation and action. KWin identity and focus remain fixture
-evidence. Strict compositor-to-accessibility binding and atomic foreground
-authorization require mediation by a cooperating effect provider.
+The driver reconstructs the `guarded` report from the runner's block
+diagnostics, independently records GTK acceptance and compares output bytes.
+For the replacement case it also records both KWin and AT-SPI references
+around the authored barrier. The timing uses the run-log millisecond clock
+and the reported clock conversion uncertainty. The acceptance budget starts
+at dispatch return and belongs to the fixture observer.
 
-### Prototype results
+The adapter covers a connected provider whose object paths remain stable
+for each object's lifetime. It cannot detect path reuse within the same
+provider. Separate validation and dispatch leave a race before toolkit
+acceptance. KWin identity and focus are independent fixture evidence. Strict
+compositor-to-accessibility binding and atomic foreground authorization
+require mediation by a cooperating effect provider.
 
-On the same KWin, GTK and AT-SPI versions, a three-repetition run passed all
-39 cases. Each guarded nominal case produced one GTK Commit and one export
+### Saved macro results
+
+All 39 cases passed in three runs per scenario on KWin 6.8.3, GTK 3.24.52
+and AT-SPI 2.62.2. The three guarded nominal runs and three deferred runs
+verified the expected bytes inside the macro and in the driver. The three
+guarded replacement runs refused the retired references before sending.
+Neither dialog accepted Commit. The three baseline replacements still
+accepted Commit on the decoy. The absent and expired cases sent no action.
+
+Each deferred and ignored request received a true AT-SPI reply. Deferred
+acceptance arrived a median 450.9 ms after the logged reply, beyond the
+150 ms observation budget. The macro verified each deferred export and
+timed out waiting for each ignored request's output. The clock conversion
+uncertainty was at most 1.002 ms. This fixture exercises uncertain app
+acceptance after a protocol reply. A missing protocol reply in flight
+remains unmeasured.
+
+### Earlier adapter-only results
+
+At commit `c733e46`, the fixture driver owned binding and dispatch. On the
+same KWin, GTK and AT-SPI versions, a three-repetition run passed all 39
+cases. Each guarded nominal case produced one GTK Commit and one export
 with the expected bytes. Each unguarded replacement accepted one decoy
 Commit. Every guarded replacement refused the retired frame before sending,
 with zero original or decoy Commits and no output. The median guarded attempt

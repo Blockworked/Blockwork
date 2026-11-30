@@ -345,6 +345,12 @@ pub(crate) fn slots_mut<'a>(
             f(F::NativeUiSelector, selector, Any);
             f(F::NativeUiValue, value, Any);
         }
+        InstructionKind::InvokeBoundNativeButton {
+            selector, duration, ..
+        } => {
+            f(F::NativeUiSelector, selector, Any);
+            f(F::WaitDuration, duration, Any);
+        }
         InstructionKind::TouchGesture {
             x,
             y,

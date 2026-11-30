@@ -143,7 +143,8 @@ impl BlockKind for InstructionKind {
             (InstructionKind::ForEachPart { body, .. }, 0) => Some(body),
             (InstructionKind::ForEachFile { body, .. }, 0) => Some(body),
             (InstructionKind::TryCatch { body, .. }, 0) => Some(body),
-            (InstructionKind::RunWithin { body, .. }, 0) => Some(body),
+            (InstructionKind::RunWithin { body, .. }, 0)
+            | (InstructionKind::InvokeBoundNativeButton { body, .. }, 0) => Some(body),
             (InstructionKind::TryCatch { catch_body, .. }, 1) => Some(catch_body),
             (InstructionKind::Retry { body, .. }, 0) => Some(body),
             (InstructionKind::WithLock { body, .. }, 0) => Some(body),
@@ -172,7 +173,8 @@ impl BlockKind for InstructionKind {
             (InstructionKind::ForEachPart { body, .. }, 0) => Some(body),
             (InstructionKind::ForEachFile { body, .. }, 0) => Some(body),
             (InstructionKind::TryCatch { body, .. }, 0) => Some(body),
-            (InstructionKind::RunWithin { body, .. }, 0) => Some(body),
+            (InstructionKind::RunWithin { body, .. }, 0)
+            | (InstructionKind::InvokeBoundNativeButton { body, .. }, 0) => Some(body),
             (InstructionKind::TryCatch { catch_body, .. }, 1) => Some(catch_body),
             (InstructionKind::Retry { body, .. }, 0) => Some(body),
             (InstructionKind::WithLock { body, .. }, 0) => Some(body),

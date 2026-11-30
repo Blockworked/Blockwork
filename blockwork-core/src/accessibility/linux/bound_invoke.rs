@@ -1,7 +1,7 @@
 use super::*;
 use tokio::time::timeout_at;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize)]
 #[serde(tag = "reason", content = "detail", rename_all = "snake_case")]
 pub enum Refusal {
     Absent,
@@ -12,7 +12,19 @@ pub enum Refusal {
     Cancelled,
 }
 
-#[derive(Debug, Serialize)]
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Absent => f.write_str("No visible AT-SPI frame and button matched"),
+            Self::Ambiguous => f.write_str("More than one AT-SPI frame or button matched"),
+            Self::Unavailable(detail) | Self::Invalidated(detail) => f.write_str(detail),
+            Self::Expired => f.write_str("The button binding expired"),
+            Self::Cancelled => f.write_str("The run was stopped"),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, serde::Deserialize)]
 #[serde(tag = "status", content = "detail", rename_all = "snake_case")]
 pub enum Dispatch {
     NotSent(Refusal),

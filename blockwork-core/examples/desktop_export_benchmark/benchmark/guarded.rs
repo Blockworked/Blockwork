@@ -1,36 +1,11 @@
-use super::{Scenario, TargetEvent, event_time, monotonic_us};
-use crate::workflow::EXPORT_TITLE;
-use atspi::Role;
-use blockwork_core::accessibility::bound_invoke::{BoundInvoke, Dispatch, Refusal};
-use serde::Serialize;
-use std::time::{Duration, Instant};
+use super::{ClockAnchor, Result, TargetEvent, event_time};
+use blockwork_core::accessibility::bound_invoke::{Dispatch, Refusal};
+use blockwork_core::run_log;
+use serde::{Deserialize, Serialize};
 
-const BINDING_LIFETIME: Duration = Duration::from_millis(1200);
 const ACCEPTANCE_BUDGET_US: i64 = 150_000;
 
-pub(super) struct Binding {
-    result: Result<BoundInvoke, Refusal>,
-    sampled_mono_us: i64,
-    expires_at: Instant,
-}
-
-pub(super) fn bind() -> Binding {
-    let expires_at = Instant::now() + BINDING_LIFETIME;
-    let result = BoundInvoke::bind(
-        "blockwork-export-target",
-        EXPORT_TITLE,
-        "Commit export",
-        Role::Button,
-        expires_at,
-    );
-    Binding {
-        result,
-        sampled_mono_us: monotonic_us(),
-        expires_at,
-    }
-}
-
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub(super) struct BoundIdentity {
     pub(super) bus_name: String,
     pub(super) frame_path: String,
@@ -48,7 +23,7 @@ pub(super) enum Acceptance {
 #[derive(Serialize)]
 pub(super) struct GuardReport {
     pub(super) identity: Option<BoundIdentity>,
-    pub(super) bound_mono_us: i64,
+    pub(super) bound_mono_us: Option<i64>,
     bind_refusal: Option<Refusal>,
     pub(super) dispatch: Option<Dispatch>,
     pub(super) invoke_started_mono_us: Option<i64>,
@@ -56,63 +31,60 @@ pub(super) struct GuardReport {
     acceptance_budget_us: i64,
     pub(super) acceptance: Acceptance,
     acceptance_mono_us: Option<i64>,
-    observed_through_mono_us: Option<i64>,
+    observed_through_mono_us: i64,
 }
 
 impl GuardReport {
-    pub(super) fn attempt(binding: Binding, scenario: Scenario) -> Self {
-        let mut report = Self {
-            identity: None,
-            bound_mono_us: binding.sampled_mono_us,
-            bind_refusal: None,
-            dispatch: None,
-            invoke_started_mono_us: None,
-            invoke_returned_mono_us: None,
-            acceptance_budget_us: ACCEPTANCE_BUDGET_US,
-            acceptance: Acceptance::Unobserved,
-            acceptance_mono_us: None,
-            observed_through_mono_us: None,
+    pub(super) fn from_log(
+        log: &[run_log::Entry],
+        events: &[TargetEvent],
+        clock: ClockAnchor,
+        observed_through_mono_us: i64,
+    ) -> Result<Self> {
+        let sample = |prefix| {
+            log.iter()
+                .filter(|entry| !entry.block_id.is_empty())
+                .find_map(|entry| {
+                    entry
+                        .message
+                        .strip_prefix(prefix)
+                        .map(|detail| (detail, clock.from_unix_ms(entry.time_ms)))
+                })
         };
-        match binding.result {
-            Ok(bound) => {
-                let identity = bound.identity();
-                report.identity = Some(BoundIdentity {
-                    bus_name: identity.bus_name.into(),
-                    frame_path: identity.frame_path.into(),
-                    element_path: identity.element_path.into(),
-                });
-                if scenario == Scenario::GuardedExpired {
-                    std::thread::sleep(
-                        binding.expires_at.saturating_duration_since(Instant::now()),
-                    );
-                }
-                report.invoke_started_mono_us = Some(monotonic_us());
-                report.dispatch = Some(bound.invoke(|| false));
-                report.invoke_returned_mono_us = Some(monotonic_us());
-            }
-            Err(reason) => report.bind_refusal = Some(reason),
-        }
-        report
-    }
-
-    pub(super) fn absent(&self) -> bool {
-        matches!(self.bind_refusal, Some(Refusal::Absent)) && self.dispatch.is_none()
-    }
-
-    pub(super) fn acceptance_deadline_elapsed(&self, observed_at: i64) -> bool {
-        self.invoke_returned_mono_us
-            .is_some_and(|returned| observed_at >= returned + ACCEPTANCE_BUDGET_US)
-    }
-
-    pub(super) fn observe(&mut self, events: &[TargetEvent], observed_through: i64) {
-        self.observed_through_mono_us = Some(observed_through);
-        self.acceptance_mono_us = event_time(events, "commit_accepted");
-        self.acceptance = match self.acceptance_mono_us.zip(self.invoke_returned_mono_us) {
+        let (identity, bound_mono_us) = match sample("Native button bound: ") {
+            Some((detail, at)) => (Some(serde_json::from_str(detail)?), Some(at)),
+            None => (None, None),
+        };
+        let bind_refusal = sample("Native button bind refused: ")
+            .map(|(detail, _)| serde_json::from_str(detail))
+            .transpose()?;
+        let (dispatch, invoke_returned_mono_us) = match sample("Native button dispatch: ") {
+            Some((detail, at)) => (Some(serde_json::from_str(detail)?), Some(at)),
+            None => (None, None),
+        };
+        let acceptance_mono_us = event_time(events, "commit_accepted");
+        let acceptance = match acceptance_mono_us.zip(invoke_returned_mono_us) {
             Some((accepted, returned)) if accepted > returned + ACCEPTANCE_BUDGET_US => {
                 Acceptance::Late
             }
             Some(_) => Acceptance::WithinBudget,
             None => Acceptance::Unobserved,
         };
+        Ok(Self {
+            identity,
+            bound_mono_us,
+            bind_refusal,
+            dispatch,
+            invoke_started_mono_us: sample("Invoking bound native button").map(|(_, at)| at),
+            invoke_returned_mono_us,
+            acceptance_budget_us: ACCEPTANCE_BUDGET_US,
+            acceptance,
+            acceptance_mono_us,
+            observed_through_mono_us,
+        })
+    }
+
+    pub(super) fn absent(&self) -> bool {
+        matches!(self.bind_refusal, Some(Refusal::Absent)) && self.dispatch.is_none()
     }
 }

@@ -57,6 +57,10 @@ Item {
             const scope = BlockRegistry.row("RunWithin");
             compare(scope.mouths, ["body"]);
             compare(scope.head.find(piece => piece.key === "duration").kind, "value");
+            const bound = BlockRegistry.row("InvokeBoundNativeButton");
+            compare(bound.mouths, ["body"]);
+            compare(bound.head.find(piece => piece.key === "selector").field, "NativeUiSelector");
+            verify(!page.catalog.paletteSections.some(section => section.items.includes("InvokeBoundNativeButton")));
             const size = BlockRegistry.row("ObserveWindow").components.find(component => component.key === "max_detector_side");
             compare(size.fresh().value, 768);
             compare(size.pieces.find(piece => piece.key === "max_detector_side").field, "ObservationMaxDetectorSide");

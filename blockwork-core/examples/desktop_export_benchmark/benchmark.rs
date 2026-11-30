@@ -64,10 +64,10 @@ impl Scenario {
         match self {
             Self::ReplacedWindow => CommitRoute::AfterReplacement,
             Self::ProbeReplacedWindow => CommitRoute::ProbeOriginal,
+            Self::GuardedReplacement => CommitRoute::GuardedAfterReplacement,
+            Self::GuardedExpired => CommitRoute::GuardedExpired,
             Self::GuardedNominal
-            | Self::GuardedReplacement
             | Self::GuardedAbsent
-            | Self::GuardedExpired
             | Self::GuardedLate
             | Self::GuardedUnobserved => CommitRoute::Guarded,
             _ => CommitRoute::Ordinary,
@@ -468,22 +468,16 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     let mut stop_requested = None;
     let mut replacement: Option<Replacement> = None;
     let mut settled_since = None;
-    let mut binding = None;
-    let mut guarded = None;
     loop {
         target.check_alive()?;
         file.poll(&output_path)?;
         let trace = events(&event_path)?;
         if let (Some(replacement), Some(probe)) = (&mut replacement, &atspi_probe) {
             if replacement.ready_to_release(&trace, probe, route)? {
-                if let Some(binding) = binding.take() {
-                    guarded = Some(guarded::GuardReport::attempt(binding, scenario));
-                }
                 replacement.released_mono_us = Some(monotonic_us());
                 fs::write(dir.join(BOUNDARY_RELEASE), "")?;
             }
-        } else if route != CommitRoute::Ordinary
-            && guarded.is_none()
+        } else if let Some(probe) = &atspi_probe
             && run_log::snapshot()
                 .iter()
                 .any(|entry| entry.message == "export_title_checked")
@@ -492,15 +486,7 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
                 event.event == "focus_gained" && event.surface.as_deref() == Some("export")
             })
         {
-            if route == CommitRoute::Guarded {
-                binding = Some(guarded::bind());
-            }
-            if let Some(probe) = &atspi_probe {
-                replacement = Some(Replacement::start(&trace, probe)?);
-            } else if let Some(binding) = binding.take() {
-                guarded = Some(guarded::GuardReport::attempt(binding, scenario));
-                fs::write(dir.join(BOUNDARY_RELEASE), "")?;
-            }
+            replacement = Some(Replacement::start(&trace, probe)?);
         }
         let accepted = event_time(&trace, "commit_accepted").is_some();
         if scenario == Scenario::CancelAfterAccept
@@ -518,9 +504,6 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
         let settled = runner.is_finished()
             && match scenario {
                 Scenario::ExpiredBlocker => event_time(&trace, "response_available").is_some(),
-                Scenario::GuardedUnobserved => guarded
-                    .as_ref()
-                    .is_some_and(|report| report.acceptance_deadline_elapsed(monotonic_us())),
                 Scenario::CancelAfterAccept | Scenario::GuardedNominal | Scenario::GuardedLate => {
                     file.first_present_mono_us.is_some()
                 }
@@ -544,9 +527,6 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     let runner_finished = runner.join().map_err(|_| "Benchmark runner panicked")?;
     let observed_through = monotonic_us();
     let events = events(&event_path)?;
-    if let Some(report) = &mut guarded {
-        report.observe(&events, observed_through);
-    }
     let target_stop_requested = monotonic_us();
     drop(target);
     let target_stopped = monotonic_us();
@@ -555,10 +535,21 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
         file.verified_content = fs::read(output_path)? == source.as_bytes();
     }
 
-    let macro_log = run_log::snapshot()
+    let macro_log: Vec<_> = run_log::snapshot()
         .into_iter()
         .filter(|entry| entry.macro_id == id)
         .collect();
+    let guarded = match route {
+        CommitRoute::Guarded
+        | CommitRoute::GuardedAfterReplacement
+        | CommitRoute::GuardedExpired => Some(guarded::GuardReport::from_log(
+            &macro_log,
+            &events,
+            start,
+            observed_through,
+        )?),
+        _ => None,
+    };
     let macro_outcome = text_var(&vars, "outcome");
     let mut report = RunReport {
         id,

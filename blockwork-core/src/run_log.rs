@@ -62,7 +62,7 @@ pub struct Entry {
     pub source: String,
     /// Empty for app-level entries.
     pub macro_id: String,
-    /// Instruction id of the block that failed, when known.
+    /// Instruction id for entries attributed to one block.
     pub block_id: String,
     pub level: Level,
     pub event: Option<RunEvent>,
@@ -110,6 +110,11 @@ fn push(
 
 pub fn info(source: &Source, message: impl Into<String>) {
     push(source, Level::Info, "", None, message);
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn block_info(source: &Source, block_id: &str, message: impl Into<String>) {
+    push(source, Level::Info, block_id, None, message);
 }
 
 pub fn error(source: &Source, message: impl Into<String>) {

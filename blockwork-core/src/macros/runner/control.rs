@@ -150,6 +150,13 @@ pub(super) fn run_control_block(
                 message
             });
         }
+        InstructionKind::InvokeBoundNativeButton {
+            selector,
+            duration,
+            body,
+        } => {
+            return super::bound_button::run(ins, selector, duration, body, ctx, depth);
+        }
         InstructionKind::TryCatch { body, catch_body } => {
             ctx.try_depth += 1;
             let result = run_block(body, ctx, depth);
