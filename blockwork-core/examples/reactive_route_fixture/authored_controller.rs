@@ -11,7 +11,7 @@ use blockwork_core::input::{
 };
 use blockwork_core::macros::{Instruction, InstructionKind as K, Macro, VariableDef};
 use evdev::{AbsoluteAxisCode, KeyCode, SynchronizationCode};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::io;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -94,7 +94,7 @@ fn document(detector: &str, steering: bool) -> Macro {
     doc
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Controls {
     pub(super) south: i32,
     pub(super) left_trigger: i32,
@@ -103,7 +103,7 @@ pub(super) struct Controls {
     pub(super) right_y: i32,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Frame {
     pub(super) timestamp_us: u128,
     pub(super) controls: Controls,

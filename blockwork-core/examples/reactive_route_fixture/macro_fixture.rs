@@ -54,7 +54,7 @@ pub(super) fn prepare() -> Result<ConfigDir, Box<dyn std::error::Error>> {
     Ok(sandbox)
 }
 
-fn serve(stream: TcpStream, detector: &PixelDetector) -> Result<(), Box<dyn std::error::Error>> {
+fn serve(stream: TcpStream, detector: &dyn Detector) -> Result<(), Box<dyn std::error::Error>> {
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
     stream.set_write_timeout(Some(Duration::from_secs(1)))?;
     let mut reader = BufReader::new(stream);
@@ -115,7 +115,7 @@ pub(super) fn run_document(
 }
 
 pub(super) fn run_authored(
-    detector: PixelDetector,
+    detector: impl Detector + Send + 'static,
     backend: Arc<Mutex<dyn InputBackend>>,
     graph: impl FnOnce(&str) -> Macro,
 ) -> Result<(VariableStore, Instant), Box<dyn std::error::Error>> {
@@ -123,7 +123,7 @@ pub(super) fn run_authored(
 }
 
 pub(super) fn run_authored_with_stop(
-    detector: PixelDetector,
+    detector: impl Detector + Send + 'static,
     backend: Arc<Mutex<dyn InputBackend>>,
     graph: impl FnOnce(&str) -> Macro,
     stop_flag: Option<Arc<Mutex<bool>>>,

@@ -2,6 +2,8 @@
 
 #[path = "authored_controller.rs"]
 mod authored_controller;
+#[path = "relay/mod.rs"]
+mod relay;
 #[path = "timed_cue.rs"]
 mod timed_cue;
 #[path = "visual_benchmark.rs"]
@@ -94,6 +96,8 @@ pub fn dispatch(mode: &OsStr) -> Result<()> {
         Some("--authored-controller") => authored_controller::run(false),
         Some("--authored-steering") => authored_controller::run(true),
         Some("--authored-cue") => timed_cue::run(),
+        Some("--visual-relay") => relay::run(),
+        Some("--relay-scene") => relay::serve(args),
         Some("--controller-window") => serve_scene(Scenario::Nominal, None, false),
         Some("--cue-window") => serve_scene(Scenario::Nominal, None, true),
         Some("--continuous-benchmark") => visual_benchmark::run(args),
@@ -746,6 +750,8 @@ fn draw_image(
     depth: u8,
     image: Image,
 ) -> Result<()> {
+    let width = u16::try_from(image.width)?;
+    let height = u16::try_from(image.height)?;
     let mut data = image.rgba;
     for pixel in data.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
@@ -756,8 +762,8 @@ fn draw_image(
             ImageFormat::Z_PIXMAP,
             window,
             gc,
-            WIDTH as u16,
-            HEIGHT as u16,
+            width,
+            height,
             0,
             0,
             0,

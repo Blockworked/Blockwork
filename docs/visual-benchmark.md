@@ -67,3 +67,8 @@ exits the bounded scope. The trace contains independent evdev state changes
 with kernel timestamps and the runner's neutral acknowledgement. Repeated
 unchanged reports may be filtered by evdev. The bounds and native-write
 faults are exercised separately by the controller integration test.
+
+The [visual portability benchmark](visual-portability-benchmark.md) runs the
+same saved observation, steering and guarded effects in a separately rendered
+rail scene with different controls, an observed route closure and a
+physically scored dock visit.
