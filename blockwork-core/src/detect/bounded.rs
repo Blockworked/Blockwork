@@ -241,7 +241,9 @@ impl Request {
         let mut frame = detect_shot(query, shot, window, capture_ms, |image| {
             self.check()?;
             self.check_frame(captured)?;
-            detector.detect(image).map_err(ObserveError::from)
+            let result = detector.detect_until(image, self.deadline);
+            self.check()?;
+            result.map_err(ObserveError::from)
         })?;
         self.check()?;
         sort(&mut frame.detections, query.sort, frame.crosshair);

@@ -13,6 +13,14 @@
 use super::{Detection, Detector};
 use crate::screen::Image;
 use serde_json::Value as Json;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+use ureq::http::Uri;
+use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+
+const LEGACY_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct HttpDetector {
     url: String,
@@ -24,7 +32,7 @@ impl HttpDetector {
         if url.is_empty() {
             return Err("no detector given (start a local detector and enter its URL)".into());
         }
-        let uri: ureq::http::Uri = url
+        let uri: Uri = url
             .parse()
             .map_err(|_| format!("'{url}' isn't a detector URL"))?;
         if !matches!(uri.scheme_str(), Some("http" | "https")) {
@@ -46,14 +54,89 @@ impl HttpDetector {
 
 fn is_loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost")
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
+        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+#[derive(Debug)]
+struct LoopbackResolver;
+
+impl Resolver for LoopbackResolver {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        _: &ureq::config::Config,
+        _: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let host = uri
+            .host()
+            .ok_or(ureq::Error::HostNotFound)?
+            .trim_matches(['[', ']']);
+        let port = uri
+            .port_u16()
+            .unwrap_or(if uri.scheme_str() == Some("https") {
+                443
+            } else {
+                80
+            });
+        let mut addresses = self.empty();
+        if host.eq_ignore_ascii_case("localhost") {
+            addresses.push(SocketAddr::new(Ipv6Addr::LOCALHOST.into(), port));
+            addresses.push(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port));
+        } else {
+            let address = host
+                .parse::<IpAddr>()
+                .ok()
+                .filter(IpAddr::is_loopback)
+                .ok_or(ureq::Error::HostNotFound)?;
+            addresses.push(SocketAddr::new(address, port));
+        }
+        Ok(addresses)
+    }
+}
+
+fn agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        let config = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .proxy(None)
+            .user_agent(concat!("Blockwork/", env!("CARGO_PKG_VERSION")))
+            .build();
+        ureq::Agent::with_parts(config, DefaultConnector::default(), LoopbackResolver)
+    })
 }
 
 impl Detector for HttpDetector {
     fn detect(&self, image: &Image) -> Result<Vec<Detection>, String> {
-        let reply = crate::http::post_bytes(&self.url, "image/png", image.to_png()?)?;
+        self.detect_until(image, Instant::now() + LEGACY_TIMEOUT)
+    }
+
+    fn detect_until(&self, image: &Image, deadline: Instant) -> Result<Vec<Detection>, String> {
+        let deadline_error = "HTTP detector deadline exceeded";
+        if Instant::now() >= deadline {
+            return Err(deadline_error.into());
+        }
+        let png = image.to_png()?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(deadline_error.into());
+        }
+        let mut response = agent()
+            .post(&self.url)
+            .header("Content-Type", "image/png")
+            .config()
+            .timeout_global(Some(remaining))
+            .build()
+            .send(png)
+            .map_err(|error| format!("Detector POST failed: {error}"))?;
+        if !response.status().is_success() {
+            return Err(format!("Detector returned HTTP {}", response.status()));
+        }
+        let reply = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|error| error.to_string())?;
         parse(&reply)
     }
 }
@@ -120,6 +203,8 @@ fn one(item: &Json) -> Result<Detection, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
 
     #[test]
     fn only_local_urls_are_accepted() {
@@ -144,8 +229,7 @@ mod tests {
 
     #[test]
     fn posts_the_frame_as_png_and_reads_the_reply() {
-        use std::io::{BufRead, BufReader, Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
@@ -195,6 +279,79 @@ mod tests {
             Image::from_png(&body).map(|i| (i.width, i.height)),
             Ok((8, 6))
         );
+    }
+
+    fn read_request(stream: TcpStream) -> TcpStream {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut size = 0;
+        loop {
+            let mut line = String::new();
+            assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+            let line = line.trim().to_ascii_lowercase();
+            if line.is_empty() {
+                break;
+            }
+            if let Some(value) = line.strip_prefix("content-length:") {
+                size = value.trim().parse().unwrap();
+            }
+        }
+        let mut png = vec![0; size];
+        reader.read_exact(&mut png).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        reader.into_inner()
+    }
+
+    #[test]
+    fn a_detector_redirect_cannot_forward_the_frame() {
+        let first = TcpListener::bind("127.0.0.1:0").unwrap();
+        let redirected = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = first.local_addr().unwrap();
+        let destination = redirected.local_addr().unwrap();
+        let client = HttpDetector::new(&format!("http://{address}/detect")).unwrap();
+        let thread = std::thread::spawn(move || {
+            let (stream, _) = first.accept().unwrap();
+            let mut stream = read_request(stream);
+            write!(stream, "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{destination}/other\r\nContent-Length: 0\r\n\r\n").unwrap();
+        });
+        let outcome =
+            client.detect_until(&Image::new(2, 2), Instant::now() + Duration::from_secs(1));
+        thread.join().unwrap();
+        assert!(outcome.unwrap_err().contains("307"));
+        redirected.set_nonblocking(true).unwrap();
+        assert_eq!(
+            redirected.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
+
+    #[test]
+    fn a_silent_detector_connection_releases_at_the_requested_deadline() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = HttpDetector::new(&format!(
+            "http://localhost:{}/detect",
+            listener.local_addr().unwrap().port()
+        ))
+        .unwrap();
+        let (received, started_request) = std::sync::mpsc::channel();
+        let (release, waiting) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let _stream = read_request(stream);
+            received.send(()).unwrap();
+            let _ = waiting.recv_timeout(Duration::from_secs(1));
+        });
+        let started = Instant::now();
+        let error = client
+            .detect_until(&Image::new(2, 2), started + Duration::from_millis(150))
+            .unwrap_err();
+        let elapsed = started.elapsed();
+        let _ = release.send(());
+        server.join().unwrap();
+        assert!(started_request.try_recv().is_ok());
+        assert!(elapsed < Duration::from_millis(350), "{elapsed:?}: {error}");
     }
 
     /// Against a running `examples/detector/detector.py --color ff0000`; run

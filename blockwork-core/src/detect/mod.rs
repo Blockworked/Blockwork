@@ -141,6 +141,15 @@ pub trait WindowCapture {
 /// without a model.
 pub trait Detector {
     fn detect(&self, image: &Image) -> Result<Vec<Detection>, String>;
+
+    /// Providers with cancellable I/O can use the request's remaining time.
+    fn detect_until(
+        &self,
+        image: &Image,
+        _deadline: std::time::Instant,
+    ) -> Result<Vec<Detection>, String> {
+        self.detect(image)
+    }
 }
 
 /// The real screen.
