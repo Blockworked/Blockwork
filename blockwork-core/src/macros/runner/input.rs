@@ -390,6 +390,9 @@ pub(super) fn run_gamepad_pulse(
     depth: u32,
 ) -> Result<(), String> {
     require_controller_clock()?;
+    if ctx.controller.is_some() {
+        return Err("End the steering scope before pulsing the controller".into());
+    }
     if ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active()) {
         return Err(
             "A controller pulse needs its own lease; end held controller input first".into(),
@@ -466,6 +469,69 @@ pub(super) fn run_gamepad_pulse(
         focus.as_ref().map(|guard| &guard.state),
         cancelled,
     )
+}
+
+pub(super) fn run_gamepad_steer(
+    kind: &InstructionKind,
+    ctx: &mut ExecCtx,
+    depth: u32,
+) -> Result<(), String> {
+    require_controller_clock()?;
+    let deadline = ctx
+        .deadline
+        .limit()
+        .ok_or("Use steering inside Run within")?;
+    let InstructionKind::GamepadSteer {
+        left_x,
+        left_y,
+        right_x,
+        right_y,
+    } = kind
+    else {
+        unreachable!()
+    };
+    let (left_x, left_y) = stick_position(ctx, depth, left_x, left_y)?;
+    let (right_x, right_y) = stick_position(ctx, depth, right_x, right_y)?;
+    let (_, observer) = ctx
+        .observation
+        .as_mut()
+        .ok_or("Observe the window before steering the controller")?;
+    let (evidence, focus) = observer.take_window_evidence()?;
+    let state = GamepadState {
+        left_x,
+        left_y,
+        right_x,
+        right_y,
+        ..GamepadState::default()
+    };
+    if let Some(session) = &ctx.controller {
+        return session.update(state, evidence);
+    }
+    let stop = ctx.stop_flag.clone();
+    let macro_id = ctx.source.macro_id.clone();
+    ctx.controller = Some(super::controller::Session::start(
+        Arc::clone(&ctx.emulator),
+        Arc::clone(&ctx.source),
+        deadline,
+        state,
+        evidence,
+        focus,
+        move || {
+            if stop.as_ref().is_some_and(stop_requested) {
+                Some("Controller steering was cancelled")
+            } else if crate::macros::debug::is_paused(&macro_id) {
+                Some("Controller steering paused")
+            } else if !crate::config::load_settings()
+                .virtual_gamepad_enabled
+                .unwrap_or(false)
+            {
+                Some("Virtual controller is disabled")
+            } else {
+                None
+            }
+        },
+    )?);
+    Ok(())
 }
 
 fn require_controller_clock() -> Result<(), String> {

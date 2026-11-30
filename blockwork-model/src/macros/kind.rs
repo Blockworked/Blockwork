@@ -118,6 +118,12 @@ pub enum InstructionKind {
         x: Value,
         y: Value,
     },
+    GamepadSteer {
+        left_x: Value,
+        left_y: Value,
+        right_x: Value,
+        right_y: Value,
+    },
     GamepadStickPulse {
         stick: GamepadStick,
         x: Value,

@@ -67,6 +67,10 @@ Item {
             const triggerRow = BlockRegistry.row("GamepadTriggerPulse");
             compare(triggerRow.head.find(piece => piece.key === "amount").field, "GamepadTriggerValue");
             compare(triggerRow.head.find(piece => piece.key === "left").encode("right"), false);
+            const steering = BlockRegistry.row("GamepadSteer");
+            compare(steering.head.filter(piece => piece.kind === "value").map(piece => piece.field),
+                ["GamepadX", "GamepadY", "GamepadRightX", "GamepadRightY"]);
+            compare(BlockRegistry.prefab("GamepadSteer").right_y.value, 0);
             const scope = BlockRegistry.row("RunWithin");
             compare(scope.mouths, ["body"]);
             compare(scope.head.find(piece => piece.key === "duration").kind, "value");

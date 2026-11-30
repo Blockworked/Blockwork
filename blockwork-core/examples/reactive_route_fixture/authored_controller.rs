@@ -1,4 +1,4 @@
-//! Verify authored controller pulses against kernel evdev in private KWin.
+//! Verify authored controller effects against kernel evdev in private KWin.
 
 use super::{
     ChildScene, DesktopKind, Device, EvdevBackend, EventSummary, Fixture, MatchBy, Result, STARTUP,
@@ -15,12 +15,12 @@ use serde::Serialize;
 use std::io;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Instant, UNIX_EPOCH};
 
 const COMPLETED: &str = "completed";
 const OBSERVATION: &str = "observation";
 
-fn document(detector: &str) -> Macro {
+fn document(detector: &str, steering: bool) -> Macro {
     let observe = || K::ObserveWindow {
         pattern: Value::text(WINDOW_TITLE),
         by: "Exact".into(),
@@ -34,32 +34,50 @@ fn document(detector: &str) -> Macro {
         region: String::new(),
     };
     let duration = Value::number(150.0);
-    let body = [
-        observe(),
-        K::GamepadButtonPulse {
-            button: GamepadButton::South,
-            duration: duration.clone(),
-            guard_observation: true,
-        },
-        observe(),
-        K::GamepadTriggerPulse {
-            left: true,
-            amount: Value::number(0.5),
-            duration: duration.clone(),
-            guard_observation: true,
-        },
-        observe(),
-        K::GamepadStickPulse {
-            stick: GamepadStick::Right,
-            x: Value::number(0.5),
-            y: Value::number(-0.25),
-            duration,
-            guard_observation: true,
-        },
-        K::SetVariable(COMPLETED.into(), Value::number(1.0)),
-    ];
+    let mut body = if steering {
+        [0.5, -0.5, 0.25]
+            .into_iter()
+            .flat_map(|right| {
+                [
+                    observe(),
+                    K::GamepadSteer {
+                        left_x: Value::number(0.0),
+                        left_y: Value::number(0.5),
+                        right_x: Value::number(right),
+                        right_y: Value::number(0.0),
+                    },
+                    K::Wait(Value::number(50.0)),
+                ]
+            })
+            .collect()
+    } else {
+        vec![
+            observe(),
+            K::GamepadButtonPulse {
+                button: GamepadButton::South,
+                duration: duration.clone(),
+                guard_observation: true,
+            },
+            observe(),
+            K::GamepadTriggerPulse {
+                left: true,
+                amount: Value::number(0.5),
+                duration: duration.clone(),
+                guard_observation: true,
+            },
+            observe(),
+            K::GamepadStickPulse {
+                stick: GamepadStick::Right,
+                x: Value::number(0.5),
+                y: Value::number(-0.25),
+                duration,
+                guard_observation: true,
+            },
+        ]
+    };
+    body.push(K::SetVariable(COMPLETED.into(), Value::number(1.0)));
     let mut doc = Macro::new(
-        "Authored controller pulses".into(),
+        "Authored controller".into(),
         String::new(),
         vec![Instruction::new(K::RunWithin {
             duration: Value::number(4000.0),
@@ -80,11 +98,18 @@ fn document(detector: &str) -> Macro {
 struct Controls {
     south: i32,
     left_trigger: i32,
+    left_y: i32,
     right_x: i32,
     right_y: i32,
 }
 
-fn capture_frames(gamepad: &mut Device) -> Result<Vec<Controls>> {
+#[derive(Serialize)]
+struct Frame {
+    timestamp_us: u128,
+    controls: Controls,
+}
+
+fn capture_frames(gamepad: &mut Device) -> Result<Vec<Frame>> {
     let mut current = Controls::default();
     let mut frames = Vec::new();
     let events = match gamepad.fetch_events() {
@@ -98,6 +123,7 @@ fn capture_frames(gamepad: &mut Device) -> Result<Vec<Controls>> {
             EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_Z, value) => {
                 current.left_trigger = value;
             }
+            EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_Y, value) => current.left_y = value,
             EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_RX, value) => {
                 current.right_x = value
             }
@@ -105,7 +131,10 @@ fn capture_frames(gamepad: &mut Device) -> Result<Vec<Controls>> {
                 current.right_y = value
             }
             EventSummary::Synchronization(_, SynchronizationCode::SYN_REPORT, _) => {
-                frames.push(current);
+                frames.push(Frame {
+                    timestamp_us: event.timestamp().duration_since(UNIX_EPOCH)?.as_micros(),
+                    controls: current,
+                });
             }
             _ => {}
         }
@@ -118,10 +147,14 @@ struct Report {
     completed: bool,
     kernel_neutral: bool,
     frames: Vec<Controls>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    steering_trace: Vec<Frame>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    cleanup: Vec<String>,
     passed: bool,
 }
 
-pub(super) fn run() -> Result<()> {
+pub(super) fn run(steering: bool) -> Result<()> {
     if window::desktop_kind() != Some(DesktopKind::Kde)
         || std::env::var_os("BLOCKWORK_ISOLATED_VISUAL_BENCHMARK").is_none()
     {
@@ -154,14 +187,14 @@ pub(super) fn run() -> Result<()> {
     let (vars, _) = macro_fixture::run_authored(
         detector,
         Arc::new(Mutex::new(EvdevBackend::default())),
-        document,
+        |address| document(address, steering),
     )?;
     let completed = vars.lock().unwrap().get(COMPLETED) == Some(&Evaluated::Number(1.0));
     // Read the queued key events before the kernel key-state query discards them.
-    let frames = capture_frames(&mut gamepad)?;
+    let trace = capture_frames(&mut gamepad)?;
     let kernel_neutral = is_neutral(&gamepad)?;
     let neutral = Controls::default();
-    let expected = [
+    let expected_pulses = [
         Controls {
             south: 1,
             ..neutral
@@ -179,19 +212,52 @@ pub(super) fn run() -> Result<()> {
         },
         neutral,
     ];
-    let passed = completed && kernel_neutral && frames == expected;
+    let expected_steering = [
+        Controls {
+            left_y: -16384,
+            right_x: 16384,
+            ..neutral
+        },
+        Controls {
+            left_y: -16384,
+            right_x: -16384,
+            ..neutral
+        },
+        Controls {
+            left_y: -16384,
+            right_x: 8192,
+            ..neutral
+        },
+        neutral,
+    ];
+    let mut frames = trace.iter().map(|frame| frame.controls).collect::<Vec<_>>();
+    let mut cleanup = Vec::new();
+    let matched = if steering {
+        frames.dedup();
+        cleanup.extend(
+            blockwork_core::run_log::snapshot()
+                .into_iter()
+                .filter(|entry| entry.message.contains("acknowledged neutral"))
+                .map(|entry| entry.message),
+        );
+        frames == expected_steering && cleanup.len() == 1
+    } else {
+        frames == expected_pulses
+    };
     let report = Report {
         completed,
         kernel_neutral,
         frames,
-        passed,
+        steering_trace: if steering { trace } else { Vec::new() },
+        cleanup,
+        passed: completed && kernel_neutral && matched,
     };
     println!("{}", serde_json::to_string_pretty(&report)?);
-    if !passed {
+    if !report.passed {
         for entry in blockwork_core::run_log::snapshot() {
             eprintln!("{}: {}", entry.block_id, entry.message);
         }
-        return Err("Authored controller kernel frames did not match expected pulses".into());
+        return Err("Authored controller kernel frames did not match expected effects".into());
     }
     Ok(())
 }

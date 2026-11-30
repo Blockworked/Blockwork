@@ -34,7 +34,7 @@ impl FocusState {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// A stale reply revokes the pulse even if the compositor call never returns.
+    /// A stale reply revokes controller output even if the compositor call never returns.
     pub(crate) fn failure(&self) -> Option<String> {
         let mut sample = self.state();
         if matches!(&*sample, Sample::Focused(at) if at.elapsed() >= MAX_AGE) {
@@ -60,7 +60,7 @@ impl FocusGuard {
     ) -> Result<Self, String> {
         let deadline = deadline.min(Instant::now() + MAX_AGE);
         let budget = Deadline::at(deadline);
-        let admission_error = "Controller pulse could not confirm window focus in time";
+        let admission_error = "Could not confirm observed window focus in time";
         budget
             .check(Instant::now(), cancelled())
             .map_err(|_| admission_error)?;

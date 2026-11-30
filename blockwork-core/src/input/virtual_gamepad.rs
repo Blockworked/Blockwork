@@ -3,6 +3,7 @@ use crate::input::focus_guard::FocusState;
 use crate::input::gamepad::GamepadState;
 use crate::macros::backend::{GamepadWriteGuard, InputBackend, ResetHandle};
 use blockstitch_core::execution::Deadline;
+use std::cell::Cell;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -111,6 +112,12 @@ impl Control {
     fn neutralize(self: &Arc<Self>) -> NeutralStatus {
         self.reset_if(|state| state.neutral == NeutralStatus::Active)
     }
+}
+
+enum WriteAttempt {
+    Waiting,
+    Superseded,
+    Written,
 }
 
 impl Lease {
@@ -267,26 +274,41 @@ impl Lease {
     }
 
     pub fn set(&mut self, state: GamepadState) -> Result<(), String> {
-        self.set_inner(state, self.deadline)
+        self.set_inner(state, self.deadline, || true).map(|_| ())
     }
 
     /// Renew a command up to the earlier of its expiry and the run deadline.
     pub fn set_until(&mut self, state: GamepadState, expires: Instant) -> Result<(), String> {
-        self.set_inner(state, self.deadline.within(Deadline::at(expires)))
+        self.set_until_current(state, expires, || true).map(|_| ())
     }
 
-    fn set_inner(&mut self, state: GamepadState, expires: Deadline<Instant>) -> Result<(), String> {
+    /// Returns false when a newer command replaces this one before submission.
+    pub(crate) fn set_until_current(
+        &mut self,
+        state: GamepadState,
+        expires: Instant,
+        current: impl Fn() -> bool,
+    ) -> Result<bool, String> {
+        self.set_inner(state, self.deadline.within(Deadline::at(expires)), current)
+    }
+
+    fn set_inner(
+        &mut self,
+        state: GamepadState,
+        expires: Deadline<Instant>,
+        current: impl Fn() -> bool,
+    ) -> Result<bool, String> {
         state.validate()?;
         let wait = expires.within(Deadline::at(Instant::now() + WRITE_WAIT));
         loop {
-            let result = self.try_write(&state, expires, wait);
-            match result {
-                Ok(true) if self.is_active() && !(self.cancelled)() => {
+            match self.try_write(&state, expires, wait, &current) {
+                Ok(WriteAttempt::Written) if self.is_active() && !(self.cancelled)() => {
                     self.state = state;
-                    return Ok(());
+                    return Ok(true);
                 }
-                Ok(false) => std::thread::sleep(Duration::from_millis(2)),
-                Ok(true) => {
+                Ok(WriteAttempt::Waiting) => std::thread::sleep(Duration::from_millis(2)),
+                Ok(WriteAttempt::Superseded) => return Ok(false),
+                Ok(WriteAttempt::Written) => {
                     self.neutralize();
                     return Err("Virtual controller was revoked during the write".into());
                 }
@@ -303,13 +325,17 @@ impl Lease {
         state: &GamepadState,
         expires: Deadline<Instant>,
         wait: Deadline<Instant>,
-    ) -> Result<bool, String> {
+        current: &impl Fn() -> bool,
+    ) -> Result<WriteAttempt, String> {
         if wait.check(Instant::now(), (self.cancelled)()).is_err() || !self.is_active() {
             return Err("Virtual controller was cancelled or its backend was busy".into());
         }
+        if !current() {
+            return Ok(WriteAttempt::Superseded);
+        }
         let mut backend = match self.control.backend.try_lock() {
             Ok(backend) => backend,
-            Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
+            Err(std::sync::TryLockError::WouldBlock) => return Ok(WriteAttempt::Waiting),
             Err(error) => return Err(error.to_string()),
         };
         {
@@ -323,11 +349,22 @@ impl Lease {
             }
             lease.expires = expires;
         }
-        let revoked =
-            || (self.cancelled)() || self.control.state().neutral != NeutralStatus::Active;
+        let superseded = Cell::new(false);
+        let revoked = || {
+            if (self.cancelled)() || !self.is_active() {
+                return true;
+            }
+            superseded.set(!current());
+            superseded.get()
+        };
         let guard = GamepadWriteGuard::new(expires.limit(), &revoked, &self.control.submission);
-        backend.gamepad_state_guarded(state, &guard)?;
-        Ok(true)
+        match backend.gamepad_state_guarded(state, &guard) {
+            Ok(()) => Ok(WriteAttempt::Written),
+            Err(_) if superseded.get() && self.is_active() && !(self.cancelled)() => {
+                Ok(WriteAttempt::Superseded)
+            }
+            Err(error) => Err(error),
+        }
     }
 }
 

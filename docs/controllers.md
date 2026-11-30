@@ -108,3 +108,23 @@ button is held: two strands, one on press and one on release.
 - Disconnect/reconnect, hot plugging and multi-controller setups are covered
   by tests with simulated devices; they still need qualification on real
   hardware.
+
+
+## Steer using window observations
+
+Put **Steer observed window** inside **Run within**. Before each steering
+update, run **Observe window** for the same target and use its result to
+choose both stick positions. The controller worker holds the latest command
+between observations and skips superseded commands before submission. Enter
+zero on any axis that should be neutral.
+
+Steering ends on scope exit, stop, pause, lost focus, or a change in capture
+source or generation. Each command expires at the earlier of the
+observation's age limit or 250 ms after capture. When the session expires,
+use a new scope and observe again before steering. Use a separate scope
+for standalone pulses.
+
+The run log records the end reason and backend neutral acknowledgement
+separately. A native write that already passed authorization can still finish
+after revocation. The lease stays reserved through reset, including when the
+runner has already reported neutral pending.

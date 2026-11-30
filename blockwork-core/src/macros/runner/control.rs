@@ -39,6 +39,7 @@ pub(super) fn run_control_block(
             if !ctx.pressed_keys.is_empty()
                 || !ctx.pressed_buttons.is_empty()
                 || ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active())
+                || ctx.controller.is_some()
             {
                 ctx.error_block = ins.id.clone();
                 return Err("Run within requires a strand without held input".into());
@@ -56,12 +57,16 @@ pub(super) fn run_control_block(
             ctx.deadline = parent.within(Deadline::at(duration));
             let result = run_block(body, ctx, depth);
             let expired = ctx.scoped_time();
+            let controller = ctx.controller.take().map(|session| session.finish());
             ctx.deadline = parent;
             if ctx.stop_flag.as_ref().is_some_and(stop_requested) {
                 return Ok(Next::Stop);
             }
             expired.inspect_err(|_| ctx.error_block = ins.id.clone())?;
             let flow = result?;
+            if let Some(outcome) = controller {
+                outcome.inspect_err(|_| ctx.error_block = ins.id.clone())?;
+            }
             if flow != Flow::Normal {
                 return Ok(Next::Exit(flow));
             }
@@ -743,6 +748,8 @@ fn run_wait(
             if stop_requested(flag) {
                 return Ok(Next::Stop);
             }
+            ctx.check_controller()
+                .inspect_err(|_| ctx.error_block = ins.id.clone())?;
             let now = Instant::now();
             if now >= deadline {
                 break;

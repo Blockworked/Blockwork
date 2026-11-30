@@ -151,6 +151,7 @@ wire_blocks! {
         GamepadButton {button:GamepadButton,direction:Direction},
         GamepadButtonPulse {button:GamepadButton,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
         GamepadStick {stick:GamepadStick,x:Value,y:Value},
+        GamepadSteer {left_x:Value,left_y:Value,right_x:Value,right_y:Value},
         GamepadStickPulse {stick:GamepadStick,x:Value,y:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
         GamepadTrigger {left:bool,amount:Value},
         GamepadTriggerPulse {left:bool,amount:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},

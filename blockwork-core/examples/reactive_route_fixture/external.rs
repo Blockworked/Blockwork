@@ -89,7 +89,8 @@ pub fn dispatch(mode: &OsStr) -> Result<()> {
     match mode.to_str() {
         Some("--external") => run_suite(),
         Some("--external-macro") => run_macro_suite(),
-        Some("--authored-controller") => authored_controller::run(),
+        Some("--authored-controller") => authored_controller::run(false),
+        Some("--authored-steering") => authored_controller::run(true),
         Some("--controller-window") => serve_scene(Scenario::Nominal, None),
         Some("--continuous-benchmark") => visual_benchmark::run(args),
         Some("--continuous-scene") => visual_benchmark::serve(args),

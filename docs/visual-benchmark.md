@@ -58,3 +58,12 @@ The paced prototype renews the existing Blockwork lease. It uses Blockwork's KWi
 Linux checks command expiry and revocation under submission authorization after acquiring the uinput device lock. It sends the frame, including `SYN_REPORT`, in one write. Reset uses the same authorization lock and can run during a preparation delay before the writer acquires it. Cancellation cannot recall a submitted write. The controller can still emit late or remain non-neutral if submission stalls after authorization. The lease stays reserved while reset is pending and quarantines reset failures. The adversarial unit test models the stall after authorization. The external delay case exercises the earlier stall with real kernel output.
 
 The renderer and detector use flat synthetic colors and a stable small image. This workload measures the control and timing path. Route replanning, portability to a second visual environment, production capture budget selection, and gameplay qualification need separate evidence.
+
+
+Use `scripts/visual-benchmark.sh --authored-steering` to run the serialized
+**Steer observed window** document under private KWin. It requests three
+headings from separate observations, holds a constant forward axis, and then
+exits the bounded scope. The trace contains independent evdev state changes
+with kernel timestamps and the runner's neutral acknowledgement. Repeated
+unchanged reports may be filtered by evdev. The bounds and native-write
+faults are exercised separately by the controller integration test.

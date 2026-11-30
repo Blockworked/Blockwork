@@ -15,15 +15,18 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU32, Ordering},
 };
 use std::time::{Duration, Instant};
 
-struct Window(Arc<AtomicBool>);
+struct Window {
+    focused: Arc<AtomicBool>,
+    width: Arc<AtomicU32>,
+}
 impl FrameSource for Window {
     fn shot(&self) -> Result<Shot, String> {
         Ok(Shot {
-            image: Image::new(16, 16),
+            image: Image::new(self.width.load(Ordering::Acquire), 16),
             origin: (0.0, 0.0),
             scale: 1.0,
             captured: Instant::now(),
@@ -31,7 +34,7 @@ impl FrameSource for Window {
     }
 
     fn focused(&self) -> Result<bool, String> {
-        Ok(self.0.load(Ordering::Acquire))
+        Ok(self.focused.load(Ordering::Acquire))
     }
 }
 
@@ -39,6 +42,7 @@ struct Pad {
     states: Arc<Mutex<Vec<GamepadState>>>,
     on_apply: Option<Box<dyn FnOnce() + Send>>,
     stall_before_submission: bool,
+    delay_preparation: Option<Duration>,
 }
 
 impl InputBackend for Pad {
@@ -61,6 +65,9 @@ impl InputBackend for Pad {
         state: &GamepadState,
         guard: &GamepadWriteGuard<'_>,
     ) -> Result<(), String> {
+        if let Some(delay) = self.delay_preparation.take() {
+            std::thread::sleep(delay);
+        }
         if self.stall_before_submission {
             let deadline = guard.expires_at().expect("a pulse must have an expiry");
             std::thread::sleep(
@@ -159,10 +166,14 @@ fn run(
 }
 
 fn detector(requests: usize) -> String {
+    detector_with_stall(requests, None)
+}
+
+fn detector_with_stall(requests: usize, stall: Option<usize>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
-        for stream in listener.incoming().take(requests) {
+        for (index, stream) in listener.incoming().take(requests).enumerate() {
             let mut stream = BufReader::new(stream.unwrap());
             stream
                 .get_mut()
@@ -182,9 +193,12 @@ fn detector(requests: usize) -> String {
                 }
             }
             stream.read_exact(&mut vec![0; body_len]).unwrap();
-            stream.get_mut().write_all(
+            if stall == Some(index) {
+                std::thread::sleep(Duration::from_millis(400));
+            }
+            let _ = stream.get_mut().write_all(
                 b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]",
-            ).unwrap();
+            );
         }
     });
     url
@@ -199,12 +213,17 @@ fn timed_pulses_observe_then_apply_and_release_each_control() {
     set_config_dir_override(config.clone());
     update_settings(|settings| settings.virtual_gamepad_enabled = Some(true));
     let focused = Arc::new(AtomicBool::new(true));
-    screen::set_frame_source(Some(Arc::new(Window(focused.clone()))));
+    let width = Arc::new(AtomicU32::new(16));
+    screen::set_frame_source(Some(Arc::new(Window {
+        focused: focused.clone(),
+        width: width.clone(),
+    })));
     let states = Arc::new(Mutex::new(Vec::new()));
     let pad = || Pad {
         states: states.clone(),
         on_apply: None,
         stall_before_submission: false,
+        delay_preparation: None,
     };
     let url = detector(9);
     let observation = || observe(&url, 1000.0);
@@ -370,6 +389,201 @@ fn timed_pulses_observe_then_apply_and_release_each_control() {
         ]
     );
 
+    steering_lifecycle(focused, width);
     screen::set_frame_source(None);
     std::fs::remove_dir_all(config).unwrap();
+}
+
+fn steering_lifecycle(focused: Arc<AtomicBool>, width: Arc<AtomicU32>) {
+    let states = Arc::new(Mutex::new(Vec::new()));
+    let pad = || Pad {
+        states: states.clone(),
+        on_apply: None,
+        stall_before_submission: false,
+        delay_preparation: None,
+    };
+    let url = detector(12);
+    let observation = || observe(&url, 500.0);
+    let steer = |right| InstructionKind::GamepadSteer {
+        left_x: Value::number(0.0),
+        left_y: Value::number(-0.5),
+        right_x: Value::number(right),
+        right_y: Value::number(0.0),
+    };
+    let wait = |ms| InstructionKind::Wait(Value::number(ms));
+
+    assert!(!run(pad(), vec![steer(0.5)], None, None));
+    assert!(states.lock().unwrap().is_empty());
+    assert!(run(
+        pad(),
+        vec![
+            observation(),
+            steer(0.5),
+            wait(50.0),
+            observation(),
+            steer(-0.5),
+            wait(40.0),
+            observation(),
+            steer(0.25),
+            wait(50.0),
+        ],
+        Some(1000.0),
+        None,
+    ));
+    let compact = |states: &[GamepadState]| {
+        let mut changes = states.to_vec();
+        changes.dedup();
+        changes
+    };
+    let state = |right_x| GamepadState {
+        left_y: -16384,
+        right_x,
+        ..GamepadState::default()
+    };
+    {
+        let trace = std::mem::take(&mut *states.lock().unwrap());
+        assert!(trace.len() > 9, "expected output between observations");
+        assert_eq!(
+            compact(&trace),
+            [
+                state(16384),
+                state(-16384),
+                state(8192),
+                GamepadState::default()
+            ],
+        );
+        println!("steering ticks: {}", trace.len() - 1);
+    }
+
+    assert!(run(
+        Pad {
+            delay_preparation: Some(Duration::from_millis(170)),
+            ..pad()
+        },
+        vec![
+            observation(),
+            steer(0.5),
+            observation(),
+            steer(-0.5),
+            wait(125.0)
+        ],
+        Some(1000.0),
+        None,
+    ));
+    assert_eq!(
+        compact(&std::mem::take(&mut *states.lock().unwrap())),
+        [state(-16384), GamepadState::default()],
+        "superseded steering reached submission",
+    );
+
+    let loses_focus = focused.clone();
+    let geometry_changes = width.clone();
+    for (on_apply, expected) in [
+        (
+            Box::new(move || loses_focus.store(false, Ordering::Release))
+                as Box<dyn FnOnce() + Send>,
+            "Observed window lost focus",
+        ),
+        (
+            Box::new(move || geometry_changes.store(20, Ordering::Release)),
+            "Observed window capture changed",
+        ),
+        (
+            Box::new(|| blockwork_core::macros::debug::pause("")),
+            "Controller steering paused",
+        ),
+    ] {
+        blockwork_core::run_log::clear();
+        assert!(!run(
+            Pad {
+                on_apply: Some(on_apply),
+                ..pad()
+            },
+            vec![observation(), steer(0.5), wait(450.0)],
+            Some(1000.0),
+            None,
+        ));
+        blockwork_core::macros::debug::resume("");
+        assert_eq!(
+            compact(&std::mem::take(&mut *states.lock().unwrap())),
+            [state(16384), GamepadState::default()],
+        );
+        let entries = blockwork_core::run_log::snapshot();
+        let cleanup = entries
+            .iter()
+            .find(|entry| {
+                entry.message.contains(expected) && entry.message.contains("acknowledged neutral")
+            })
+            .unwrap_or_else(|| panic!("Missing neutral for {expected}: {entries:?}"));
+        println!("{}", cleanup.message);
+        focused.store(true, Ordering::Release);
+        width.store(16, Ordering::Release);
+    }
+
+    let stop = Arc::new(Mutex::new(true));
+    let cancel = stop.clone();
+    assert!(!run(
+        Pad {
+            on_apply: Some(Box::new(move || *cancel.lock().unwrap() = false)),
+            ..pad()
+        },
+        vec![observation(), steer(0.5), wait(450.0)],
+        Some(1000.0),
+        Some(stop),
+    ));
+    assert_eq!(
+        compact(&std::mem::take(&mut *states.lock().unwrap())),
+        [state(16384), GamepadState::default()],
+    );
+
+    let stalled = detector_with_stall(2, Some(1));
+    assert!(!run(
+        pad(),
+        vec![
+            observe(&stalled, 150.0),
+            steer(0.5),
+            observe(&stalled, 150.0),
+            steer(-0.5)
+        ],
+        Some(1000.0),
+        None,
+    ));
+    assert_eq!(
+        compact(&std::mem::take(&mut *states.lock().unwrap())),
+        [state(16384), GamepadState::default()],
+    );
+    assert!(!run(
+        Pad {
+            stall_before_submission: true,
+            ..pad()
+        },
+        vec![observation(), steer(0.5), wait(450.0)],
+        Some(1000.0),
+        None,
+    ));
+    assert_eq!(
+        std::mem::take(&mut *states.lock().unwrap()),
+        [GamepadState::default()],
+        "log: {:?}",
+        blockwork_core::run_log::snapshot(),
+    );
+
+    assert!(!run(
+        pad(),
+        vec![observation(), steer(0.5), wait(450.0)],
+        Some(240.0),
+        None,
+    ));
+    let until = Instant::now() + Duration::from_secs(1);
+    while states.lock().unwrap().last() != Some(&GamepadState::default()) {
+        assert!(
+            Instant::now() < until,
+            "expired controller scope did not neutralize"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        compact(&states.lock().unwrap()),
+        [state(16384), GamepadState::default()]
+    );
 }

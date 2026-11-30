@@ -153,6 +153,7 @@ impl InstructionKind {
             | K::GamepadButtonPulse { .. }
             | K::GamepadStick { .. }
             | K::GamepadStickPulse { .. }
+            | K::GamepadSteer { .. }
             | K::GamepadTrigger { .. }
             | K::GamepadTriggerPulse { .. }
             | K::ResetGamepad => of(Input, &["input"]),

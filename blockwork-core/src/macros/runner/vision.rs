@@ -151,7 +151,14 @@ fn observe_window(
     use crate::detect::bounded::{ObservationWorker, ObserveError};
 
     let barrier = Instant::now();
-    let stopped = || ctx.stop_flag.as_ref().is_some_and(stop_requested);
+    let stop = &ctx.stop_flag;
+    let controller = ctx.controller.as_ref();
+    let stopped = || {
+        stop.as_ref().is_some_and(stop_requested)
+            || controller
+                .and_then(super::controller::Session::failure)
+                .is_some()
+    };
     if stopped() {
         return Err(ObserveError::Cancelled);
     }
@@ -707,6 +714,8 @@ pub(super) fn run_screen_block(
                     .and_then(|(query, deadline, options)| {
                         observe_window(ctx, query, deadline, options)
                     });
+            ctx.check_controller()
+                .inspect_err(|_| ctx.error_block = ins.id.clone())?;
             if matches!(result, Err(ObserveError::Cancelled))
                 || ctx.stop_flag.as_ref().is_some_and(stop_requested)
             {

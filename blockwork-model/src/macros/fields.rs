@@ -26,6 +26,8 @@ pub enum FieldId {
     GamepadThreshold,
     GamepadX,
     GamepadY,
+    GamepadRightX,
+    GamepadRightY,
     GamepadTriggerValue,
     MoveMouseX,
     MoveMouseY,
@@ -318,6 +320,17 @@ pub(crate) fn slots_mut<'a>(
         InstructionKind::GamepadStick { x, y, .. } => {
             f(F::GamepadX, x, Any);
             f(F::GamepadY, y, Any);
+        }
+        InstructionKind::GamepadSteer {
+            left_x,
+            left_y,
+            right_x,
+            right_y,
+        } => {
+            f(F::GamepadX, left_x, Any);
+            f(F::GamepadY, left_y, Any);
+            f(F::GamepadRightX, right_x, Any);
+            f(F::GamepadRightY, right_y, Any);
         }
         InstructionKind::GamepadStickPulse { x, y, duration, .. } => {
             f(F::GamepadX, x, Any);

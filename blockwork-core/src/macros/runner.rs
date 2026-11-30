@@ -74,6 +74,7 @@ struct ExecCtx<'a> {
     /// signals started inside one still get the desktop.
     desktop_emulator: Option<Arc<Mutex<dyn InputBackend>>>,
     gamepad: Option<crate::input::virtual_gamepad::Lease>,
+    controller: Option<controller::Session>,
     deadline: Deadline<Instant>,
     observation: Option<(
         crate::detect::Query,
@@ -126,11 +127,19 @@ impl<'a> ExecCtx<'a> {
         }
     }
 
+    fn check_controller(&self) -> Result<(), String> {
+        self.controller
+            .as_ref()
+            .and_then(controller::Session::failure)
+            .map_or(Ok(()), Err)
+    }
+
     /// Resolves `value` into a tree `Value::eval()` can consume: macro-wide
     /// `Var` reads first (falling back to an empty environment if the lock
     /// is poisoned), then `Param` reads and any `Call` nodes.
     fn resolve(&mut self, value: &Value, depth: u32) -> Result<Value, String> {
         self.scoped_time()?;
+        self.check_controller()?;
         let vars_resolved = match self.variables.lock() {
             Ok(guard) => value.resolve_vars(&guard),
             Err(_) => value.resolve_vars(&HashMap::new()),
@@ -597,6 +606,7 @@ fn set_variable(ctx: &ExecCtx, name: &str, value: Evaluated) {
 mod apps;
 mod browser;
 mod control;
+mod controller;
 mod data;
 mod dialogs;
 mod forms;
@@ -971,6 +981,7 @@ pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
     {
         let mut ctx = ExecCtx {
             gamepad: None,
+            controller: None,
             deadline: Deadline::unbounded(),
             observation: None,
             emulator: Arc::clone(&emulator),
@@ -1160,6 +1171,8 @@ fn run_block_on_schedule(
             break;
         }
         ctx.scoped_time()?;
+        ctx.check_controller()
+            .inspect_err(|_| ctx.error_block = ins.id.clone())?;
         let bounded = ctx.deadline.limit().is_some();
         if bounded && !supports_deadline(&ins.kind) {
             ctx.error_block = ins.id.clone();
@@ -1197,6 +1210,9 @@ fn run_block_on_schedule(
             }
         }
         ctx.scoped_time()?;
+
+        ctx.check_controller()
+            .inspect_err(|_| ctx.error_block = ins.id.clone())?;
 
         let require = if bounded {
             crate::permissions::require_granted
@@ -1254,6 +1270,17 @@ fn run_block_on_schedule(
                 }
             }
             Role::Input => {
+                if matches!(ins.kind, InstructionKind::GamepadSteer { .. }) {
+                    let result = match &ctx.input_unavailable {
+                        Some(reason) => Err(reason.clone()),
+                        None => input::run_gamepad_steer(&ins.kind, ctx, depth),
+                    };
+                    if let Err(error) = result {
+                        ctx.error_block = ins.id.clone();
+                        return Err(format!("Controller steering: {error}"));
+                    }
+                    continue;
+                }
                 if input::is_gamepad_pulse(&ins.kind) {
                     let result = match &ctx.input_unavailable {
                         Some(reason) => Err(reason.clone()),
@@ -1320,6 +1347,7 @@ fn supports_deadline(kind: &InstructionKind) -> bool {
             | K::SetVariable(..)
             | K::ChangeVariable(..)
             | K::ObserveWindow { .. }
+            | K::GamepadSteer { .. }
     ) || input::is_gamepad_pulse(kind)
 }
 

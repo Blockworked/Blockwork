@@ -339,6 +339,21 @@ pub struct ObservationWorker {
     focus_sample: Option<(FrameMeta, Instant)>,
 }
 
+pub(crate) struct WindowEvidence {
+    frames: FrameReader,
+    pub(crate) key: crate::screen::latest::FrameKey,
+    pub(crate) captured: Instant,
+    pub(crate) fresh_until: Instant,
+}
+
+impl WindowEvidence {
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        self.frames
+            .validate(self.key)
+            .map_err(|_| "Observed window capture changed".into())
+    }
+}
+
 enum FocusSource {
     Window(crate::window::WindowRef),
     Installed(Arc<dyn crate::screen::FrameSource>),
@@ -487,18 +502,44 @@ impl ObservationWorker {
     pub(crate) fn focus_check(
         &mut self,
     ) -> Result<(Instant, impl Fn() -> Result<(), String> + Send + 'static), String> {
-        let (meta, until) = self
+        if self.focus_sample.is_none() {
+            return Err("Observe the window before pulsing the controller".into());
+        }
+        let (evidence, check) = self.take_window_evidence()?;
+        Ok((evidence.fresh_until, check))
+    }
+
+    pub(crate) fn take_window_evidence(
+        &mut self,
+    ) -> Result<
+        (
+            WindowEvidence,
+            impl Fn() -> Result<(), String> + Send + 'static,
+        ),
+        String,
+    > {
+        let (meta, fresh_until) = self
             .focus_sample
             .take()
-            .ok_or("Observe the window before pulsing the controller")?;
-        let frames = self.latest.clone().ok_or("Window capture is unavailable")?;
+            .ok_or("Observe the window before sending guarded controller input")?;
+        let frames = self
+            .latest
+            .as_ref()
+            .ok_or("Window capture is unavailable")?;
         let source = self
             .focus_source
             .clone()
             .ok_or("Window focus is unavailable")?;
-        Ok((until, move || {
+        let evidence = WindowEvidence {
+            frames: frames.reader(),
+            key: meta.key,
+            captured: self.last_capture.ok_or("Window capture is unavailable")?,
+            fresh_until,
+        };
+        let focus_frames = frames.reader();
+        Ok((evidence, move || {
             let changed = || "Observed window capture changed".to_string();
-            frames.validate(meta.key).map_err(|_| changed())?;
+            focus_frames.validate(meta.key).map_err(|_| changed())?;
             let focused = match source.get().ok_or("Observed window is unavailable")? {
                 FocusSource::Window(window) => crate::window::is_focused(window)?,
                 FocusSource::Installed(source) => source.focused()?,
@@ -506,7 +547,7 @@ impl ObservationWorker {
             if !focused {
                 return Err("Observed window lost focus".into());
             }
-            frames.validate(meta.key).map_err(|_| changed())
+            focus_frames.validate(meta.key).map_err(|_| changed())
         }))
     }
 
