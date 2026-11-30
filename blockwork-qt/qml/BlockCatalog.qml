@@ -819,6 +819,10 @@ QtObject {
     // Images and object detection.
     function screenRows(p) {
         const { label, imagePieces, value, box, regionPieces, timeoutComponent, errorTimeoutComponent, toleranceComponent, regionComponent, pickComponent, countComponent, windowTarget } = p;
+        const detectorSizeComponent = { key: "max_detector_side", label: qsTr("detector image size"), icon: "scan",
+            fresh: () => numberValue(768), pieces: [
+                label(qsTr("detector image at most")), value("ObservationMaxDetectorSide", "max_detector_side"), label(qsTr("px on its longest side"))
+            ] };
         return {
             FindColor: { icon: "pipette", head: [label(qsTr("find color")), value("ColorValue", "color"), label(qsTr("put x in")),
                 { kind: "dropdown", key: "x_variable", options: () => page.variableChoices(), placeholder: qsTr("(no variable)") },
@@ -841,7 +845,7 @@ QtObject {
                 { kind: "dropdown", key: "results_list", options: "lists" },
                 { kind: "dropdown", key: "sort", options: detectionSortOptions },
                 label(qsTr("count in")), { kind: "dropdown", key: "count_variable", options: () => page.variableChoices(), placeholder: qsTr("(no variable)") }] },
-            ObserveWindow: { icon: "eye", head: [label(qsTr("observe")), value("DetectLabel", "label"), label(qsTr("in")),
+            ObserveWindow: { icon: "eye", components: [detectorSizeComponent], head: [label(qsTr("observe")), value("DetectLabel", "label"), label(qsTr("in")),
                 { kind: "dropdown", key: "by", options: windowMatchOptions }, ...windowTarget(), ...regionPieces,
                 label(qsTr("with")), value("DetectorUrl", "detector"), { kind: "button", action: "pickModel", icon: "box" },
                 label(qsTr("at least")), value("DetectConfidence", "confidence"), label(qsTr("% within")), value("WaitTimeout", "timeout"),

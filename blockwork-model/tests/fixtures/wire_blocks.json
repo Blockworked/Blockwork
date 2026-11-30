@@ -972,6 +972,7 @@
   "confidence": {"kind": "Number", "value": 50},
   "timeout": {"kind": "Number", "value": 750},
   "max_age": {"kind": "Number", "value": 250},
+  "max_detector_side": {"kind": "Number", "value": 768},
   "variable": "ObserveWindow.variable",
   "region": "10,20,40,50",
   "id": "observewindow"

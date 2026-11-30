@@ -1,6 +1,7 @@
 //! Image search, object detection and aiming for the screen blocks.
 
 use super::*;
+use crate::detect::bounded::ObservationOptions;
 
 /// A detection query from a detect block's slots.
 #[allow(clippy::too_many_arguments)]
@@ -145,7 +146,7 @@ fn observe_window(
     ctx: &mut ExecCtx,
     query: crate::detect::Query,
     deadline: Instant,
-    max_age: Duration,
+    options: ObservationOptions,
 ) -> Result<crate::detect::bounded::Observation, crate::detect::bounded::ObserveError> {
     use crate::detect::bounded::{ObservationWorker, ObserveError};
 
@@ -168,7 +169,7 @@ fn observe_window(
     }
     let (_, worker) = ctx.observation.as_mut().unwrap();
     worker.set_capture_barrier(barrier);
-    worker.observe(deadline, max_age, stopped)
+    worker.observe_with_options(deadline, options, stopped)
 }
 
 fn positive_milliseconds(value: f64) -> Result<Duration, String> {
@@ -662,6 +663,7 @@ pub(super) fn run_screen_block(
             confidence,
             timeout,
             max_age,
+            max_detector_side,
             variable,
             region,
         } => {
@@ -680,6 +682,16 @@ pub(super) fn run_screen_block(
                 }
                 let timeout = positive_milliseconds(ctx.resolve(timeout, depth)?.eval_number()?)?;
                 let max_age = positive_milliseconds(ctx.resolve(max_age, depth)?.eval_number()?)?;
+                let side = optional_number(ctx, depth, max_detector_side.as_ref(), 0.0)?;
+                if !(0.0..=f64::from(u32::MAX)).contains(&side) || side.fract() != 0.0 {
+                    return Err(
+                        "Detector image side must be a nonnegative whole number of pixels".into(),
+                    );
+                }
+                let options = ObservationOptions {
+                    max_age,
+                    max_detector_side: side as u32,
+                };
                 let deadline = started
                     .checked_add(timeout)
                     .ok_or("Observation timeout is outside the clock range")?;
@@ -687,13 +699,13 @@ pub(super) fn run_screen_block(
                 let query = detect_query(
                     ctx, depth, pattern, by, detector, label, confidence, "Score", region,
                 )?;
-                Ok::<_, String>((query, deadline, max_age))
+                Ok::<_, String>((query, deadline, options))
             })();
             let result =
                 setup
                     .map_err(ObserveError::Provider)
-                    .and_then(|(query, deadline, max_age)| {
-                        observe_window(ctx, query, deadline, max_age)
+                    .and_then(|(query, deadline, options)| {
+                        observe_window(ctx, query, deadline, options)
                     });
             if matches!(result, Err(ObserveError::Cancelled))
                 || ctx.stop_flag.as_ref().is_some_and(stop_requested)

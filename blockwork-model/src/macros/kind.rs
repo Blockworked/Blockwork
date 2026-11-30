@@ -839,6 +839,8 @@ pub enum InstructionKind {
         confidence: Value,
         timeout: Value,
         max_age: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_detector_side: Option<Value>,
         variable: String,
         #[serde(default)]
         region: String,

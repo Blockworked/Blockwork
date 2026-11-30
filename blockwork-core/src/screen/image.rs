@@ -101,12 +101,9 @@ impl Image {
 
     /// Shrinks so the larger side is at most `max_side`, preserving aspect
     /// ratio. Box-average sampled; receivers map delivered pixels back with
-    /// the returned width/height.
+    /// the sampling factor and the last bin's actual size.
     pub fn downscale(&self, max_side: u32) -> Image {
-        if max_side == 0 || (self.width <= max_side && self.height <= max_side) {
-            return self.clone();
-        }
-        let factor = self.width.max(self.height).div_ceil(max_side);
+        let factor = self.downscale_factor(max_side);
         if factor <= 1 {
             return self.clone();
         }
@@ -140,6 +137,14 @@ impl Image {
             width,
             height,
             rgba,
+        }
+    }
+
+    pub(crate) fn downscale_factor(&self, max_side: u32) -> u32 {
+        if max_side == 0 {
+            1
+        } else {
+            self.width.max(self.height).div_ceil(max_side).max(1)
         }
     }
 

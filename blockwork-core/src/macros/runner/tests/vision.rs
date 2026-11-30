@@ -369,41 +369,49 @@ fn image_blocks_without_an_image_fail_softly() {
 
 #[test]
 fn observation_failure_replaces_an_older_result_with_a_readable_status() {
-    let vars = empty_vars();
-    run_instructions(
-        vec![
-            set("observation", Value::text("old result")),
-            Instruction::new(InstructionKind::ObserveWindow {
-                pattern: Value::text("fixture"),
-                by: "Title".into(),
-                detector: Value::text("unused"),
-                label: Value::text("gate"),
-                confidence: Value::number(50.0),
-                timeout: Value::number(0.0),
-                max_age: Value::number(250.0),
-                variable: "observation".into(),
-                region: String::new(),
-            }),
-            set(
-                "status",
-                Value::op(
-                    Op::from_name("RecordField"),
-                    vec![
-                        Value::text("status"),
-                        Value::Var {
-                            name: "observation".into(),
-                        },
-                    ],
+    for (timeout, side) in [(0.0, None), (750.0, Some(-1.0)), (750.0, Some(7.5))] {
+        let vars = empty_vars();
+        run_instructions(
+            vec![
+                set("observation", Value::text("old result")),
+                Instruction::new(InstructionKind::ObserveWindow {
+                    pattern: Value::text("fixture"),
+                    by: "Title".into(),
+                    detector: Value::text("unused"),
+                    label: Value::text("gate"),
+                    confidence: Value::number(50.0),
+                    timeout: Value::number(timeout),
+                    max_age: Value::number(250.0),
+                    max_detector_side: side.map(Value::number),
+                    variable: "observation".into(),
+                    region: String::new(),
+                }),
+                set(
+                    "status",
+                    Value::op(
+                        Op::from_name("RecordField"),
+                        vec![
+                            Value::text("status"),
+                            Value::Var {
+                                name: "observation".into(),
+                            },
+                        ],
+                    ),
                 ),
-            ),
-        ],
-        noop_emulator(),
-        None,
-        1.0,
-        Arc::clone(&vars),
-    );
-    assert_eq!(
-        vars.lock().unwrap().get("status"),
-        Some(&Evaluated::Text("providerError".into()))
-    );
+            ],
+            noop_emulator(),
+            None,
+            1.0,
+            Arc::clone(&vars),
+        );
+        let vars = vars.lock().unwrap();
+        assert_eq!(vars.get("status"), Some(&Evaluated::Text("providerError".into())));
+        let Some(Evaluated::Structured(blockstitch_core::value::StructuredValue::Record(record))) =
+            vars.get("observation")
+        else {
+            panic!("expected a failure record");
+        };
+        let expected = if side.is_some() { "Detector image side" } else { "Observation times" };
+        assert!(record["reason"].as_str().unwrap().starts_with(expected));
+    }
 }

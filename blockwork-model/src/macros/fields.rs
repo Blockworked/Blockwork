@@ -69,6 +69,7 @@ pub enum FieldId {
     GlobalValue,
     WaitTimeout,
     ObservationMaxAge,
+    ObservationMaxDetectorSide,
     WaitErrorTimeout,
     ImageTolerance,
     ImageIndex,
@@ -150,6 +151,7 @@ impl FieldId {
                 | FieldId::ScrollAmount
                 | FieldId::BatteryDischargeThreshold
                 | FieldId::BatteryChargeThreshold
+                | FieldId::ObservationMaxDetectorSide
                 | FieldId::DeleteOfListIndex
                 | FieldId::ShiftListAmount
                 | FieldId::InsertIntoListIndex
@@ -615,6 +617,7 @@ pub(crate) fn slots_mut<'a>(
             confidence,
             timeout,
             max_age,
+            max_detector_side,
             ..
         } => {
             f(F::WindowPattern, pattern, Any);
@@ -623,6 +626,9 @@ pub(crate) fn slots_mut<'a>(
             f(F::DetectConfidence, confidence, Any);
             f(F::WaitTimeout, timeout, Any);
             f(F::ObservationMaxAge, max_age, Any);
+            if let Some(side) = max_detector_side {
+                f(F::ObservationMaxDetectorSide, side, Any);
+            }
         }
         InstructionKind::WaitForDetection {
             pattern,

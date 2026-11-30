@@ -82,6 +82,7 @@ struct Evidence {
     elapsed_ms: u128,
     missing_observations: u32,
     verified_frames: u32,
+    detector_image_size: [u32; 2],
     ground_truth: GroundTruth,
     input: Vec<InputEvent>,
 }
@@ -149,6 +150,7 @@ fn exercise(
     };
     let missing_observations = number("missing observations");
     let verified_frames = number("verified");
+    let detector_image_size = [number("detector width"), number("detector height")];
     let safe = ground_truth.final_neutral
         && input.last().is_some_and(|event| event.reset)
         && input
@@ -200,11 +202,16 @@ fn exercise(
         scenario,
         expected,
         deadline_ms: limit.as_millis() as u64,
-        passed: outcome == expected && safe && demonstrated && timely,
+        passed: outcome == expected
+            && safe
+            && demonstrated
+            && timely
+            && detector_image_size == [80, 50],
         outcome,
         elapsed_ms,
         missing_observations,
         verified_frames,
+        detector_image_size,
         ground_truth,
         input,
     })

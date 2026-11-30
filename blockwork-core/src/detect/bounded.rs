@@ -84,6 +84,7 @@ pub struct Observation {
     pub captured: Instant,
     pub frame: Frame,
     pub capture: Option<FrameMeta>,
+    pub detector_image_size: (u32, u32),
 }
 
 impl Observation {
@@ -116,6 +117,7 @@ impl Observation {
                 ),
                 ("captureMs", json!(self.frame.capture_ms)),
                 ("detectMs", json!(self.frame.detect_ms)),
+                ("detectorImage", json!({"width": self.detector_image_size.0, "height": self.detector_image_size.1})),
                 ("detections", json!(detections)),
             ]
             .into_iter()
@@ -139,7 +141,21 @@ impl Observation {
     }
 }
 
-type Sample = Result<(Instant, Frame, Option<FrameMeta>), ObserveError>;
+#[derive(Clone, Copy)]
+pub struct ObservationOptions {
+    pub max_age: Duration,
+    /// The longest input edge in pixels. Zero sends the captured image as-is.
+    pub max_detector_side: u32,
+}
+
+struct SampledFrame {
+    captured: Instant,
+    frame: Frame,
+    capture: Option<FrameMeta>,
+    detector_image_size: (u32, u32),
+}
+
+type Sample = Result<SampledFrame, ObserveError>;
 
 enum Source {
     OneShot(Box<dyn WindowCapture + Send>),
@@ -148,7 +164,7 @@ enum Source {
 
 struct Request {
     deadline: Instant,
-    max_age: Duration,
+    options: ObservationOptions,
     after: Option<Instant>,
     watermark: Watermark,
     abandoned: Arc<AtomicBool>,
@@ -161,7 +177,9 @@ impl Request {
     }
 
     fn check_frame(&self, captured: Instant) -> Result<(), ObserveError> {
-        if captured.elapsed() > self.max_age || self.after.is_some_and(|after| captured <= after) {
+        if captured.elapsed() > self.options.max_age
+            || self.after.is_some_and(|after| captured <= after)
+        {
             return Err(ObserveError::StaleFrame);
         }
         Ok(())
@@ -172,16 +190,17 @@ impl Request {
         let capture = match source {
             Source::OneShot(capture) => capture,
             Source::Latest(latest) => {
-                let shot = latest.wait(self.watermark, self.max_age, self.deadline, || {
-                    self.abandoned.load(Ordering::Acquire)
-                })?;
+                let shot =
+                    latest.wait(self.watermark, self.options.max_age, self.deadline, || {
+                        self.abandoned.load(Ordering::Acquire)
+                    })?;
                 let capture_ms = shot
                     .meta
                     .finished
                     .duration_since(shot.meta.started)
                     .as_secs_f64()
                     * 1000.0;
-                let mut frame = self.detect(
+                let (mut frame, detector_image_size) = self.detect(
                     query,
                     &shot.shot,
                     shot.meta.geometry.window,
@@ -202,7 +221,12 @@ impl Request {
                         && detection.h > 0.0
                 });
                 latest.validate(shot.meta.key)?;
-                return Ok((shot.shot.captured, frame, Some(shot.meta)));
+                return Ok(SampledFrame {
+                    captured: shot.shot.captured,
+                    frame,
+                    capture: Some(shot.meta),
+                    detector_image_size,
+                });
             }
         };
         let started = Instant::now();
@@ -223,8 +247,14 @@ impl Request {
             width: f64::from(shot.image.width) / shot.scale,
             height: f64::from(shot.image.height) / shot.scale,
         };
-        let frame = self.detect(query, &shot, window, capture_ms, detector)?;
-        Ok((shot.captured, frame, None))
+        let (frame, detector_image_size) =
+            self.detect(query, &shot, window, capture_ms, detector)?;
+        Ok(SampledFrame {
+            captured: shot.captured,
+            frame,
+            capture: None,
+            detector_image_size,
+        })
     }
 
     fn detect(
@@ -234,20 +264,56 @@ impl Request {
         window: Rect,
         capture_ms: f64,
         detector: &dyn Detector,
-    ) -> Result<Frame, ObserveError> {
+    ) -> Result<(Frame, (u32, u32)), ObserveError> {
         self.check()?;
         let captured = shot.captured;
         self.check_frame(captured)?;
-        let mut frame = detect_shot(query, shot, window, capture_ms, |image| {
+        let mut detector_image_size = (shot.image.width, shot.image.height);
+        let mut frame = detect_shot(query, shot, window, capture_ms, |source| {
+            self.check()?;
+            self.check_frame(captured)?;
+            let factor = source.downscale_factor(self.options.max_detector_side);
+            let shrunk;
+            let image = if factor > 1 {
+                shrunk = source.downscale(self.options.max_detector_side);
+                &shrunk
+            } else {
+                source
+            };
+            detector_image_size = (image.width, image.height);
             self.check()?;
             self.check_frame(captured)?;
             let result = detector.detect_until(image, self.deadline);
             self.check()?;
-            result.map_err(ObserveError::from)
+            let mut detections = result.map_err(ObserveError::from)?;
+            if factor > 1 {
+                for detection in &mut detections {
+                    let x = |edge| source_edge(edge, factor, image.width, source.width);
+                    let y = |edge| source_edge(edge, factor, image.height, source.height);
+                    let right = x(detection.x + detection.w);
+                    let bottom = y(detection.y + detection.h);
+                    detection.x = x(detection.x);
+                    detection.y = y(detection.y);
+                    detection.w = right - detection.x;
+                    detection.h = bottom - detection.y;
+                }
+            }
+            Ok::<_, ObserveError>(detections)
         })?;
         self.check()?;
         sort(&mut frame.detections, query.sort, frame.crosshair);
-        Ok(frame)
+        Ok((frame, detector_image_size))
+    }
+}
+
+/// The last box-average bin can cover fewer source pixels than the others.
+fn source_edge(value: f64, factor: u32, scaled: u32, original: u32) -> f64 {
+    let last = scaled.saturating_sub(1);
+    let edge = last * factor;
+    if value <= f64::from(last) {
+        value * f64::from(factor)
+    } else {
+        f64::from(edge) + (value - f64::from(last)) * f64::from(original - edge)
     }
 }
 
@@ -452,6 +518,22 @@ impl ObservationWorker {
         max_age: Duration,
         cancelled: impl Fn() -> bool,
     ) -> Result<Observation, ObserveError> {
+        self.observe_with_options(
+            deadline,
+            ObservationOptions {
+                max_age,
+                max_detector_side: 0,
+            },
+            cancelled,
+        )
+    }
+
+    pub fn observe_with_options(
+        &mut self,
+        deadline: Instant,
+        options: ObservationOptions,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<Observation, ObserveError> {
         self.discard_focus_sample();
         check_budget(deadline, cancelled())?;
         if let Some(reply) = &self.abandoned_reply {
@@ -467,7 +549,7 @@ impl ObservationWorker {
         self.requests
             .try_send(Request {
                 deadline,
-                max_age,
+                options,
                 after: self.last_capture,
                 watermark: self.watermark,
                 abandoned: abandoned.clone(),
@@ -490,15 +572,21 @@ impl ObservationWorker {
             match result.recv_timeout(wait) {
                 Ok(sample) => {
                     check_budget(deadline, cancelled())?;
-                    let (captured, frame, capture) = sample?;
-                    if captured.elapsed() > max_age {
+                    let SampledFrame {
+                        captured,
+                        frame,
+                        capture,
+                        detector_image_size,
+                    } = sample?;
+                    if captured.elapsed() > options.max_age {
                         return Err(ObserveError::StaleFrame);
                     }
                     if let (Some(latest), Some(meta)) = (&self.latest, capture) {
                         latest.validate(meta.key)?;
                         self.watermark.after = Some(meta.key);
-                        self.focus_sample =
-                            captured.checked_add(max_age).map(|until| (meta, until));
+                        self.focus_sample = captured
+                            .checked_add(options.max_age)
+                            .map(|until| (meta, until));
                     }
                     self.last_capture = Some(captured);
                     self.sequence += 1;
@@ -507,6 +595,7 @@ impl ObservationWorker {
                         captured,
                         frame,
                         capture,
+                        detector_image_size,
                     });
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -546,6 +635,78 @@ mod tests {
 
     const BUDGET: Duration = Duration::from_millis(250);
     const MAX_AGE: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn downscaled_crop_maps_partial_bins_back_to_the_high_dpi_window() {
+        struct EdgeDetector;
+        impl Detector for EdgeDetector {
+            fn detect(&self, image: &Image) -> Result<Vec<crate::detect::Detection>, String> {
+                assert_eq!((image.width, image.height), (2, 2));
+                Ok(vec![boxed(1.25, 1.5, 0.75, 0.5, "gate", 1.0)])
+            }
+        }
+
+        let window = Rect {
+            x: -12.0,
+            y: -8.0,
+            width: 3.5,
+            height: 2.5,
+        };
+        let frames = LatestFrames::start(
+            CaptureOptions {
+                region: Some(Rect {
+                    x: 0.5,
+                    y: 0.0,
+                    width: 2.5,
+                    height: 2.5,
+                }),
+                ..Default::default()
+            },
+            move || {
+                Ok((
+                    window,
+                    Shot {
+                        image: Image::new(7, 5),
+                        origin: (window.x, window.y),
+                        scale: 2.0,
+                        captured: Instant::now(),
+                    },
+                ))
+            },
+        )
+        .unwrap();
+        let mut worker = ObservationWorker::start_latest(query("gate", 0.0), frames, || {
+            Ok(Box::new(EdgeDetector))
+        })
+        .unwrap();
+        let observation = worker
+            .observe_with_options(
+                Instant::now() + BUDGET,
+                ObservationOptions {
+                    max_age: MAX_AGE,
+                    max_detector_side: 2,
+                },
+                || false,
+            )
+            .unwrap();
+        assert_eq!(observation.detector_image_size, (2, 2));
+        assert_eq!(observation.capture.unwrap().geometry.image_size, (5, 5));
+        let detection = &observation.frame.detections[0];
+        assert_eq!(
+            [detection.x, detection.y, detection.w, detection.h],
+            [-9.75, -6.0, 0.75, 0.5]
+        );
+        let StructuredValue::Record(record) = observation.record() else {
+            panic!("expected record")
+        };
+        assert_eq!(record["detectorImage"], json!({"width": 2, "height": 2}));
+        assert_eq!(
+            record["detections"][0]["normalizedBounds"],
+            json!({
+                "x": 2.25 / 3.5, "y": 0.8, "width": 0.75 / 3.5, "height": 0.2,
+            })
+        );
+    }
 
     fn stalled_stage(stall_capture: bool) {
         let (release, blocked) = mpsc::channel();

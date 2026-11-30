@@ -213,7 +213,7 @@ wire_blocks! {
         AskChoice { prompt: Value, list: String, name: String },
         WhenWebhook { path: Value, variable: String },
         DetectObjectsInWindow { pattern: Value, by: String, detector: Value, label: Value, confidence: Value, sort: String, results_list: String, count_variable: String, #[serde(default)] region: String },
-        ObserveWindow { pattern: Value, by: String, detector: Value, label: Value, confidence: Value, timeout: Value, max_age: Value, variable: String, #[serde(default)] region: String },
+        ObserveWindow { pattern: Value, by: String, detector: Value, label: Value, confidence: Value, timeout: Value, max_age: Value, #[serde(default, skip_serializing_if = "Option::is_none")] max_detector_side: Option<Value>, variable: String, #[serde(default)] region: String },
         WaitForDetection { pattern: Value, by: String, detector: Value, label: Value, confidence: Value, appear: bool, timeout: Value, #[serde(default)] region: String },
         AimStep { pattern: Value, by: String, target_x: Value, target_y: Value, gain: Value, max_step: Value, deadzone: Value },
         AimAtDetection { results_list: String, index: Value, gain: Value, max_step: Value, deadzone: Value, timeout: Value, settle_ms: Value, status_variable: String },
