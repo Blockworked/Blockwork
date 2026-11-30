@@ -24,6 +24,8 @@ maximum values in milliseconds for passing cases.
 | --- | --- |
 | Nominal | Open the native GTK export dialog, confirm its foreground title, invoke Commit once, then wait for and compare the file. The driver independently compares its bytes with the generated source. |
 | Wrong window | The intended dialog is visible in the background while a second window from the same process takes focus. Both offer Commit export. The macro reports the foreground mismatch. Neither window accepts Commit. |
+| Replaced window | After the authored title check, destroy the intended dialog and present a new dialog with the same title, process and Commit button. Release the workflow only after KWin and GTK confirm the replacement. The baseline case reproduces one Commit on the replacement and an output timeout. |
+| Exact reference probe | At the same boundary, send AT-SPI `DoAction(0)` to the original button's saved bus name and object path. Record the protocol reply and verify that neither dialog accepts Commit. The authored workflow ends at the barrier. |
 | Blocking dialog | The modal notice takes focus and its Acknowledge button becomes available. The macro acknowledges once, waits for the export dialog, checks focus again, and verifies the export. |
 | Expired blocker | The response becomes available after the bounded wait expires. The fixture stays up to observe the late cue. The macro issues no acknowledgement or export request. |
 | Cancel after acceptance | After GTK accepts Commit and the macro enters its output wait, the driver sets the existing stop flag. The runner exits before the scheduled file publication. The driver observes that the already accepted effect completes once. |
@@ -52,21 +54,81 @@ marker before the wait. Process cleanup is measured from the fixture's
 termination request to observed exit, following the deliberate observation
 period after the macro finishes.
 
-## Follow-up coverage
+## Target identity at the action boundary
 
-The macro checks a foreground title and then resolves an accessibility
-selector in a separate operation. Blockwork exposes the exact identity
-through its window API, while Native UI actions accept descriptive
-selectors. A shared binding that can be validated at the action boundary
-would cover a same-title replacement or focus change between the check and
-the action. The fixture observes IDs independently and exercises the
-same-app different-title case.
+In the replacement cases the saved macro logs a successful title check, then
+waits at a fixture barrier. The driver samples the original KWin UUID and
+AT-SPI tree, requests replacement on the private session bus, and waits for
+both the KWin focus event and GTK activation of the replacement. It records the
+new active UUID and AT-SPI tree before releasing the runner. This sequence
+makes the check-to-invoke change deterministic. The per-case `replacement`
+report records the two compositor IDs, both AT-SPI snapshots, the stale
+object states and, in the direct probe, the `DoAction` reply. GTK acceptance
+and file publication are scored independently of that reply.
+
+The ordinary Native UI block resolves its selector again at invocation.
+Once the original dialog disappears, the replacement is the sole match.
+The eventual output timeout comes after the replacement has already accepted
+the request.
+
+KWin's `internalId` identifies a compositor window. AT-SPI references identify
+objects by D-Bus name and object path. AT-SPI's `AccessibleId` is
+application-defined. The fixture's two GTK frames had distinct AT-SPI paths
+but shared a bus owner, window attributes, empty `AccessibleId` and identical
+reported screen extents. Both reported `Active` when sampled on their
+respective turns. The fixture controls which dialog is present during each
+sample. The interfaces inspected here expose no authoritative join from a
+native GTK Wayland frame to its KWin UUID. Blockwork's picker uses PID, name
+and title heuristics, which are insufficient for this binding. [KWin window
+identity](https://github.com/KDE/kwin/blob/v6.8.3/src/window.h#L349-L363),
+[AT-SPI Accessible interface](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Accessible.html),
+[GTK 3 window accessibility](https://github.com/GNOME/gtk/blob/gtk-3-24/gtk/a11y/gtkwindowaccessible.c#L293-L340).
+
+The retired GTK objects returned an empty state. The AT-SPI call to the
+retired button replied `true` while GTK recorded no Commit. In the tested
+2.62.2 ATK bridge, `DoAction` sends `true` before calling the toolkit and
+discards the toolkit's return value. Record a protocol reply separately
+from app acceptance and independently verified output. [ATK bridge
+implementation](https://github.com/GNOME/at-spi2-core/blob/2.62.2/atk-adaptor/adaptors/action-adaptor.c#L183-L205).
+
+### Measured results
+
+On KWin 6.8.3, GTK 3.24.52 and AT-SPI 2.62.2, all 70 cases passed (ten
+per scenario). The replacement accepted Commit in all ten baseline runs
+and the exact-reference probe reached neither dialog in all ten probe runs.
+Every probe received `true` from AT-SPI. Request-to-replacement acceptance
+was 7.7 ms median and 34.0 ms p95 and maximum, with up to 1.002 ms clock
+conversion uncertainty. After cancellation following GTK acceptance, the
+runner exited in 12.5 ms median and 14.6 ms maximum. The accepted export
+published once on each run after the runner exited.
+
+### Adapter contract
+
+- Start with an explicitly selected accessibility frame or a cooperating
+  provider that supplies an authoritative surface-to-frame binding. Keep a
+  run-scoped reference to the frame and element together with the bus session
+  and provider generation. A strict KWin guard requires a provider that can
+  supply and validate that binding. A selection made entirely through
+  accessibility can only promise accessibility-side identity.
+- Revalidate the exact references, ancestry, live and enabled state,
+  and any required foreground condition immediately before dispatch. Invalidate
+  on replacement, disconnect, uncertain ancestry or expiry, and require a
+  fresh bind. Treat process, title, bounds and focus timing as diagnostics.
+  Dispatch to the captured element reference without resolving the selector
+  again. Separate KWin and AT-SPI reads leave a race before toolkit dispatch.
+  Exact foreground authorization at acceptance requires mediation by the
+  authoritative effect provider.
+- Honor cancellation before dispatch. After dispatch, a timeout or stop may
+  leave acceptance unknown. Reconcile against app state or the expected
+  output before retrying, and let an acknowledged external effect finish
+  unless the app exposes its own cancellation.
+
+## Follow-up coverage
 
 The blocking case uses an authored branch and a timed wait. Runner
 cancellation interrupts that wait, and an accepted GTK request can still
-write its file. Cancellation while a native accessibility call is in
-flight, nested priority, restart and output reconciliation need separate
-cases. The baseline uses a custom GTK export dialog for one application.
-A file chooser, another application, visual-capture settings under load,
-and provider queue age or dropped observations require additional fixture
-coverage.
+write its file. Cancellation while an accessibility call is in flight,
+nested priority, restart and output reconciliation need separate cases. The
+benchmark uses one custom GTK export dialog. A native file chooser, another
+application, visual-capture settings under load, provider queue age and
+dropped observations require additional fixture coverage.

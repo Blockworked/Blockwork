@@ -43,7 +43,7 @@ impl RunReport {
             "source action was not correlated exactly once",
         );
         require(
-            count_event("decoy_commit_accepted") == 0,
+            scenario == Scenario::ReplacedWindow || count_event("decoy_commit_accepted") == 0,
             "decoy accepted a commit",
         );
         require(
@@ -90,6 +90,92 @@ impl RunReport {
                     }),
                     "intended export dialog did not open behind the decoy",
                 );
+            }
+            Scenario::ReplacedWindow | Scenario::ProbeReplacedWindow => {
+                let identities = self.replacement.as_ref().is_some_and(|replacement| {
+                    let original = focus_of(&self.events, EXPORT_TITLE);
+                    let decoy = self
+                        .events
+                        .iter()
+                        .filter_map(|event| event.focus.as_ref())
+                        .find(|focus| Some(&focus.id) == replacement.replacement_id.as_ref());
+                    original.zip(decoy).is_some_and(|(original, decoy)| {
+                        original.id == replacement.original_id
+                            && decoy.id != original.id
+                            && decoy.title == original.title
+                            && original.pid == self.target_pid
+                            && decoy.pid == original.pid
+                            && !original.app.is_empty()
+                            && decoy.app == original.app
+                    })
+                });
+                let atspi_distinct = self.replacement.as_ref().is_some_and(|replacement| {
+                    replacement.replacement_atspi.as_ref().is_some_and(|after| {
+                        let before = &replacement.original_atspi;
+                        before.frame != after.frame
+                            && before.button != after.button
+                            && before.frame_active
+                            && after.frame_active
+                    })
+                });
+                require(
+                    atspi_distinct,
+                    "AT-SPI did not expose distinct active frames and commit buttons",
+                );
+                let focus_gained = |surface| {
+                    self.events
+                        .iter()
+                        .find(|event| {
+                            event.event == "focus_gained"
+                                && event.surface.as_deref() == Some(surface)
+                        })
+                        .map(|event| event.received_mono_us)
+                };
+                let ordered = focus_gained("export")
+                    .zip(event_time(&self.events, "dialog_destroyed"))
+                    .zip(focus_gained("decoy"))
+                    .zip(
+                        self.replacement
+                            .as_ref()
+                            .and_then(|replacement| replacement.released_mono_us),
+                    )
+                    .is_some_and(|(((original, destroyed), decoy), release)| {
+                        original <= destroyed && destroyed <= decoy && decoy <= release
+                    });
+                require(
+                    identities && ordered,
+                    "window replacement was not independently observed across the action boundary",
+                );
+                if scenario == Scenario::ProbeReplacedWindow {
+                    require(
+                        self.outcome == "probe complete"
+                            && no_export
+                            && self.replacement.as_ref().is_some_and(|replacement| {
+                                replacement.invoke_original_button.is_some()
+                            }),
+                        "exact reference probe failed to complete without a GTK effect",
+                    );
+                } else {
+                    let acceptance_after_release = self
+                        .replacement
+                        .as_ref()
+                        .and_then(|replacement| replacement.released_mono_us)
+                        .zip(event_time(&self.events, "decoy_commit_accepted"))
+                        .is_some_and(|(release, accepted)| release <= accepted);
+                    require(
+                        self.outcome == "rejected"
+                            && self.phase == "wait output"
+                            && self.error.contains("Wait until: still false")
+                            && count_mark("export_title_checked") == 1
+                            && count_mark("request_commit") == 1
+                            && count_event("decoy_commit_accepted") == 1
+                            && count_event("commit_accepted") == 0
+                            && count_event("file_published") == 0
+                            && self.file.first_present_mono_us.is_none()
+                            && acceptance_after_release,
+                        "baseline did not reproduce a commit accepted by the replacement dialog",
+                    );
+                }
             }
             Scenario::BlockingDialog => {
                 require(
@@ -209,6 +295,11 @@ impl RunReport {
             "commit_request_to_accept",
             mark("request_commit"),
             target("commit_accepted"),
+        );
+        duration(
+            "commit_request_to_replacement_accept",
+            mark("request_commit"),
+            target("decoy_commit_accepted"),
         );
         duration(
             "commit_accept_to_file_publish",

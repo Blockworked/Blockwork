@@ -1,3 +1,4 @@
+mod atspi_evidence;
 mod evidence;
 
 use crate::workflow::*;
@@ -28,24 +29,38 @@ const SETTLE: Duration = Duration::from_millis(120);
 enum Scenario {
     Nominal,
     WrongWindow,
+    ReplacedWindow,
+    ProbeReplacedWindow,
     BlockingDialog,
     ExpiredBlocker,
     CancelAfterAccept,
 }
 
 impl Scenario {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Nominal,
         Self::WrongWindow,
+        Self::ReplacedWindow,
+        Self::ProbeReplacedWindow,
         Self::BlockingDialog,
         Self::ExpiredBlocker,
         Self::CancelAfterAccept,
     ];
 
+    fn route(self) -> CommitRoute {
+        match self {
+            Self::ReplacedWindow => CommitRoute::AfterReplacement,
+            Self::ProbeReplacedWindow => CommitRoute::ProbeOriginal,
+            _ => CommitRoute::Ordinary,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Nominal => "nominal",
             Self::WrongWindow => "wrong_window",
+            Self::ReplacedWindow => "replaced_window",
+            Self::ProbeReplacedWindow => "probe_replaced_window",
             Self::BlockingDialog => "blocking_dialog",
             Self::ExpiredBlocker => "expired_blocker",
             Self::CancelAfterAccept => "cancel_after_accept",
@@ -224,6 +239,99 @@ impl Target {
     }
 }
 
+#[derive(Serialize)]
+struct Replacement {
+    original_id: String,
+    replacement_id: Option<String>,
+    released_mono_us: Option<i64>,
+    original_atspi: atspi_evidence::Sample,
+    replacement_atspi: Option<atspi_evidence::Sample>,
+    original_frame_after_replacement: Option<String>,
+    original_button_after_replacement: Option<String>,
+    invoke_original_button: Option<std::result::Result<bool, String>>,
+}
+
+impl Replacement {
+    fn start(trace: &[TargetEvent], probe: &atspi_evidence::Probe) -> Result<Self> {
+        let original =
+            focus_of(trace, EXPORT_TITLE).ok_or("KWin has not seen the export dialog")?;
+        let active = window::resolve("", MatchBy::Any)?;
+        if active.id != original.id {
+            return Err("Original export dialog was not active at the boundary".into());
+        }
+        let original_atspi = probe.sample()?;
+        let result = Command::new("gdbus")
+            .args([
+                "call",
+                "--timeout",
+                "2",
+                "--session",
+                "--dest",
+                "org.blockwork.ExportFixture",
+                "--object-path",
+                "/ExportFixture",
+                "--method",
+                "org.blockwork.ExportFixture.Replace",
+            ])
+            .output()?;
+        if !result.status.success() {
+            return Err(format!(
+                "Fixture could not replace export dialog: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )
+            .into());
+        }
+        Ok(Self {
+            original_id: active.id,
+            replacement_id: None,
+            released_mono_us: None,
+            original_atspi,
+            replacement_atspi: None,
+            original_frame_after_replacement: None,
+            original_button_after_replacement: None,
+            invoke_original_button: None,
+        })
+    }
+
+    fn try_release(
+        &mut self,
+        trace: &[TargetEvent],
+        dir: &Path,
+        probe: &atspi_evidence::Probe,
+        route: CommitRoute,
+    ) -> Result<()> {
+        if self.released_mono_us.is_some() {
+            return Ok(());
+        }
+        let focused = trace.iter().any(|event| {
+            event.event == "focus_gained" && event.surface.as_deref() == Some("decoy")
+        });
+        let replacement = trace
+            .iter()
+            .filter_map(|event| event.focus.as_ref())
+            .find(|focus| focus.title == EXPORT_TITLE && focus.id != self.original_id);
+        if let (true, Some(replacement)) = (focused, replacement) {
+            let active = window::resolve("", MatchBy::Any)?;
+            if active.id != replacement.id {
+                return Err("Replacement export dialog was not active before release".into());
+            }
+            self.replacement_atspi = Some(probe.sample()?);
+            self.original_frame_after_replacement =
+                Some(probe.stale_state(&self.original_atspi.frame)?);
+            self.original_button_after_replacement =
+                Some(probe.stale_state(&self.original_atspi.button)?);
+            if route == CommitRoute::ProbeOriginal {
+                self.invoke_original_button =
+                    Some(probe.invoke_exact(&self.original_atspi.button)?);
+            }
+            self.replacement_id = Some(active.id);
+            self.released_mono_us = Some(monotonic_us());
+            fs::write(dir.join(BOUNDARY_RELEASE), "")?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Default, Serialize)]
 struct FileObservation {
     last_absent_mono_us: Option<i64>,
@@ -272,6 +380,7 @@ struct RunReport {
     target_stop_requested_mono_us: i64,
     target_stopped_mono_us: i64,
     file: FileObservation,
+    replacement: Option<Replacement>,
     events: Vec<TargetEvent>,
     macro_log: Vec<run_log::Entry>,
     latency_ms: BTreeMap<&'static str, f64>,
@@ -290,13 +399,17 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     let source = format!("Fixture report {}\nstatus=ready\n", uuid::Uuid::new_v4());
     fs::write(dir.join(SOURCE_FILE), &source)?;
     let document_path = dir.join("workflow.json");
-    config::write_macro_file(&document_path, &document(&dir))?;
+    let route = scenario.route();
+    config::write_macro_file(&document_path, &document(&dir, route))?;
     let document = config::read_macro_file(&document_path)?;
 
     let event_path = dir.join("target-events.tsv");
     let mut target = Target::spawn(binary, scenario, &dir)?;
     let source_window_id = target.await_source(&event_path)?;
     let target_pid = target.0.id();
+    let atspi_probe = (route != CommitRoute::Ordinary)
+        .then(atspi_evidence::Probe::new)
+        .transpose()?;
 
     let id = document.id.clone();
     blockwork_core::permissions::restrict(
@@ -326,11 +439,23 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     let output_path = dir.join(OUTPUT_FILE);
     let mut file = FileObservation::default();
     let mut stop_requested = None;
+    let mut replacement: Option<Replacement> = None;
     let mut settled_since = None;
     loop {
         target.check_alive()?;
         file.poll(&output_path)?;
         let trace = events(&event_path)?;
+        if let Some(probe) = &atspi_probe {
+            if let Some(replacement) = &mut replacement {
+                replacement.try_release(&trace, &dir, probe, route)?;
+            } else if run_log::snapshot()
+                .iter()
+                .any(|entry| entry.message == "export_title_checked")
+                && focus_of(&trace, EXPORT_TITLE).is_some()
+            {
+                replacement = Some(Replacement::start(&trace, probe)?);
+            }
+        }
         let accepted = event_time(&trace, "commit_accepted").is_some();
         if scenario == Scenario::CancelAfterAccept
             && accepted
@@ -403,6 +528,7 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
         target_stop_requested_mono_us: target_stop_requested,
         target_stopped_mono_us: target_stopped,
         file,
+        replacement,
         events,
         macro_log,
         latency_ms: BTreeMap::new(),

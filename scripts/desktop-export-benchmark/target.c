@@ -7,9 +7,14 @@ static char *source_path, *output_path;
 static FILE *events;
 static GtkWindow *source_window;
 static GtkWidget *blocker_button;
+static GtkWidget *export_dialog;
 
 static gboolean is_case(const char *name) {
     return g_str_equal(scenario, name);
+}
+
+static gboolean replaces_window(void) {
+    return is_case("replaced_window") || is_case("probe_replaced_window");
 }
 
 static void event(const char *name, const char *surface) {
@@ -19,15 +24,31 @@ static void event(const char *name, const char *surface) {
     }
 }
 
-static void focus_message(GDBusConnection *connection, const gchar *sender,
+static void show_decoy(void);
+
+static void fixture_message(GDBusConnection *connection, const gchar *sender,
                           const gchar *path, const gchar *interface, const gchar *method,
                           GVariant *parameters, GDBusMethodInvocation *invocation, gpointer data) {
     (void)connection;
     (void)sender;
     (void)path;
     (void)interface;
-    (void)method;
     (void)data;
+    if (g_str_equal(method, "Replace")) {
+        if (!replaces_window() || !export_dialog ||
+            !gtk_window_is_active(GTK_WINDOW(export_dialog))) {
+            g_dbus_method_invocation_return_error_literal(invocation, G_IO_ERROR,
+                G_IO_ERROR_FAILED, "The original export dialog is not active");
+            return;
+        }
+        event("replacement_requested", "export");
+        gtk_widget_destroy(export_dialog);
+        export_dialog = NULL;
+        event("dialog_destroyed", "export");
+        show_decoy();
+        g_dbus_method_invocation_return_value(invocation, NULL);
+        return;
+    }
     const char *id, *app, *title, *time, *pid;
     g_variant_get(parameters, "(&s&s&s&s&s)", &id, &app, &title, &time, &pid);
     if (fprintf(events, "%" G_GINT64_FORMAT "\tkwin_focus\t%s\t%s\t%s\t%s\t%s\n",
@@ -38,12 +59,12 @@ static void focus_message(GDBusConnection *connection, const gchar *sender,
 }
 
 static GDBusConnection *observe_kwin_focus(void) {
-    static const GDBusInterfaceVTable vtable = { .method_call = focus_message };
+    static const GDBusInterfaceVTable vtable = { .method_call = fixture_message };
     static const char xml[] =
         "<node><interface name='org.blockwork.ExportFixture'><method name='Focus'>"
         "<arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/>"
         "<arg type='s' direction='in'/><arg type='s' direction='in'/>"
-        "</method></interface></node>";
+        "</method><method name='Replace'/></interface></node>";
     g_autoptr(GError) error = NULL;
     GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &error);
     if (!bus)
@@ -104,34 +125,52 @@ static void export_response(GtkDialog *dialog, gint response, gpointer unused) {
 }
 
 static void decoy_commit(GtkButton *button, gpointer unused) {
-    (void)button;
     (void)unused;
-    event("decoy_commit_accepted", "decoy");
+    accepted(GTK_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(button))),
+        "decoy_commit_accepted", "decoy");
 }
 
-static void show_decoy(void) {
-    GtkWidget *decoy = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_title(GTK_WINDOW(decoy), "Other export document");
-    gtk_window_set_default_size(GTK_WINDOW(decoy), 350, 120);
-    GtkWidget *button = gtk_button_new_with_label("Commit export");
-    gtk_container_add(GTK_CONTAINER(decoy), button);
-    g_signal_connect(button, "clicked", G_CALLBACK(decoy_commit), NULL);
-    watch_focus(decoy, "decoy");
-    gtk_widget_show_all(decoy);
-    gtk_window_present(GTK_WINDOW(decoy));
-}
-
-static void show_export(void) {
+static GtkWidget *new_export_dialog(void) {
     GtkWidget *dialog = gtk_dialog_new_with_buttons("Export report", source_window,
         GTK_DIALOG_DESTROY_WITH_PARENT, "Commit export", GTK_RESPONSE_ACCEPT, NULL);
     GtkWidget *label = gtk_label_new("Destination: exported-report.txt");
     gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), label);
     gtk_window_set_default_size(GTK_WINDOW(dialog), 350, 120);
+    return dialog;
+}
+
+static void show_decoy(void) {
+    GtkWidget *decoy;
+    if (replaces_window()) {
+        decoy = new_export_dialog();
+    } else {
+        decoy = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+        gtk_window_set_title(GTK_WINDOW(decoy), "Other export document");
+    }
+    gtk_window_set_default_size(GTK_WINDOW(decoy), 350, 120);
+    GtkWidget *button;
+    if (GTK_IS_DIALOG(decoy)) {
+        button = gtk_dialog_get_widget_for_response(GTK_DIALOG(decoy), GTK_RESPONSE_ACCEPT);
+    } else {
+        button = gtk_button_new_with_label("Commit export");
+        gtk_container_add(GTK_CONTAINER(decoy), button);
+    }
+    g_signal_connect(button, "clicked", G_CALLBACK(decoy_commit), NULL);
+    watch_focus(decoy, "decoy");
+    gtk_widget_show_all(decoy);
+    event("dialog_shown", "decoy");
+    gtk_window_present(GTK_WINDOW(decoy));
+}
+
+static void show_export(void) {
+    GtkWidget *dialog = new_export_dialog();
     watch_focus(dialog, "export");
     g_signal_connect(dialog, "response", G_CALLBACK(export_response), NULL);
     if (is_case("wrong_window"))
         gtk_window_set_accept_focus(GTK_WINDOW(dialog), FALSE);
     gtk_widget_show_all(dialog);
+    if (replaces_window())
+        export_dialog = dialog;
     event("dialog_shown", "export");
     if (is_case("wrong_window"))
         show_decoy();
