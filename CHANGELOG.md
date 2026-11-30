@@ -58,6 +58,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - The "key held?" reporter records its key or combo with a click, like the Key block, instead of a text field.
 
 ### Fixed
+- Macro imports grant permissions only when you select them in the import review.
 - Toolbar buttons such as Hide sidebar work again with Qt 6.12.
 - Mouse button blocks set to Click register reliably: the button is held for 10 ms instead of being released in the same instant, which Linux dropped and games missed.
 - Dragging an operator right after typing into one of its fields no longer puts the old value back.

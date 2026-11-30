@@ -211,14 +211,20 @@ Item {
     readonly property var importReview: appState.import_review || null
     readonly property string importReviewKey: importReview ? JSON.stringify(importReview) : ""
     property var keepSettings: ({})
-    // Guarded abilities the user unticked; they'll ask when first used.
-    property var askFirst: ({})
+    // Guarded abilities the user explicitly allows during this review.
+    property var allowed: ({})
     onImportReviewKeyChanged: {
-        if (importReview) { keepSettings = ({}); askFirst = ({}); reviewDialog.open(); }
-        else reviewDialog.close();
+        if (importReview) {
+            keepSettings = ({});
+            allowed = ({});
+            reviewDialog.open();
+        } else {
+            reviewDialog.close();
+        }
     }
     AppDialog {
         id: reviewDialog
+        objectName: "macroImportReview"
         readonly property var caps: root.importReview ? root.importReview.capabilities : []
         readonly property var customSettings: root.importReview ? root.importReview.custom_settings : []
         readonly property var macroNames: root.importReview ? root.importReview.macros || [] : []
@@ -250,18 +256,23 @@ Item {
                     }
                     Text { anchors.verticalCenter: parent.verticalCenter; text: root.capabilityLabel(modelData); color: modelData.risky ? Theme.warning : Theme.text; font.pixelSize: 13 }
                     StitchCheckBox {
+                        objectName: "importPermission_" + modelData.kind
                         visible: modelData.guarded
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("allow without asking")
-                        checked: !root.askFirst[modelData.kind]
-                        onToggled: { const next = Object.assign({}, root.askFirst); next[modelData.kind] = !checked; root.askFirst = next; }
+                        checked: !!root.allowed[modelData.kind]
+                        onToggled: {
+                            const next = Object.assign({}, root.allowed);
+                            next[modelData.kind] = checked;
+                            root.allowed = next;
+                        }
                     }
                 }
             }
             Text {
                 visible: reviewDialog.caps.some(c => c.risky)
                 width: parent.width; wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 12
-                text: qsTr("Only import macros that run commands, go online, write files or read secrets from people you trust. Untick an ability to be asked the first time it's used; you can change this later in Macro settings.")
+                text: qsTr("Only import macros that run commands, go online, write files or read secrets from people you trust. You can change permissions later in Macro settings.")
             }
             Text {
                 visible: reviewDialog.notes.length > 0; topPadding: 6
@@ -292,7 +303,7 @@ Item {
         }
         onAccepted: root.invoke("confirm_import_macro", {
             keepSettings: root.keepSettings,
-            allow: caps.filter(c => c.guarded && !root.askFirst[c.kind]).map(c => c.kind)
+            allow: caps.filter(c => c.guarded && root.allowed[c.kind]).map(c => c.kind)
         })
         onRejected: root.invoke("cancel_import_macro")
     }

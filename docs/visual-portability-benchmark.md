@@ -206,3 +206,26 @@ requests, one for the v1 run and one after upgrading to v2. The bundle and
 both packs used container version 1. The installed settings in the bundle
 use macro format version 7. In all four trials the stopped provider returned
 a connection refusal and the runner recorded it as `providerError`.
+
+### App import and update
+
+A separate clean-profile check passed the generated files through Blockwork's
+app commands. The bundle review listed only the guarded screen capability.
+Accepting without selecting it created a fresh macro ID with no grants. The
+imported detector URL was empty. The pack settings command saved the local URL
+and changed minimum confidence to 75. Screen denial stopped the observation
+before capture and pointed to Macro settings > Permissions.
+
+The local v2 file review listed **Check relay dock** as a replacement. After
+confirming and reopening from disk, the same macro had v2, both edited settings
+and its prior screen grant. The app's manual run task used a synthetic frame
+and a loopback detector response. v1 and v2 each sent one PNG and reported one
+dock match. An empty detector URL pointed to the pack settings. Stopping the
+provider produced a connection refusal attributed to the observing block,
+`providerError` and zero matches.
+
+Qt Quick tests on Qt 6.12.1 exercised the import review's default and explicit
+grants. A separate offscreen check used the app's state snapshots to open the
+bundle review, v2 replacement review and reopened pack settings. Native file
+pickers, daemon startup and capture from a compositor window remain to be
+checked together.
