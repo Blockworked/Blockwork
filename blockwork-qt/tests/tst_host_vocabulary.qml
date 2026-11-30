@@ -49,11 +49,24 @@ Item {
             compare(BlockRegistry.iconFor("MoveMouse"), "move");
             compare(BlockRegistry.iconFor("WhenRan"), "play");
             compare(BlockRegistry.iconFor("If"), "git-branch");
-            const pulse = BlockRegistry.row("GamepadStickPulse");
-            compare(pulse.head.find(piece => piece.key === "duration").kind, "value");
-            const guard = pulse.head.find(piece => piece.key === "guard_observation");
-            compare(guard.decode(undefined), "off");
-            compare(guard.encode("on"), true);
+            for (const type of ["GamepadButtonPulse", "GamepadStickPulse", "GamepadTriggerPulse"]) {
+                const pulse = BlockRegistry.row(type);
+                compare(pulse.head.find(piece => piece.key === "duration").field, "WaitDuration");
+                const guard = pulse.head.find(piece => piece.key === "guard_observation");
+                compare(guard.decode(undefined), "off");
+                compare(guard.encode("on"), true);
+                compare(BlockRegistry.prefab(type).duration.value, 100);
+            }
+            const buttonPulse = BlockRegistry.prefab("GamepadButtonPulse");
+            compare(buttonPulse.button, "South");
+            compare(buttonPulse.guard_observation, true);
+            const triggerPulse = BlockRegistry.prefab("GamepadTriggerPulse");
+            compare(triggerPulse.left, true);
+            compare(triggerPulse.amount.value, 1);
+            compare(triggerPulse.guard_observation, true);
+            const triggerRow = BlockRegistry.row("GamepadTriggerPulse");
+            compare(triggerRow.head.find(piece => piece.key === "amount").field, "GamepadTriggerValue");
+            compare(triggerRow.head.find(piece => piece.key === "left").encode("right"), false);
             const scope = BlockRegistry.row("RunWithin");
             compare(scope.mouths, ["body"]);
             compare(scope.head.find(piece => piece.key === "duration").kind, "value");

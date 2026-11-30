@@ -106,6 +106,13 @@ pub enum InstructionKind {
         button: GamepadButton,
         direction: Direction,
     },
+    /// Briefly holds one button under a standalone controller lease.
+    GamepadButtonPulse {
+        button: GamepadButton,
+        duration: Value,
+        #[serde(default, skip_serializing_if = "is_false")]
+        guard_observation: bool,
+    },
     GamepadStick {
         stick: GamepadStick,
         x: Value,
@@ -122,6 +129,14 @@ pub enum InstructionKind {
     GamepadTrigger {
         left: bool,
         amount: Value,
+    },
+    /// Briefly holds one trigger under a standalone controller lease.
+    GamepadTriggerPulse {
+        left: bool,
+        amount: Value,
+        duration: Value,
+        #[serde(default, skip_serializing_if = "is_false")]
+        guard_observation: bool,
     },
     ResetGamepad,
     /// A coalesced change to a freshly resolved accessible element property.

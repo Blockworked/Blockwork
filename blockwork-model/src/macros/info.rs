@@ -150,9 +150,11 @@ impl InstructionKind {
             | K::TouchGesture { .. }
             | K::TouchSequence { .. }
             | K::GamepadButton { .. }
+            | K::GamepadButtonPulse { .. }
             | K::GamepadStick { .. }
             | K::GamepadStickPulse { .. }
             | K::GamepadTrigger { .. }
+            | K::GamepadTriggerPulse { .. }
             | K::ResetGamepad => of(Input, &["input"]),
             K::WaitForKey { .. } | K::ReadKeys { .. } | K::WithInputBlocked { .. } => {
                 of(Control, &["input"])

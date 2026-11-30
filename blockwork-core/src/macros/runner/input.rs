@@ -1,6 +1,7 @@
 //! The input blocks: typing, keys, mouse buttons, moves and scrolls.
 
 use super::*;
+use crate::input::gamepad::{GamepadState, GamepadStick};
 
 /// In a combo, plain Shift means the left one.
 fn normalize_modifier_key(key: MacroKey) -> MacroKey {
@@ -272,7 +273,6 @@ pub(super) fn run_extended(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> 
         ins.kind,
         InstructionKind::GamepadButton { .. }
             | InstructionKind::GamepadStick { .. }
-            | InstructionKind::GamepadStickPulse { .. }
             | InstructionKind::GamepadTrigger { .. }
             | InstructionKind::ResetGamepad
     ) {
@@ -375,81 +375,148 @@ pub(super) fn run_extended(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> 
     )
 }
 
-fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), String> {
-    use crate::input::gamepad::GamepadStick;
+pub(super) fn is_gamepad_pulse(kind: &InstructionKind) -> bool {
+    matches!(
+        kind,
+        InstructionKind::GamepadButtonPulse { .. }
+            | InstructionKind::GamepadStickPulse { .. }
+            | InstructionKind::GamepadTriggerPulse { .. }
+    )
+}
+
+pub(super) fn run_gamepad_pulse(
+    kind: &InstructionKind,
+    ctx: &mut ExecCtx,
+    depth: u32,
+) -> Result<(), String> {
+    require_controller_clock()?;
+    if ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active()) {
+        return Err(
+            "A controller pulse needs its own lease; end held controller input first".into(),
+        );
+    }
+    let mut state = GamepadState::default();
+    let (duration, guard_observation) = match kind {
+        InstructionKind::GamepadButtonPulse {
+            button,
+            duration,
+            guard_observation,
+        } => {
+            state.buttons.insert(*button);
+            (duration, *guard_observation)
+        }
+        InstructionKind::GamepadStickPulse {
+            stick,
+            x,
+            y,
+            duration,
+            guard_observation,
+        } => {
+            let (x, y) = stick_position(ctx, depth, x, y)?;
+            set_stick(&mut state, *stick, x, y);
+            (duration, *guard_observation)
+        }
+        InstructionKind::GamepadTriggerPulse {
+            left,
+            amount,
+            duration,
+            guard_observation,
+        } => {
+            set_trigger(&mut state, *left, trigger_amount(ctx, depth, amount)?);
+            (duration, *guard_observation)
+        }
+        _ => unreachable!("only controller pulse blocks use bounded controller output"),
+    };
+    let duration =
+        Duration::from_secs_f64(controller_number(ctx, depth, duration, 1.0, 1000.0)? / 1000.0);
+    let (focus, observed_until) = if guard_observation {
+        let (_, worker) = ctx
+            .observation
+            .as_mut()
+            .ok_or("Observe the window before pulsing the controller")?;
+        let (fresh_until, check) = worker.focus_check()?;
+        let stop = &ctx.stop_flag;
+        let budget = ctx
+            .deadline
+            .within(Deadline::at(fresh_until))
+            .limit()
+            .unwrap();
+        let guard = crate::input::focus_guard::FocusGuard::arm(check, budget, || {
+            stop.as_ref().is_some_and(stop_requested)
+        })?;
+        (Some(guard), Deadline::at(fresh_until))
+    } else {
+        (None, Deadline::unbounded())
+    };
+    let cancelled = || {
+        ctx.stop_flag.as_ref().is_some_and(stop_requested)
+            || crate::macros::debug::is_paused(&ctx.source.macro_id)
+            || !crate::config::load_settings()
+                .virtual_gamepad_enabled
+                .unwrap_or(false)
+    };
+    crate::input::virtual_gamepad::pulse(
+        Arc::clone(&ctx.emulator),
+        state,
+        observed_until
+            .within(Deadline::at(Instant::now() + duration))
+            .limit()
+            .unwrap(),
+        ctx.deadline,
+        focus.as_ref().map(|guard| &guard.state),
+        cancelled,
+    )
+}
+
+fn require_controller_clock() -> Result<(), String> {
     if host_clock::enabled() {
         return Err(
             "Virtual controller output is unsupported by the synchronous host clock".into(),
         );
     }
-    let number = |ctx: &mut ExecCtx, value: &Value, min: f64, max: f64| -> Result<f64, String> {
-        let value = ctx.resolve(value, depth)?.eval_number()?;
-        if !value.is_finite() || value < min || value > max {
-            return Err(format!("Controller value must be {min} to {max}"));
-        }
-        Ok(value)
-    };
-    let stick_position = |ctx: &mut ExecCtx, x: &Value, y: &Value| -> Result<_, String> {
-        Ok((
-            (number(ctx, x, -1.0, 1.0)? * 32767.0).round() as i16,
-            (number(ctx, y, -1.0, 1.0)? * 32767.0).round() as i16,
-        ))
-    };
-    if let InstructionKind::GamepadStickPulse {
-        stick,
-        x,
-        y,
-        duration,
-        guard_observation,
-    } = &ins.kind
-    {
-        if ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active()) {
-            return Err(
-                "A controller pulse needs its own lease; end held controller input first".into(),
-            );
-        }
-        let (x, y) = stick_position(ctx, x, y)?;
-        let duration = Duration::from_secs_f64(number(ctx, duration, 1.0, 1000.0)? / 1000.0);
-        let mut state = crate::input::gamepad::GamepadState::default();
-        set_stick(&mut state, *stick, x, y);
-        let (focus, observed_until) = if *guard_observation {
-            let (_, worker) = ctx
-                .observation
-                .as_mut()
-                .ok_or("Observe the window before pulsing the controller")?;
-            let (fresh_until, check) = worker.focus_check()?;
-            let stop = &ctx.stop_flag;
-            let budget = ctx
-                .deadline
-                .within(Deadline::at(fresh_until))
-                .limit()
-                .unwrap();
-            let guard = crate::input::focus_guard::FocusGuard::arm(check, budget, || {
-                stop.as_ref().is_some_and(stop_requested)
-            })?;
-            (Some(guard), Deadline::at(fresh_until))
-        } else {
-            (None, Deadline::unbounded())
-        };
-        let cancelled = || {
-            ctx.stop_flag.as_ref().is_some_and(stop_requested)
-                || crate::macros::debug::is_paused(&ctx.source.macro_id)
-                || !crate::config::load_settings()
-                    .virtual_gamepad_enabled
-                    .unwrap_or(false)
-        };
-        return crate::input::virtual_gamepad::pulse(
-            Arc::clone(&ctx.emulator),
-            state,
-            observed_until
-                .within(Deadline::at(Instant::now() + duration))
-                .limit()
-                .unwrap(),
-            ctx.deadline,
-            focus.as_ref().map(|guard| &guard.state),
-            cancelled,
-        );
+    Ok(())
+}
+
+fn controller_number(
+    ctx: &mut ExecCtx,
+    depth: u32,
+    value: &Value,
+    min: f64,
+    max: f64,
+) -> Result<f64, String> {
+    let value = ctx.resolve(value, depth)?.eval_number()?;
+    if !value.is_finite() || value < min || value > max {
+        return Err(format!("Controller value must be {min} to {max}"));
     }
+    Ok(value)
+}
+
+fn stick_position(
+    ctx: &mut ExecCtx,
+    depth: u32,
+    x: &Value,
+    y: &Value,
+) -> Result<(i16, i16), String> {
+    Ok((
+        (controller_number(ctx, depth, x, -1.0, 1.0)? * 32767.0).round() as i16,
+        (controller_number(ctx, depth, y, -1.0, 1.0)? * 32767.0).round() as i16,
+    ))
+}
+
+fn trigger_amount(ctx: &mut ExecCtx, depth: u32, amount: &Value) -> Result<u16, String> {
+    Ok((controller_number(ctx, depth, amount, 0.0, 1.0)? * 1023.0).round() as u16)
+}
+
+fn set_trigger(state: &mut GamepadState, left: bool, value: u16) {
+    if left {
+        state.left_trigger = value;
+    } else {
+        state.right_trigger = value;
+    }
+}
+
+fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), String> {
+    require_controller_clock()?;
     enum Update {
         Button(crate::input::gamepad::GamepadButton, Direction),
         Stick(GamepadStick, i16, i16),
@@ -461,13 +528,12 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
             Update::Button(*button, direction.clone())
         }
         InstructionKind::GamepadStick { stick, x, y } => {
-            let (x, y) = stick_position(ctx, x, y)?;
+            let (x, y) = stick_position(ctx, depth, x, y)?;
             Update::Stick(*stick, x, y)
         }
-        InstructionKind::GamepadTrigger { left, amount } => Update::Trigger(
-            *left,
-            (number(ctx, amount, 0.0, 1.0)? * 1023.0).round() as u16,
-        ),
+        InstructionKind::GamepadTrigger { left, amount } => {
+            Update::Trigger(*left, trigger_amount(ctx, depth, amount)?)
+        }
         InstructionKind::ResetGamepad => Update::Reset,
         _ => return Ok(()),
     };
@@ -485,8 +551,7 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
             state.buttons.insert(button);
         }
         Update::Stick(stick, x, y) => set_stick(&mut state, stick, x, y),
-        Update::Trigger(true, value) => state.left_trigger = value,
-        Update::Trigger(false, value) => state.right_trigger = value,
+        Update::Trigger(left, value) => set_trigger(&mut state, left, value),
         Update::Reset => state = Default::default(),
     }
     if ctx.gamepad.as_ref().is_some_and(|lease| !lease.is_active()) {
@@ -526,18 +591,13 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
     Ok(())
 }
 
-fn set_stick(
-    state: &mut crate::input::gamepad::GamepadState,
-    stick: crate::input::gamepad::GamepadStick,
-    x: i16,
-    y: i16,
-) {
+fn set_stick(state: &mut GamepadState, stick: GamepadStick, x: i16, y: i16) {
     match stick {
-        crate::input::gamepad::GamepadStick::Left => {
+        GamepadStick::Left => {
             state.left_x = x;
             state.left_y = y;
         }
-        crate::input::gamepad::GamepadStick::Right => {
+        GamepadStick::Right => {
             state.right_x = x;
             state.right_y = y;
         }

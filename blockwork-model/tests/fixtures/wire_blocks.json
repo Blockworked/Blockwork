@@ -1234,6 +1234,13 @@
   "direction": "Press"
  },
  {
+  "type": "GamepadButtonPulse",
+  "id": "gamepadbuttonpulse",
+  "button": "South",
+  "duration": {"kind": "Number", "value": 100},
+  "guard_observation": true
+ },
+ {
   "type": "GamepadStick",
   "id": "gamepadstick",
   "stick": "Left",
@@ -1263,6 +1270,14 @@
    "kind": "Number",
    "value": 0.5
   }
+ },
+ {
+  "type": "GamepadTriggerPulse",
+  "id": "gamepadtriggerpulse",
+  "left": true,
+  "amount": {"kind": "Number", "value": 0.5},
+  "duration": {"kind": "Number", "value": 100},
+  "guard_observation": true
  },
  {
   "type": "ResetGamepad",

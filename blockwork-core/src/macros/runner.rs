@@ -1254,10 +1254,10 @@ fn run_block_on_schedule(
                 }
             }
             Role::Input => {
-                if matches!(ins.kind, InstructionKind::GamepadStickPulse { .. }) {
+                if input::is_gamepad_pulse(&ins.kind) {
                     let result = match &ctx.input_unavailable {
                         Some(reason) => Err(reason.clone()),
-                        None => input::run_extended(ins, ctx, depth),
+                        None => input::run_gamepad_pulse(&ins.kind, ctx, depth),
                     };
                     if let Err(error) = result {
                         ctx.error_block = ins.id.clone();
@@ -1320,8 +1320,7 @@ fn supports_deadline(kind: &InstructionKind) -> bool {
             | K::SetVariable(..)
             | K::ChangeVariable(..)
             | K::ObserveWindow { .. }
-            | K::GamepadStickPulse { .. }
-    )
+    ) || input::is_gamepad_pulse(kind)
 }
 
 /// `make_backend`, or an `UnavailableBackend` when there is none, so macros

@@ -67,6 +67,23 @@ One strand owns the virtual gamepad at a time. When that strand stops, is
 paused, fails to send, or the setting is turned off, every button is
 released and every stick and trigger is centered.
 
+Use a **pulse controller button**, **pulse controller stick** or
+**pulse controller trigger** block for a standalone action of 1 to 1,000 ms
+inside **Run within**. A trigger amount of 0 is released and 1 is fully
+pressed. Each pulse takes its own lease and waits for the backend to
+acknowledge neutral before the strand continues. If cleanup stalls, the
+lease stays reserved until the backend finishes resetting.
+
+New button and trigger pulses default to **observed window focused** in the
+editor. Place a fresh **Observe Window** before each guarded pulse. The pulse
+consumes that result and stops if the observation expires or the target's
+focus can no longer be verified.
+
+Linux checks cancellation and expiry immediately before submitting a bounded
+controller frame. If a write has already entered the kernel, cleanup waits
+for it to return. The controller stays reserved until the backend
+acknowledges neutral.
+
 ## Recording
 
 With **Record controller input** on (Recording settings, needs controller

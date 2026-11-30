@@ -107,7 +107,8 @@ fn write_state(state: &GamepadState, guard: Option<&GamepadWriteGuard<'_>>) -> R
     ] {
         events.push(InputEvent::new(EventType::ABSOLUTE.0, axis.0, value));
     }
-    if guard.is_some() {
+    let bounded = guard.is_some_and(|guard| guard.expires_at().is_some());
+    if bounded {
         events.push(InputEvent::new(
             EventType::SYNCHRONIZATION.0,
             SynchronizationCode::SYN_REPORT.0,
@@ -124,6 +125,9 @@ fn write_state(state: &GamepadState, guard: Option<&GamepadWriteGuard<'_>>) -> R
     let fd = device.as_raw_fd();
     let len = std::mem::size_of_val(events.as_slice());
     let _submission = guard.authorize()?;
+    if !bounded {
+        return device.emit(&events).map_err(|e| e.to_string());
+    }
     // InputEvent has the kernel layout. Submit the entire frame once, including SYN_REPORT.
     let written = unsafe { libc::write(fd, events.as_ptr().cast(), len) };
     if written < 0 {

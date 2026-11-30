@@ -237,7 +237,7 @@ QtObject {
             "WhenScreenLock", "WhenNetwork", "WhenUsb"] },
         { category: "input", title: qsTr("Keyboard"), items: ["Text", "PasteText", "Key", "KeyHeld", "WaitForKey", "ReadKeys"] },
         { category: "input", title: qsTr("Blocking input"), items: ["WithInputBlocked"] },
-        { category: "input", title: qsTr("Controller input"), items: ["GamepadConnected", "GamepadButtonDown", "GamepadAxisValue", "GamepadButton", "GamepadStick", "GamepadStickPulse", "GamepadTrigger", "ResetGamepad"] },
+        { category: "input", title: qsTr("Controller input"), items: ["GamepadConnected", "GamepadButtonDown", "GamepadAxisValue", "GamepadButton", "GamepadButtonPulse", "GamepadStick", "GamepadStickPulse", "GamepadTrigger", "GamepadTriggerPulse", "ResetGamepad"] },
         { category: "system", title: qsTr("Native UI"), items: ["WhenNativeUiChanged", "NativeUiAction", "NativeUiExists", "NativeUiEnabled", "NativeUiText", "NativeUiValue"] },
         { category: "input", title: qsTr("Touch"), items: ["TouchGesture", "TouchSequence"] },
         { category: "input", title: qsTr("Mouse"), items: ["Button", "MoveMouse", "Scroll", "MousePosition"] },
@@ -509,6 +509,14 @@ QtObject {
     // Keyboard and mouse.
     function inputRows(p) {
         const { label, value, direction, keyValue } = p;
+        const triggerSide = {kind: "dropdown", key: "left",
+            options: choices([["left", qsTr("left")], ["right", qsTr("right")]]),
+            encode: v => v === "left", decode: v => v ? "left" : "right"};
+        const pulseOptions = [
+            label(qsTr("for up to")), value("WaitDuration", "duration"), label(qsTr("ms")),
+            {kind: "dropdown", key: "guard_observation", options: choices([["off", qsTr("any window")], ["on", qsTr("observed window focused")]]),
+                encode: v => v === "on", decode: v => v ? "on" : "off"}
+        ];
         return {
             Text: {
                 head: [label(qsTr("Text")), value("TextValue", "text")],
@@ -524,14 +532,15 @@ QtObject {
                 }]
             },
             GamepadButton:{icon:"gamepad-2",head:[label(qsTr("virtual controller button")),{kind:"dropdown",key:"button",options:gamepadButtonOptions},direction([["Click",qsTr("click")],["Press",qsTr("press")],["Release",qsTr("release")]])]},
+            GamepadButtonPulse: {icon: "gamepad-2", head: [label(qsTr("pulse controller button")),
+                {kind: "dropdown", key: "button", options: gamepadButtonOptions}, ...pulseOptions]},
             GamepadStick:{icon:"gamepad-2",head:[label(qsTr("virtual controller stick")),{kind:"dropdown",key:"stick",options:choices([["Left",qsTr("left")],["Right",qsTr("right")]])},label("x"),value("GamepadX","x"),label("y"),value("GamepadY","y")]},
             GamepadStickPulse: {icon: "gamepad-2", head: [label(qsTr("pulse controller stick")),
                 {kind: "dropdown", key: "stick", options: choices([["Left", qsTr("left")], ["Right", qsTr("right")]])},
-                label("x"), value("GamepadX", "x"), label("y"), value("GamepadY", "y"),
-                label(qsTr("for up to")), value("WaitDuration", "duration"), label(qsTr("ms")),
-                {kind: "dropdown", key: "guard_observation", options: choices([["off", qsTr("any window")], ["on", qsTr("observed window focused")]]),
-                    encode: v => v === "on", decode: v => v ? "on" : "off"}]},
-            GamepadTrigger:{icon:"gamepad-2",head:[label(qsTr("virtual controller trigger")),{kind:"dropdown",key:"left",options:choices([["left",qsTr("left")],["right",qsTr("right")]]),encode:v=>v==="left",decode:v=>v ? "left" : "right"},value("GamepadTriggerValue","amount")]},
+                label("x"), value("GamepadX", "x"), label("y"), value("GamepadY", "y"), ...pulseOptions]},
+            GamepadTrigger: {icon: "gamepad-2", head: [label(qsTr("virtual controller trigger")), triggerSide, value("GamepadTriggerValue", "amount")]},
+            GamepadTriggerPulse: {icon: "gamepad-2", head: [label(qsTr("pulse controller trigger")), triggerSide,
+                value("GamepadTriggerValue", "amount"), ...pulseOptions]},
             ResetGamepad:{icon:"gamepad-2",head:[label(qsTr("reset virtual controller"))]},
             TouchGesture: {icon: "hand", head: [label(qsTr("touch")),
                 {kind: "dropdown", key: "gesture", options: choices([["Tap", qsTr("tap")], ["LongPress", qsTr("long press")], ["Swipe", qsTr("swipe")], ["Pinch", qsTr("pinch")], ["Rotate", qsTr("rotate")]])},
@@ -921,9 +930,11 @@ QtObject {
         });
         BlockRegistry.registerPrefabs({
             GamepadButton:{button:"South",direction:"Click"},
+            GamepadButtonPulse: {button: "South", duration: numberValue(100), guard_observation: true},
             GamepadStick:{stick:"Left",x:numberValue(0),y:numberValue(0)},
             GamepadStickPulse: {stick: "Left", x: numberValue(0), y: numberValue(0), duration: numberValue(100)},
             GamepadTrigger:{left:true,amount:numberValue(0)},
+            GamepadTriggerPulse: {left: true, amount: numberValue(1), duration: numberValue(100), guard_observation: true},
             WhenNativeUiChanged:{selector:textValue("scope=Focused;name=Save;role=push button"),property:"Enabled"},
             WhenGamepadButton:{controller:textValue(""),button:"South",pressed:true},
             WhenGamepadConnection:{controller:textValue(""),connected:true},

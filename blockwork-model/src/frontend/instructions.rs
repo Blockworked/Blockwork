@@ -149,9 +149,11 @@ wire_blocks! {
     }
     named {
         GamepadButton {button:GamepadButton,direction:Direction},
+        GamepadButtonPulse {button:GamepadButton,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
         GamepadStick {stick:GamepadStick,x:Value,y:Value},
         GamepadStickPulse {stick:GamepadStick,x:Value,y:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
         GamepadTrigger {left:bool,amount:Value},
+        GamepadTriggerPulse {left:bool,amount:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
         WhenNativeUiChanged {selector:Value,property:UiProperty},
         WhenGamepadButton {controller:Value,button:GamepadButton,pressed:bool},
         WhenGamepadConnection {controller:Value,connected:bool},

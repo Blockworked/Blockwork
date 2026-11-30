@@ -314,6 +314,7 @@ pub(crate) fn slots_mut<'a>(
         }
         InstructionKind::PasteText(v) => f(F::PasteValue, v, Any),
         InstructionKind::WhenApp { pattern, .. } => f(F::AppPattern, pattern, Any),
+        InstructionKind::GamepadButtonPulse { duration, .. } => f(F::WaitDuration, duration, Any),
         InstructionKind::GamepadStick { x, y, .. } => {
             f(F::GamepadX, x, Any);
             f(F::GamepadY, y, Any);
@@ -324,6 +325,12 @@ pub(crate) fn slots_mut<'a>(
             f(F::WaitDuration, duration, Any);
         }
         InstructionKind::GamepadTrigger { amount, .. } => f(F::GamepadTriggerValue, amount, Any),
+        InstructionKind::GamepadTriggerPulse {
+            amount, duration, ..
+        } => {
+            f(F::GamepadTriggerValue, amount, Any);
+            f(F::WaitDuration, duration, Any);
+        }
         InstructionKind::WhenGamepadButton { controller, .. }
         | InstructionKind::WhenGamepadConnection { controller, .. } => {
             f(F::GamepadController, controller, Any)

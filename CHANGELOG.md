@@ -20,6 +20,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - When system starts header: runs once per login when Start at system startup is on ([docs](docs/system-startup.md)).
 - Touch gesture and touch paths blocks, with a multi-finger path editor; Linux (experimental) and Windows ([docs](docs/touch.md)).
 - Physical controller triggers and reporters, and on Linux a virtual controller for playback ([docs](docs/controllers.md)).
+- Controller button and trigger pulses support Run within and can require the observed window to stay focused.
 - Native UI automation on Linux and Windows: read and control other apps' buttons, fields and sliders by selector. Pick an element by pointing at it on screen, or search a list ([docs](docs/native-ui.md)).
 - Recording can include touchscreen gestures and a controller, and opens a review before the blocks are added ([docs](docs/recording.md)).
 - In window block: runs its blocks aimed at one window, in the background on Windows, macOS, and KDE Plasma with the new Blockwork KWin plugin (your keyboard, mouse and focus stay yours), or by bringing it to front anywhere else ([docs](docs/background-input.md)).

@@ -3216,6 +3216,26 @@
         <source>Recording target</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="517"/>
+        <source>any window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="517"/>
+        <source>observed window focused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="535"/>
+        <source>pulse controller button</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockCatalog.qml" line="542"/>
+        <source>pulse controller trigger</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>BlockDefinitionEditor</name>
@@ -4924,6 +4944,16 @@
     <message>
         <location filename="../qml/BlockHelp.qml" line="135"/>
         <source>Runs at a time of day, every day, week, month or year (local time). Click the time to pick it, or drop a reporter there that gives a time like 09:30. A monthly day that a month doesn&apos;t have, like the 31st, skips that month.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="127"/>
+        <source>Presses a virtual controller button for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. The pulse stops if focus is lost or cannot be verified.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/BlockHelp.qml" line="131"/>
+        <source>Holds a virtual controller trigger at an amount from 0 to 1 for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. The pulse stops if focus is lost or cannot be verified.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
