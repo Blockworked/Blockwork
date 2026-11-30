@@ -84,6 +84,21 @@ pub(super) fn sustained_delivery(detector: &str) -> Macro {
     document(detector, true)
 }
 
+pub(super) fn observe_sign(detector: Value, label: Value, confidence: Value, variable: &str) -> K {
+    K::ObserveWindow {
+        pattern: Value::text(TITLE),
+        by: "Exact".into(),
+        detector,
+        label,
+        confidence,
+        timeout: number(225.0),
+        max_age: number(225.0),
+        max_detector_side: Some(number(256.0)),
+        variable: variable.into(),
+        region: String::new(),
+    }
+}
+
 fn document(detector: &str, sustained: bool) -> Macro {
     let detections = field(var(OBSERVATION), "detections");
     let length = op(
@@ -94,18 +109,12 @@ fn document(detector: &str, sustained: bool) -> Macro {
         Op::from_name("StructuredListItem"),
         vec![number(1.0), detections],
     );
-    let mut route = vec![K::ObserveWindow {
-        pattern: Value::text(TITLE),
-        by: "Exact".into(),
-        detector: Value::text(detector),
-        label: Value::text(""),
-        confidence: number(50.0),
-        timeout: number(225.0),
-        max_age: number(225.0),
-        max_detector_side: Some(number(256.0)),
-        variable: OBSERVATION.into(),
-        region: String::new(),
-    }];
+    let mut route = vec![observe_sign(
+        Value::text(detector),
+        Value::text(""),
+        number(50.0),
+        OBSERVATION,
+    )];
     if sustained {
         let observation_field = |name| field(var(OBSERVATION), name);
         route.push(K::IfElse {

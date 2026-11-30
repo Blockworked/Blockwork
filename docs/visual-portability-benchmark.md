@@ -145,3 +145,64 @@ These are observations from a short isolated fixture run.
 
 The fresh-run relay and the original timed-cue benchmark passed all three
 cases each. The original authored pulse and steering checks also passed.
+
+## Portable dock check
+
+This fixture packages the relay's dock-sign observation as **Check relay
+dock**. It uses the relay glyph detector, the production localhost PNG
+request and detection response, and the runner's
+`blockwork.observation.v1` record. Run it on Linux with the Rust toolchain
+and the normal native Blockwork build dependencies. It binds a private
+temporary profile and loopback detector and supplies a synthetic
+256×144 relay frame. It needs no compositor session or controller device.
+
+```sh
+cargo build --locked -p blockwork-core --example reactive_route_fixture
+out=$(mktemp -d)
+target/debug/examples/reactive_route_fixture --portable-relay-pack "$out/artifacts" > "$out/report.json"
+```
+
+The fixture writes three native files. `relay-dock.blockwork` carries the
+manual-run entry, the installed v1 pack and its initial settings.
+`relay-dock-v1.blockpack` carries the custom block body and its settings
+interface. `relay-dock-v2.blockpack` keeps the same pack and block IDs and
+changes the shipped minimum confidence from 50 to 60.
+
+The headless import uses the same bundle reader, disk persistence,
+capability scan, pack merge and strand runner as the app. It creates a
+fresh macro ID, leaves the imported macro restricted, binds the detector
+URL in the destination profile and changes minimum confidence to 75. It
+reloads the saved macro for each run. The same profile exercises:
+
+- Detector URL unset. The block reports the missing setting before trying
+  to capture a frame.
+- Screen access withheld. **Run within** refuses the observation at the
+  block before any capture or provider request.
+- Screen access granted. The provider identifies the dock sign in the
+  uploaded frame and the saved workflow logs one match.
+- A v2 pack merge into the installed macro. Both user settings survive
+  the merge and disk reload, and the updated block runs.
+- Local detector stopped. The observation yields `providerError` and
+  zero matches, with a connection failure attributed to the observing
+  block in the same run log.
+
+A block pack exports selected custom block bodies and custom block
+dependencies. Its reader drops any entry strands. A macro bundle carries
+runnable macro graphs, including installed pack bodies and settings.
+Bundle imports create new macro IDs. Upgrade the existing workflow by
+installing its v2 block pack into that macro.
+
+Neither format has a provider manifest, package-level permission grants,
+asset installation, provider protocol negotiation, or automatic workflow
+upgrades. The required `screen` capability comes from the block scan.
+The built-in HTTP detector permits loopback URLs only, has no redirect
+or proxy support and uses the block's screen grant. The fixture wires its
+own detector URL after import. It exercises the headless install path,
+with a fixture frame source in place of window resolution and without
+the graphical review dialogs.
+
+Four clean-profile trials passed all five cases. Each trial sent two PNG
+requests, one for the v1 run and one after upgrading to v2. The bundle and
+both packs used container version 1. The installed settings in the bundle
+use macro format version 7. In all four trials the stopped provider returned
+a connection refusal and the runner recorded it as `providerError`.

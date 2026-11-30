@@ -1,6 +1,7 @@
 //! Qualify the saved control blocks in a second external visual environment.
 
 mod graphics;
+pub(super) mod portable_pack;
 mod scene;
 pub(super) mod sustained;
 mod workflow;

@@ -41,12 +41,17 @@ impl Drop for ConfigDir {
     }
 }
 
-pub(super) fn prepare() -> Result<ConfigDir, Box<dyn std::error::Error>> {
+pub(super) fn empty_profile() -> Result<ConfigDir, Box<dyn std::error::Error>> {
     blockwork_core::input::value::register_blockwork_operators();
     let path = std::env::temp_dir().join(format!("blockwork-route-macro-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&path)?;
     let sandbox = ConfigDir(path);
     blockwork_core::config::set_config_dir_override(sandbox.0.clone());
+    Ok(sandbox)
+}
+
+pub(super) fn prepare() -> Result<ConfigDir, Box<dyn std::error::Error>> {
+    let sandbox = empty_profile()?;
     blockwork_core::config::save_settings(&blockwork_core::config::AppSettings {
         virtual_gamepad_enabled: Some(true),
         ..Default::default()
@@ -128,10 +133,24 @@ pub(super) fn run_authored_with_stop(
     graph: impl FnOnce(&str) -> Macro,
     stop_flag: Option<Arc<Mutex<bool>>>,
 ) -> Result<(VariableStore, Instant), Box<dyn std::error::Error>> {
+    with_detector(detector, |address| {
+        let document = graph(address);
+        let document: Macro = serde_json::from_slice(&serde_json::to_vec(&document)?)?;
+        blockwork_core::permissions::restrict(&document.id, vec!["input".into(), "screen".into()]);
+        let vars = document.variable_store();
+        let mut options = RunOptions::new(backend, vars.clone());
+        options.stop_flag = stop_flag;
+        document.run_with(options);
+        Ok((vars, Instant::now()))
+    })
+}
+
+pub(super) fn with_detector<T>(
+    detector: impl Detector + Send + 'static,
+    run: impl FnOnce(&str) -> Result<T, Box<dyn std::error::Error>>,
+) -> Result<T, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/detect", listener.local_addr()?);
-    let document = graph(&address);
-    let document: Macro = serde_json::from_slice(&serde_json::to_vec(&document)?)?;
     listener.set_nonblocking(true)?;
     let done = Arc::new(AtomicBool::new(false));
     let server_done = done.clone();
@@ -156,17 +175,12 @@ pub(super) fn run_authored_with_stop(
             }
         }
     });
-    blockwork_core::permissions::restrict(&document.id, vec!["input".into(), "screen".into()]);
-    let vars = document.variable_store();
-    let mut options = RunOptions::new(backend, vars.clone());
-    options.stop_flag = stop_flag;
-    document.run_with(options);
-    let terminal = Instant::now();
+    let result = run(&address);
     done.store(true, Ordering::Release);
     server
         .join()
         .map_err(|_| "fixture detector thread panicked")?;
-    Ok((vars, terminal))
+    result
 }
 
 fn exercise(
