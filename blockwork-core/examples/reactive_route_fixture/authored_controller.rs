@@ -95,22 +95,21 @@ fn document(detector: &str, steering: bool) -> Macro {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-struct Controls {
-    south: i32,
-    left_trigger: i32,
-    left_y: i32,
-    right_x: i32,
-    right_y: i32,
+pub(super) struct Controls {
+    pub(super) south: i32,
+    pub(super) left_trigger: i32,
+    pub(super) left_y: i32,
+    pub(super) right_x: i32,
+    pub(super) right_y: i32,
 }
 
 #[derive(Serialize)]
-struct Frame {
-    timestamp_us: u128,
-    controls: Controls,
+pub(super) struct Frame {
+    pub(super) timestamp_us: u128,
+    pub(super) controls: Controls,
 }
 
-fn capture_frames(gamepad: &mut Device) -> Result<Vec<Frame>> {
-    let mut current = Controls::default();
+pub(super) fn capture_frames(gamepad: &mut Device, current: &mut Controls) -> Result<Vec<Frame>> {
     let mut frames = Vec::new();
     let events = match gamepad.fetch_events() {
         Ok(events) => events,
@@ -133,7 +132,7 @@ fn capture_frames(gamepad: &mut Device) -> Result<Vec<Frame>> {
             EventSummary::Synchronization(_, SynchronizationCode::SYN_REPORT, _) => {
                 frames.push(Frame {
                     timestamp_us: event.timestamp().duration_since(UNIX_EPOCH)?.as_micros(),
-                    controls: current,
+                    controls: *current,
                 });
             }
             _ => {}
@@ -191,7 +190,7 @@ pub(super) fn run(steering: bool) -> Result<()> {
     )?;
     let completed = vars.lock().unwrap().get(COMPLETED) == Some(&Evaluated::Number(1.0));
     // Read the queued key events before the kernel key-state query discards them.
-    let trace = capture_frames(&mut gamepad)?;
+    let trace = capture_frames(&mut gamepad, &mut Controls::default())?;
     let kernel_neutral = is_neutral(&gamepad)?;
     let neutral = Controls::default();
     let expected_pulses = [

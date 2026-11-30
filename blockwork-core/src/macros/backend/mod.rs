@@ -74,6 +74,7 @@ pub struct GamepadWriteGuard<'a> {
     expires: Option<Instant>,
     revoked: &'a dyn Fn() -> bool,
     submission: &'a Mutex<()>,
+    expired: std::cell::Cell<bool>,
 }
 
 impl<'a> GamepadWriteGuard<'a> {
@@ -86,7 +87,12 @@ impl<'a> GamepadWriteGuard<'a> {
             expires,
             revoked,
             submission,
+            expired: std::cell::Cell::new(false),
         }
+    }
+
+    pub(crate) fn expired(&self) -> bool {
+        self.expired.get()
     }
 
     pub fn expires_at(&self) -> Option<Instant> {
@@ -100,7 +106,10 @@ impl<'a> GamepadWriteGuard<'a> {
             .submission
             .try_lock()
             .map_err(|error| error.to_string())?;
-        if (self.revoked)() || self.expires.is_some_and(|at| Instant::now() >= at) {
+        let revoked = (self.revoked)();
+        let expired = self.expires.is_some_and(|at| Instant::now() >= at);
+        self.expired.set(expired);
+        if revoked || expired {
             return Err("Virtual controller write was revoked or expired before submission".into());
         }
         Ok(submission)

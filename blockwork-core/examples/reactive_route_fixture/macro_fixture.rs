@@ -119,6 +119,15 @@ pub(super) fn run_authored(
     backend: Arc<Mutex<dyn InputBackend>>,
     graph: impl FnOnce(&str) -> Macro,
 ) -> Result<(VariableStore, Instant), Box<dyn std::error::Error>> {
+    run_authored_with_stop(detector, backend, graph, None)
+}
+
+pub(super) fn run_authored_with_stop(
+    detector: PixelDetector,
+    backend: Arc<Mutex<dyn InputBackend>>,
+    graph: impl FnOnce(&str) -> Macro,
+    stop_flag: Option<Arc<Mutex<bool>>>,
+) -> Result<(VariableStore, Instant), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/detect", listener.local_addr()?);
     let document = graph(&address);
@@ -149,7 +158,9 @@ pub(super) fn run_authored(
     });
     blockwork_core::permissions::restrict(&document.id, vec!["input".into(), "screen".into()]);
     let vars = document.variable_store();
-    document.run_with(RunOptions::new(backend, vars.clone()));
+    let mut options = RunOptions::new(backend, vars.clone());
+    options.stop_flag = stop_flag;
+    document.run_with(options);
     let terminal = Instant::now();
     done.store(true, Ordering::Release);
     server

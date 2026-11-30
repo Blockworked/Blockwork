@@ -43,6 +43,7 @@ struct Pad {
     on_apply: Option<Box<dyn FnOnce() + Send>>,
     stall_before_submission: bool,
     delay_preparation: Option<Duration>,
+    delay_response: Option<Duration>,
 }
 
 impl InputBackend for Pad {
@@ -66,6 +67,11 @@ impl InputBackend for Pad {
         guard: &GamepadWriteGuard<'_>,
     ) -> Result<(), String> {
         if let Some(delay) = self.delay_preparation.take() {
+            std::thread::sleep(delay);
+        }
+        if state.buttons.contains(&GamepadButton::South)
+            && let Some(delay) = self.delay_response.take()
+        {
             std::thread::sleep(delay);
         }
         if self.stall_before_submission {
@@ -224,6 +230,7 @@ fn timed_pulses_observe_then_apply_and_release_each_control() {
         on_apply: None,
         stall_before_submission: false,
         delay_preparation: None,
+        delay_response: None,
     };
     let url = detector(9);
     let observation = || observe(&url, 1000.0);
@@ -401,6 +408,7 @@ fn steering_lifecycle(focused: Arc<AtomicBool>, width: Arc<AtomicU32>) {
         on_apply: None,
         stall_before_submission: false,
         delay_preparation: None,
+        delay_response: None,
     };
     let url = detector(12);
     let observation = || observe(&url, 500.0);
@@ -474,6 +482,100 @@ fn steering_lifecycle(focused: Arc<AtomicBool>, width: Arc<AtomicU32>) {
         compact(&std::mem::take(&mut *states.lock().unwrap())),
         [state(-16384), GamepadState::default()],
         "superseded steering reached submission",
+    );
+
+    let cue_url = detector(9);
+    let cue_observation = || observe(&cue_url, 500.0);
+    let neutral = GamepadState::default();
+    let steering = state(16384);
+    let resumed = state(-16384);
+    let pulse = GamepadState {
+        left_trigger: 512,
+        ..neutral.clone()
+    };
+    assert!(run(
+        pad(),
+        vec![
+            cue_observation(),
+            steer(0.5),
+            wait(30.0),
+            cue_observation(),
+            trigger(65.0),
+            cue_observation(),
+            steer(-0.5),
+            wait(35.0),
+        ],
+        Some(1000.0),
+        None,
+    ));
+    assert_eq!(
+        compact(&std::mem::take(&mut *states.lock().unwrap())),
+        [
+            steering.clone(),
+            pulse.clone(),
+            neutral.clone(),
+            resumed,
+            neutral.clone()
+        ],
+    );
+    assert!(run(
+        Pad {
+            delay_preparation: Some(Duration::from_millis(135)),
+            ..pad()
+        },
+        vec![
+            cue_observation(),
+            steer(0.5),
+            cue_observation(),
+            trigger(185.0),
+        ],
+        Some(1000.0),
+        None,
+    ));
+    assert_eq!(
+        compact(&std::mem::take(&mut *states.lock().unwrap())),
+        [pulse.clone(), neutral.clone()],
+        "Steering superseded by the cue reached native submission",
+    );
+    assert!(!run(
+        pad(),
+        vec![
+            cue_observation(),
+            steer(0.5),
+            wait(30.0),
+            cue_observation(),
+            trigger(50.0),
+            steer(-0.5),
+        ],
+        Some(1000.0),
+        None,
+    ));
+    assert_eq!(
+        compact(&std::mem::take(&mut *states.lock().unwrap())),
+        [steering.clone(), pulse, neutral.clone()],
+        "Steering resumed without a new observation",
+    );
+    assert!(!run(
+        Pad {
+            delay_response: Some(Duration::from_millis(90)),
+            ..pad()
+        },
+        vec![
+            cue_observation(),
+            steer(0.5),
+            wait(30.0),
+            cue_observation(),
+            button(35.0),
+            cue_observation(),
+            steer(-0.5),
+        ],
+        Some(1000.0),
+        None,
+    ));
+    assert_eq!(
+        compact(&std::mem::take(&mut *states.lock().unwrap())),
+        [steering, neutral],
+        "The expired cue reached submission or restored steering",
     );
 
     let loses_focus = focused.clone();

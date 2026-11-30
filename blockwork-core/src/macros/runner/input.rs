@@ -390,9 +390,6 @@ pub(super) fn run_gamepad_pulse(
     depth: u32,
 ) -> Result<(), String> {
     require_controller_clock()?;
-    if ctx.controller.is_some() {
-        return Err("End the steering scope before pulsing the controller".into());
-    }
     if ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active()) {
         return Err(
             "A controller pulse needs its own lease; end held controller input first".into(),
@@ -432,6 +429,17 @@ pub(super) fn run_gamepad_pulse(
     };
     let duration =
         Duration::from_secs_f64(controller_number(ctx, depth, duration, 1.0, 1000.0)? / 1000.0);
+    if let Some(session) = &ctx.controller {
+        if !guard_observation {
+            return Err("Enable Observed window focused to pulse during steering".into());
+        }
+        let (_, observer) = ctx
+            .observation
+            .as_mut()
+            .ok_or("Observe the cue before pulsing during steering")?;
+        let (evidence, _) = observer.take_window_evidence()?;
+        return session.respond(state, evidence, duration);
+    }
     let (focus, observed_until) = if guard_observation {
         let (_, worker) = ctx
             .observation

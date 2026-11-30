@@ -274,34 +274,44 @@ impl Lease {
     }
 
     pub fn set(&mut self, state: GamepadState) -> Result<(), String> {
-        self.set_inner(state, self.deadline, || true).map(|_| ())
+        self.set_inner(state, self.deadline, None, || true)
+            .map(|_| ())
     }
 
     /// Renew a command up to the earlier of its expiry and the run deadline.
     pub fn set_until(&mut self, state: GamepadState, expires: Instant) -> Result<(), String> {
-        self.set_until_current(state, expires, || true).map(|_| ())
+        self.set_inner(
+            state,
+            self.deadline.within(Deadline::at(expires)),
+            None,
+            || true,
+        )
+        .map(|_| ())
     }
 
-    /// Returns false when a newer command replaces this one before submission.
-    pub(crate) fn set_until_current(
+    /// The scope retains the lease and checks each command at native submission.
+    pub(crate) fn set_session_command(
         &mut self,
         state: GamepadState,
-        expires: Instant,
+        command_expiry: Instant,
         current: impl Fn() -> bool,
     ) -> Result<bool, String> {
-        self.set_inner(state, self.deadline.within(Deadline::at(expires)), current)
+        self.set_inner(state, self.deadline, Some(command_expiry), || {
+            current() && Instant::now() < command_expiry
+        })
     }
 
     fn set_inner(
         &mut self,
         state: GamepadState,
         expires: Deadline<Instant>,
+        command_expiry: Option<Instant>,
         current: impl Fn() -> bool,
     ) -> Result<bool, String> {
         state.validate()?;
         let wait = expires.within(Deadline::at(Instant::now() + WRITE_WAIT));
         loop {
-            match self.try_write(&state, expires, wait, &current) {
+            match self.try_write(&state, expires, wait, command_expiry, &current) {
                 Ok(WriteAttempt::Written) if self.is_active() && !(self.cancelled)() => {
                     self.state = state;
                     return Ok(true);
@@ -325,6 +335,7 @@ impl Lease {
         state: &GamepadState,
         expires: Deadline<Instant>,
         wait: Deadline<Instant>,
+        command_expiry: Option<Instant>,
         current: &impl Fn() -> bool,
     ) -> Result<WriteAttempt, String> {
         if wait.check(Instant::now(), (self.cancelled)()).is_err() || !self.is_active() {
@@ -357,10 +368,16 @@ impl Lease {
             superseded.set(!current());
             superseded.get()
         };
-        let guard = GamepadWriteGuard::new(expires.limit(), &revoked, &self.control.submission);
+        let native_expiry = command_expiry.map_or(expires, |at| expires.within(Deadline::at(at)));
+        let guard =
+            GamepadWriteGuard::new(native_expiry.limit(), &revoked, &self.control.submission);
         match backend.gamepad_state_guarded(state, &guard) {
             Ok(()) => Ok(WriteAttempt::Written),
-            Err(_) if superseded.get() && self.is_active() && !(self.cancelled)() => {
+            Err(_)
+                if (superseded.get() || (command_expiry.is_some() && guard.expired()))
+                    && self.is_active()
+                    && !(self.cancelled)() =>
+            {
                 Ok(WriteAttempt::Superseded)
             }
             Err(error) => Err(error),

@@ -2,6 +2,8 @@
 
 #[path = "authored_controller.rs"]
 mod authored_controller;
+#[path = "timed_cue.rs"]
+mod timed_cue;
 #[path = "visual_benchmark.rs"]
 mod visual_benchmark;
 
@@ -91,14 +93,16 @@ pub fn dispatch(mode: &OsStr) -> Result<()> {
         Some("--external-macro") => run_macro_suite(),
         Some("--authored-controller") => authored_controller::run(false),
         Some("--authored-steering") => authored_controller::run(true),
-        Some("--controller-window") => serve_scene(Scenario::Nominal, None),
+        Some("--authored-cue") => timed_cue::run(),
+        Some("--controller-window") => serve_scene(Scenario::Nominal, None, false),
+        Some("--cue-window") => serve_scene(Scenario::Nominal, None, true),
         Some("--continuous-benchmark") => visual_benchmark::run(args),
         Some("--continuous-scene") => visual_benchmark::serve(args),
         Some("--scene") => {
             let scenario = args.next().ok_or("Expected scenario")?;
             let scenario = serde_json::from_str(scenario.to_str().ok_or("Invalid scenario")?)?;
             let device = args.next().ok_or("Expected gamepad device")?;
-            serve_scene(scenario, Some(Path::new(&device)))
+            serve_scene(scenario, Some(Path::new(&device)), false)
         }
         _ => Err(
             "Use --external for the X11 fixture or --external-macro for the KWin macro fixture"
@@ -542,7 +546,7 @@ fn read_window(connection: &RustConnection, root: Window, window: Window) -> Res
     Ok((bounds, shot))
 }
 
-fn serve_scene(scenario: Scenario, path: Option<&Path>) -> Result<()> {
+fn serve_scene(scenario: Scenario, path: Option<&Path>, cue: bool) -> Result<()> {
     let scene_started = Instant::now();
     let fixture = Fixture::new(scenario, scene_started);
     let (connection, screen) = x11rb::connect(None)?;
@@ -626,7 +630,17 @@ fn serve_scene(scenario: Scenario, path: Option<&Path>) -> Result<()> {
     println!("{window}");
     io::stdout().flush()?;
     let Some(mut gamepad) = gamepad else {
-        io::stdin().read_line(&mut String::new())?;
+        let mut line = String::new();
+        io::stdin().read_line(&mut line)?;
+        if cue && line.trim() == "show cue" {
+            let mut image = fixture.capture().1.image;
+            crate::fixture::paint(&mut image, 30, 22, 22, 22, crate::fixture::CUE);
+            let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+            draw_image(&connection, window, gc, root.root_depth, image)?;
+            println!("{}", at.as_micros());
+            io::stdout().flush()?;
+            io::stdin().read_line(&mut line)?;
+        }
         return Ok(());
     };
     let (request, report) = mpsc::channel();

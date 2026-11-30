@@ -14,6 +14,7 @@ pub const WIDTH: u32 = 160;
 pub const HEIGHT: u32 = 100;
 pub(super) const GATE: [u8; 3] = [235, 162, 54];
 const PATH: [u8; 3] = [48, 190, 104];
+pub(super) const CUE: [u8; 3] = [210, 42, 172];
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -195,7 +196,7 @@ impl Detector for PixelDetector {
         if self.0.load(Ordering::Acquire) {
             std::thread::sleep(Duration::from_secs(5));
         }
-        Ok([("gate", GATE, 1), ("path", PATH, 2)]
+        Ok([("gate", GATE, 1), ("path", PATH, 2), ("cue", CUE, 3)]
             .into_iter()
             .filter_map(|(label, color, id)| color_box(image, label, color, id))
             .collect())
