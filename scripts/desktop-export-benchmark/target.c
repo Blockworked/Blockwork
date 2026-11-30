@@ -132,12 +132,16 @@ static void export_response(GtkDialog *dialog, gint response, gpointer unused) {
             g_timeout_add_full(G_PRIORITY_DEFAULT, 450, late_accept, g_object_ref(dialog), g_object_unref);
             return;
         }
-        if (is_case("guarded_unobserved")) {
+        if (is_case("guarded_unobserved") || is_case("restart_unknown") ||
+            is_case("restart_stale_output")) {
             event("commit_ignored", "export");
             return;
         }
         accepted(GTK_WINDOW(dialog), "commit_accepted", "export");
-        g_timeout_add(is_case("cancel_after_accept") ? 750 : 60, publish_export, NULL);
+        guint delay = is_case("cancel_after_accept") ? 750 : 60;
+        if (is_case("restart_verified"))
+            delay = 1250;
+        g_timeout_add(delay, publish_export, NULL);
     }
     gtk_widget_destroy(GTK_WIDGET(dialog));
 }

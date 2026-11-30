@@ -1,6 +1,7 @@
 mod atspi_evidence;
 mod evidence;
 mod guarded;
+mod restart;
 
 use crate::workflow::*;
 use blockwork_core::accessibility::{self, Query};
@@ -209,12 +210,12 @@ impl Drop for Target {
 }
 
 impl Target {
-    fn spawn(binary: &Path, scenario: Scenario, case_dir: &Path) -> Result<Self> {
+    fn spawn(binary: &Path, scenario: &str, case_dir: &Path) -> Result<Self> {
         let stderr = fs::File::create(case_dir.join("target-stderr.log"))?;
         Ok(Self(
             Command::new(binary)
                 .arg(case_dir)
-                .arg(scenario.name())
+                .arg(scenario)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(stderr)
@@ -428,7 +429,7 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     let document = config::read_macro_file(&document_path)?;
 
     let event_path = dir.join("target-events.tsv");
-    let mut target = Target::spawn(binary, scenario, &dir)?;
+    let mut target = Target::spawn(binary, scenario.name(), &dir)?;
     let source_window_id = target.await_source(&event_path)?;
     let target_pid = target.0.id();
     let atspi_probe = matches!(
@@ -585,14 +586,41 @@ fn exercise(binary: &Path, dir: PathBuf, scenario: Scenario) -> Result<RunReport
     Ok(report)
 }
 
+fn validate_environment(state: &Path) -> Result<()> {
+    if std::env::var_os("XDG_RUNTIME_DIR") != Some(state.join("runtime").into_os_string())
+        || std::env::var("WAYLAND_DISPLAY").as_deref() != Ok("wayland-blockwork-export")
+        || std::env::var_os("DISPLAY").is_some()
+    {
+        return Err("Benchmark needs the private KWin session from run.sh".into());
+    }
+    Ok(())
+}
+
+fn initialize(state: &Path) -> Result<()> {
+    config::set_config_dir_override(state.join("blockwork-config"));
+    config::save_settings(&config::AppSettings {
+        ui_automation_enabled: Some(true),
+        ..Default::default()
+    })?;
+    value::register_blockwork_operators();
+
+    Ok(())
+}
+
 pub(super) fn run() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let state = PathBuf::from(
         std::env::var_os("BLOCKWORK_EXPORT_FIXTURE_STATE")
             .ok_or("Use scripts/desktop-export-benchmark/run.sh")?,
     );
-    let artifacts =
-        PathBuf::from(args.next().ok_or("Expected artifact directory")?).canonicalize()?;
+    validate_environment(&state)?;
+    let first = args.next().ok_or("Expected artifact directory")?;
+    if first == "--restart-worker" {
+        config::set_config_dir_override(state.join("blockwork-config"));
+        value::register_blockwork_operators();
+        return restart::worker(args);
+    }
+    let artifacts = PathBuf::from(first).canonicalize()?;
     let target = PathBuf::from(args.next().ok_or("Expected target executable")?).canonicalize()?;
     let repeats: usize = args
         .next()
@@ -602,18 +630,7 @@ pub(super) fn run() -> Result<()> {
     if !(1..=50).contains(&repeats) {
         return Err("Repeat count must be between 1 and 50".into());
     }
-    if std::env::var_os("XDG_RUNTIME_DIR") != Some(state.join("runtime").into_os_string())
-        || std::env::var("WAYLAND_DISPLAY").as_deref() != Ok("wayland-blockwork-export")
-        || std::env::var_os("DISPLAY").is_some()
-    {
-        return Err("Benchmark needs the private KWin session from run.sh".into());
-    }
-    config::set_config_dir_override(state.join("blockwork-config"));
-    config::save_settings(&config::AppSettings {
-        ui_automation_enabled: Some(true),
-        ..Default::default()
-    })?;
-    value::register_blockwork_operators();
+    initialize(&state)?;
 
     let mut reports = Vec::new();
     for iteration in 1..=repeats {
@@ -634,13 +651,15 @@ pub(super) fn run() -> Result<()> {
             reports.push(report);
         }
     }
+    let restart_result = restart::run(&target, &artifacts, repeats)?;
     let passed = reports
         .iter()
         .filter(|report| report.failures.is_empty())
         .count();
     let summary = serde_json::json!({
-        "passed": passed,
-        "total": reports.len(),
+        "passed": passed + restart_result.passed,
+        "total": reports.len() + restart_result.total,
+        "restart": restart_result,
         "file_poll_interval_ms": POLL.as_millis(),
         "blocker_wait_budget_ms": BLOCKER_BUDGET_MS,
         "max_clock_uncertainty_us": reports.iter().map(|report| report.clock_uncertainty_us).max(),
@@ -650,10 +669,11 @@ pub(super) fn run() -> Result<()> {
         artifacts.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,
     )?;
-    if passed != reports.len() {
+    if passed != reports.len() || restart_result.passed != restart_result.total {
         return Err(format!(
-            "{passed}/{} cases passed; see {}",
-            reports.len(),
+            "{}/{} cases passed; see {}",
+            passed + restart_result.passed,
+            reports.len() + restart_result.total,
             artifacts.display()
         )
         .into());

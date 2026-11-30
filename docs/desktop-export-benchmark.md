@@ -10,16 +10,17 @@ scripts/desktop-export-benchmark/run.sh 10
 The argument sets repetitions per case and defaults to three. The script
 starts a virtual KWin output, a private session bus, and a separate
 accessibility bus. Each case starts a GTK target in that session and uses a
-fresh input and output directory. The benchmark runs the regular macro
-runner in-process with the keyboard and mouse backend unavailable. It
-uses the Native UI, Window and File blocks, plus a scoped Linux runner
-prototype for invoking the bound AT-SPI button in the guarded cases.
+fresh input and output directory. The benchmark uses the regular macro
+runner with the keyboard and mouse backend unavailable. The restart cases
+run the engine in separate processes. The workflows use Native UI, Window
+and File blocks and the Linux bound AT-SPI button prototype.
 
 The script prints the artifact directory under `/tmp`. Each case keeps its
 saved `workflow.json`, source and any export, target event log, and JSON
 report. The driver uses Blockwork's normal file format to save and load the
 macro. `runs/summary.json` reports case counts and nearest-rank p50, p95 and
-maximum values in milliseconds for passing cases.
+maximum values in milliseconds for the original passing cases. The restart
+counts are included in the overall total and reported under `restart`.
 
 | Case | Acceptance |
 | --- | --- |
@@ -36,6 +37,9 @@ maximum values in milliseconds for passing cases.
 | Guarded expired | Bind the dialog and button, then wait inside the block past the binding deadline. Report expiry and send no action. |
 | Guarded late | Receive `true` from AT-SPI. The driver observes GTK Commit after its 150 ms observation budget. The macro then verifies the output. |
 | Guarded unobserved | Receive `true` from AT-SPI while the fixture ignores the request. The macro reports its output wait expired. The driver observes neither GTK acceptance nor a file through the recorded cutoff. |
+| Restart verified | GTK accepts the guarded Commit. Kill the runner with the checkpoint pending. A fresh runner verifies the export as it arrives and records completion. The driver independently confirms one Commit and one matching export. |
+| Restart unknown | AT-SPI replies `true` and GTK ignores the request. Kill the runner at the same workflow boundary. The fresh runner's file wait expires and the checkpoint remains pending. |
+| Restart with stale output | Repeat the ignored request and put bytes from another operation at the destination before recovery. The fresh runner rejects the content and leaves the checkpoint pending. |
 
 ## Timing and evidence
 
@@ -210,12 +214,61 @@ requests produced no observed acceptance or file. These cases exercise
 uncertain application acceptance after a reply. A lost or timed-out reply
 while a request is in flight remains unmeasured.
 
+## Restart reconciliation
+
+The first runner opens the saved workflow in a fresh case directory. It
+checks that the destination is absent and writes `progress.json` with the
+pending workflow ID, recovery macro ID, expected source bytes, and issuance
+time before running the macro. It syncs the temporary checkpoint, renames
+it over the destination, and syncs the case directory. Every case generates
+unique source bytes so recovery can recognize a different operation's
+output at the expected path.
+
+The saved dispatch macro uses the guarded AT-SPI Commit and pauses at an
+authored barrier before the workflow can acknowledge the effect by
+verifying its output and updating the checkpoint. The
+driver waits for an independent GTK event and the runner's diagnostic
+snapshot, then sends SIGKILL and waits for exit. The test requires the
+checkpoint to remain pending and the output to be absent through exit.
+The diagnostic snapshot records the AT-SPI reply for scoring. Recovery
+uses the checkpoint and export file as evidence.
+
+A fresh process loads `reconcile.json` and runs it with file-read permission
+only. The saved macro waits up to two seconds for the output and compares
+its content with the source. The worker checks the bytes again against the
+pending checkpoint before writing `verified`. The driver independently
+reads the published artifact and counts GTK acceptance and publication
+events. Missing output or mismatched bytes leave the checkpoint pending
+and the driver records the effect as unknown. A true AT-SPI reply and the
+end of the observation window carry no retry authorization.
+
+GTK plans publication 1.25 seconds after acceptance in the verified case.
+The driver checks that the second runner starts before publication, within
+five seconds of interruption, and observes GTK for 120 ms after the second
+runner exits. The driver bounds each process observation loop at eight
+seconds. Per-case reports include process IDs, the signal, both checkpoint
+states, event times, the output probes and each recovery decision.
+
+All 48 cases passed in a three-repetition run on KWin 6.8.3, GTK 3.24.52
+and AT-SPI 2.62.2. Each verified restart recorded one GTK Commit and one
+publication, 1,244 to 1,247 ms after the first runner exited. Each
+absent-output restart remained pending after about 2,003 ms of recovery.
+Each stale-output restart remained pending after the content comparison.
+All nine restart attempts received a true AT-SPI reply. The six controls
+recorded zero GTK Commits and zero fixture publications.
+
+This benchmark exercises a runner process crash and recovery against the
+same live GTK process and its private compositor session. Its checkpoint
+and recovery policy belong to the benchmark. Stable file provenance,
+power loss, app or compositor restarts, concurrent workers and runner
+restart after a known pre-dispatch refusal need separate coverage.
+
 ## Follow-up coverage
 
 The blocking case uses an authored branch and a timed wait. Runner
 cancellation interrupts that wait, and an accepted GTK request can still
 write its file. Cancellation while an accessibility call is in flight,
-nested priority, restart and output reconciliation need separate cases. The
-benchmark uses one custom GTK export dialog. A native file chooser, another
+nested priority and reconciliation against an authoritative app-side effect
+record need separate cases. The benchmark uses one custom GTK export dialog. A native file chooser, another
 application, visual-capture settings under load, provider queue age and
 dropped observations require additional fixture coverage.

@@ -11,7 +11,7 @@ pub(super) const SOURCE_FILE: &str = "source-report.txt";
 pub(super) const OUTPUT_FILE: &str = "exported-report.txt";
 pub(super) const BOUNDARY_RELEASE: &str = "replacement-ready";
 pub(super) const BLOCKER_BUDGET_MS: u64 = 1500;
-const WAIT_MS: u64 = 2000;
+pub(super) const WAIT_MS: u64 = 2000;
 const BINDING_LIFETIME_MS: u64 = 1200;
 
 fn instructions(kinds: Vec<K>) -> Vec<Instruction> {
@@ -107,6 +107,7 @@ pub(super) enum CommitRoute {
     Guarded,
     GuardedAfterReplacement,
     GuardedExpired,
+    RestartDispatch,
 }
 
 fn replacement_barrier(case_dir: &Path) -> [K; 2] {
@@ -127,9 +128,41 @@ fn replacement_barrier(case_dir: &Path) -> [K; 2] {
     ]
 }
 
+fn file_value(case_dir: &Path, name: &str) -> Value {
+    Value::text(case_dir.join(name).to_string_lossy().into_owned())
+}
+
+fn verify_output(case_dir: &Path) -> [K; 6] {
+    let output = file_value(case_dir, OUTPUT_FILE);
+    [
+        set("phase", Value::text("wait output")),
+        mark("wait_output"),
+        wait_until(reporter("FileExists", vec![output.clone()]), WAIT_MS),
+        when(
+            not(equals(
+                reporter("ReadFile", vec![output]),
+                var("source content"),
+            )),
+            vec![K::ThrowError(Value::text(
+                "Export does not match the source",
+            ))],
+        ),
+        mark("file_verified"),
+        set("outcome", Value::text("verified")),
+    ]
+}
+
+pub(super) fn reconciliation(case_dir: &Path) -> Macro {
+    let mut body = vec![set(
+        "source content",
+        reporter("ReadFile", vec![file_value(case_dir, SOURCE_FILE)]),
+    )];
+    body.extend(verify_output(case_dir));
+    saved_workflow("Reconcile desktop export", body)
+}
+
 pub(super) fn document(case_dir: &Path, route: CommitRoute) -> Macro {
-    let input = Value::text(case_dir.join(SOURCE_FILE).to_string_lossy().into_owned());
-    let output = Value::text(case_dir.join(OUTPUT_FILE).to_string_lossy().into_owned());
+    let input = file_value(case_dir, SOURCE_FILE);
     let acknowledge = target(BLOCKER_TITLE, "Acknowledge");
     let mut unblock = vec![
         set("phase", Value::text("wait blocker response")),
@@ -176,7 +209,8 @@ pub(super) fn document(case_dir: &Path, route: CommitRoute) -> Macro {
         match route {
             CommitRoute::Guarded
             | CommitRoute::GuardedAfterReplacement
-            | CommitRoute::GuardedExpired => {
+            | CommitRoute::GuardedExpired
+            | CommitRoute::RestartDispatch => {
                 let mut prepare = Vec::new();
                 if route == CommitRoute::GuardedAfterReplacement {
                     prepare.extend(replacement_barrier(case_dir));
@@ -193,27 +227,27 @@ pub(super) fn document(case_dir: &Path, route: CommitRoute) -> Macro {
             }
             _ => body.extend([mark("request_commit"), invoke(commit)]),
         }
-        body.extend([
-            set("phase", Value::text("wait output")),
-            mark("wait_output"),
-            wait_until(reporter("FileExists", vec![output.clone()]), WAIT_MS),
-            when(
-                not(equals(
-                    reporter("ReadFile", vec![output]),
-                    var("source content"),
-                )),
-                vec![K::ThrowError(Value::text(
-                    "Export does not match the source",
-                ))],
-            ),
-            mark("file_verified"),
-            set("outcome", Value::text("verified")),
-        ]);
+        if route == CommitRoute::RestartDispatch {
+            body.extend([
+                mark("before_export_checkpoint"),
+                wait_until(
+                    reporter(
+                        "FileExists",
+                        vec![file_value(case_dir, "checkpoint-release")],
+                    ),
+                    WAIT_MS,
+                ),
+            ]);
+        }
+        body.extend(verify_output(case_dir));
     }
+    saved_workflow("Desktop export benchmark", body)
+}
+
+fn saved_workflow(name: &str, body: Vec<K>) -> Macro {
     let mut macro_document = Macro::new(
-        "Desktop export benchmark".into(),
-        "Export the fixture report, handle its permission notice, and verify the resulting file."
-            .into(),
+        name.into(),
+        "Run the fixture export workflow or verify its resulting file.".into(),
         instructions(vec![K::TryCatch {
             body: instructions(body),
             catch_body: instructions(vec![
