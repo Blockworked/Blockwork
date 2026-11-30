@@ -1251,7 +1251,8 @@
   "stick": "Left",
   "x": {"kind": "Number", "value": 0.3},
   "y": {"kind": "Number", "value": -0.7},
-  "duration": {"kind": "Number", "value": 100}
+  "duration": {"kind": "Number", "value": 100},
+  "guard_observation": true
  },
  {
   "type": "GamepadTrigger",

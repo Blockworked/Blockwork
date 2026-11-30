@@ -116,6 +116,8 @@ pub enum InstructionKind {
         x: Value,
         y: Value,
         duration: Value,
+        #[serde(default, skip_serializing_if = "is_false")]
+        guard_observation: bool,
     },
     GamepadTrigger {
         left: bool,

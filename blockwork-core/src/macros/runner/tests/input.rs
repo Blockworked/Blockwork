@@ -12,6 +12,7 @@ fn a_rejected_controller_pulse_stops_the_strand() {
                 x: Value::number(0.0),
                 y: Value::number(0.5),
                 duration: Value::number(0.0),
+                guard_observation: false,
             }),
             set("after pulse", Value::number(1.0)),
         ],

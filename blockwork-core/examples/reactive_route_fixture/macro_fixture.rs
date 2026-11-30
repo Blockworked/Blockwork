@@ -21,10 +21,11 @@ struct FixtureScreen(Fixture);
 
 impl FrameSource for FixtureScreen {
     fn shot(&self) -> Result<Shot, String> {
-        if !self.0.focused.load(Ordering::Acquire) {
-            return Err("fixture window lost focus".into());
-        }
         Ok(self.0.capture().1)
+    }
+
+    fn focused(&self) -> Result<bool, String> {
+        Ok(self.0.focused.load(Ordering::Acquire))
     }
 }
 
@@ -176,9 +177,17 @@ fn exercise(
                 && missing_observations > 0
                 && verified_frames == 3
         }
-        Scenario::Lost | Scenario::FocusLoss | Scenario::Stall => {
-            last_forward.is_some() && last_forward == last_motion
+        Scenario::FocusLoss => {
+            last_forward == last_motion
+                && last_forward
+                    .and_then(|index| {
+                        input
+                            .get(index + 1)
+                            .map(|reset| reset.at_ms - input[index].at_ms)
+                    })
+                    .is_some_and(|held_ms| held_ms < 55)
         }
+        Scenario::Lost | Scenario::Stall => last_forward.is_some() && last_forward == last_motion,
         Scenario::FalseArrival | Scenario::NoResponse => last_forward.is_none(),
     };
     let timely = expected != "scope_deadline" || elapsed_ms <= limit.as_millis() + 100;
@@ -224,7 +233,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
             Duration::from_millis(420),
         ),
         (Scenario::FalseArrival, "unconfirmed_arrival", RUN_LIMIT),
-        (Scenario::FocusLoss, "invalid_source", RUN_LIMIT),
+        (Scenario::FocusLoss, "focus_lost", RUN_LIMIT),
         (Scenario::NoResponse, "no_progress", RUN_LIMIT),
     ]
     .into_iter()

@@ -400,6 +400,7 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         x,
         y,
         duration,
+        guard_observation,
     } = &ins.kind
     {
         if ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active()) {
@@ -411,6 +412,25 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         let duration = Duration::from_secs_f64(number(ctx, duration, 1.0, 1000.0)? / 1000.0);
         let mut state = crate::input::gamepad::GamepadState::default();
         set_stick(&mut state, *stick, x, y);
+        let (focus, observed_until) = if *guard_observation {
+            let (_, worker) = ctx
+                .observation
+                .as_mut()
+                .ok_or("Observe the window before pulsing the controller")?;
+            let (fresh_until, check) = worker.focus_check()?;
+            let stop = &ctx.stop_flag;
+            let budget = ctx
+                .deadline
+                .within(Deadline::at(fresh_until))
+                .limit()
+                .unwrap();
+            let guard = crate::input::focus_guard::FocusGuard::arm(check, budget, || {
+                stop.as_ref().is_some_and(stop_requested)
+            })?;
+            (Some(guard), Deadline::at(fresh_until))
+        } else {
+            (None, Deadline::unbounded())
+        };
         let cancelled = || {
             ctx.stop_flag.as_ref().is_some_and(stop_requested)
                 || crate::macros::debug::is_paused(&ctx.source.macro_id)
@@ -421,8 +441,12 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         return crate::input::virtual_gamepad::pulse(
             Arc::clone(&ctx.emulator),
             state,
-            Instant::now() + duration,
+            observed_until
+                .within(Deadline::at(Instant::now() + duration))
+                .limit()
+                .unwrap(),
             ctx.deadline,
+            focus.as_ref().map(|guard| &guard.state),
             cancelled,
         );
     }

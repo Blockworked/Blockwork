@@ -667,6 +667,9 @@ pub(super) fn run_screen_block(
         } => {
             use crate::detect::bounded::ObserveError;
 
+            if let Some((_, worker)) = &mut ctx.observation {
+                worker.discard_focus_sample();
+            }
             let started = Instant::now();
             let setup = (|| {
                 if host_clock::enabled() {

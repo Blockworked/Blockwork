@@ -8,7 +8,7 @@ use blockstitch_core::value::StructuredValue;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const CANCEL_POLL: Duration = Duration::from_millis(5);
@@ -267,6 +267,13 @@ pub struct ObservationWorker {
     sequence: u64,
     latest: Option<LatestFrames>,
     watermark: Watermark,
+    focus_source: Option<Arc<OnceLock<FocusSource>>>,
+    focus_sample: Option<(FrameMeta, Instant)>,
+}
+
+enum FocusSource {
+    Window(crate::window::WindowRef),
+    Installed(Arc<dyn crate::screen::FrameSource>),
 }
 
 impl ObservationWorker {
@@ -284,8 +291,11 @@ impl ObservationWorker {
         let capture_session = session.clone();
         let pattern = query.pattern.clone();
         let by = query.by;
-        let installed = crate::screen::installed_source();
-        let mut resolved = None;
+        let focus_source = Arc::new(OnceLock::new());
+        if let Some(source) = crate::screen::installed_source() {
+            let _ = focus_source.set(FocusSource::Installed(source));
+        }
+        let capture_source = focus_source.clone();
         let options = CaptureOptions {
             region: query.region.take(),
             max_pixels: 3840 * 2160,
@@ -293,31 +303,36 @@ impl ObservationWorker {
         };
         let frames = LatestFrames::start(options, move || {
             let _session = &capture_session;
-            if let Some(source) = &installed {
-                let shot = source.shot()?;
-                let bounds = Rect {
-                    x: shot.origin.0,
-                    y: shot.origin.1,
-                    width: f64::from(shot.image.width) / shot.scale,
-                    height: f64::from(shot.image.height) / shot.scale,
-                };
-                return Ok((bounds, shot));
+            if capture_source.get().is_none() {
+                let window = crate::window::resolve(&pattern, by)?;
+                let _ = capture_source.set(FocusSource::Window(window));
             }
-            if resolved.is_none() {
-                resolved = Some(crate::window::resolve(&pattern, by)?);
+            match capture_source.get().unwrap() {
+                FocusSource::Window(window) => crate::screen::capture_resolved(window, false),
+                FocusSource::Installed(source) => {
+                    let shot = source.shot()?;
+                    let bounds = Rect {
+                        x: shot.origin.0,
+                        y: shot.origin.1,
+                        width: f64::from(shot.image.width) / shot.scale,
+                        height: f64::from(shot.image.height) / shot.scale,
+                    };
+                    Ok((bounds, shot))
+                }
             }
-            crate::screen::capture_resolved(resolved.as_ref().unwrap(), false)
         })
         .map_err(|error| ObserveError::Provider(error.to_string()))?;
         let detector = query.detector.clone();
-        Self::launch(
+        let mut worker = Self::launch(
             query,
             Source::Latest(frames.reader()),
             Some(frames),
             move || detector_for(&detector),
             Some(session),
         )
-        .map_err(|error| ObserveError::Provider(error.to_string()))
+        .map_err(|error| ObserveError::Provider(error.to_string()))?;
+        worker.focus_source = Some(focus_source);
+        Ok(worker)
     }
 
     pub fn for_screen(query: Query) -> std::io::Result<Self> {
@@ -381,6 +396,8 @@ impl ObservationWorker {
             sequence: 0,
             latest,
             watermark: Watermark::default(),
+            focus_source: None,
+            focus_sample: None,
         })
     }
 
@@ -394,6 +411,37 @@ impl ObservationWorker {
         );
     }
 
+    pub(crate) fn discard_focus_sample(&mut self) {
+        self.focus_sample = None;
+    }
+
+    /// Consume the most recent observation before advancing the controller.
+    pub(crate) fn focus_check(
+        &mut self,
+    ) -> Result<(Instant, impl Fn() -> Result<(), String> + Send + 'static), String> {
+        let (meta, until) = self
+            .focus_sample
+            .take()
+            .ok_or("Observe the window before pulsing the controller")?;
+        let frames = self.latest.clone().ok_or("Window capture is unavailable")?;
+        let source = self
+            .focus_source
+            .clone()
+            .ok_or("Window focus is unavailable")?;
+        Ok((until, move || {
+            let changed = || "Observed window capture changed".to_string();
+            frames.validate(meta.key).map_err(|_| changed())?;
+            let focused = match source.get().ok_or("Observed window is unavailable")? {
+                FocusSource::Window(window) => crate::window::is_focused(window)?,
+                FocusSource::Installed(source) => source.focused()?,
+            };
+            if !focused {
+                return Err("Observed window lost focus".into());
+            }
+            frames.validate(meta.key).map_err(|_| changed())
+        }))
+    }
+
     /// Accepts only frames newer than the last successful observation in this worker.
     /// Keep the cancellation check nonblocking. Recheck the deadline and frame age before input.
     pub fn observe(
@@ -402,6 +450,7 @@ impl ObservationWorker {
         max_age: Duration,
         cancelled: impl Fn() -> bool,
     ) -> Result<Observation, ObserveError> {
+        self.discard_focus_sample();
         check_budget(deadline, cancelled())?;
         if let Some(reply) = &self.abandoned_reply {
             match reply.try_recv() {
@@ -446,6 +495,8 @@ impl ObservationWorker {
                     if let (Some(latest), Some(meta)) = (&self.latest, capture) {
                         latest.validate(meta.key)?;
                         self.watermark.after = Some(meta.key);
+                        self.focus_sample =
+                            captured.checked_add(max_age).map(|until| (meta, until));
                     }
                     self.last_capture = Some(captured);
                     self.sequence += 1;

@@ -196,6 +196,15 @@ pub fn resolve(pattern: &str, by: MatchBy) -> Result<WindowRef, String> {
     }
 }
 
+/// Compare window identity, including when multiple windows share a title.
+pub(crate) fn is_focused(window: &WindowRef) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    if window.desktop == DesktopKind::Kde {
+        return linux::is_focused(window);
+    }
+    Ok(resolve("", MatchBy::Any)? == *window)
+}
+
 /// The HWND behind a resolved window.
 #[cfg(windows)]
 pub fn windows_hwnd(window: &WindowRef) -> Result<windows_sys::Win32::Foundation::HWND, String> {
@@ -415,6 +424,54 @@ mod macos;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires two fixture windows in an isolated KWin session"]
+    fn kde_focus_check_tracks_exact_window_handles() {
+        let titles = ["Blockwork focus fixture A", "Blockwork focus fixture B"];
+        let windows = titles.map(|title| resolve(title, MatchBy::Exact).unwrap());
+        assert_ne!(windows[0], windows[1]);
+        for index in [0, 1, 0, 1] {
+            act(Action::Focus, titles[index], MatchBy::Exact).unwrap();
+            let started = std::time::Instant::now();
+            assert!(is_focused(&windows[index]).unwrap());
+            let elapsed = started.elapsed();
+            assert!(!is_focused(&windows[1 - index]).unwrap());
+            println!(
+                "Fixture window {} verified in {:.1} ms",
+                index + 1,
+                elapsed.as_secs_f64() * 1000.0
+            );
+        }
+        use std::time::{Duration, Instant};
+        act(Action::Focus, titles[0], MatchBy::Exact).unwrap();
+        let observed = windows[0].clone();
+        let guard = crate::input::focus_guard::FocusGuard::arm(
+            move || {
+                is_focused(&observed)?
+                    .then_some(())
+                    .ok_or_else(|| "Fixture focus changed".into())
+            },
+            Instant::now() + Duration::from_millis(150),
+            || false,
+        )
+        .unwrap();
+        act(Action::Focus, titles[1], MatchBy::Exact).unwrap();
+        let switched = Instant::now();
+        loop {
+            if let Some(error) = guard.state.failure() {
+                assert_eq!(error, "Fixture focus changed");
+                println!(
+                    "Focus guard revoked in {:.1} ms",
+                    switched.elapsed().as_secs_f64() * 1000.0
+                );
+                break;
+            }
+            assert!(switched.elapsed() < Duration::from_millis(350));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

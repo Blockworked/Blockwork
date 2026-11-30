@@ -184,6 +184,13 @@ pub(super) fn bounds_of(window: &crate::window::WindowRef) -> Result<Rect, Strin
     }
 }
 
+pub(super) fn is_focused(window: &crate::window::WindowRef) -> Result<bool, String> {
+    let active = crate::kwin::script(
+        "const active = workspace.activeWindow; reply(active ? active.internalId.toString() : '');",
+    )?;
+    Ok(active == window.id)
+}
+
 pub(super) fn exists(pattern: &str) -> Result<bool, String> {
     if pattern.is_empty() {
         return Ok(true);

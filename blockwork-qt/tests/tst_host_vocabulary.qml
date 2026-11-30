@@ -51,6 +51,9 @@ Item {
             compare(BlockRegistry.iconFor("If"), "git-branch");
             const pulse = BlockRegistry.row("GamepadStickPulse");
             compare(pulse.head.find(piece => piece.key === "duration").kind, "value");
+            const guard = pulse.head.find(piece => piece.key === "guard_observation");
+            compare(guard.decode(undefined), "off");
+            compare(guard.encode("on"), true);
             const scope = BlockRegistry.row("RunWithin");
             compare(scope.mouths, ["body"]);
             compare(scope.head.find(piece => piece.key === "duration").kind, "value");

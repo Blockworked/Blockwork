@@ -73,7 +73,8 @@ fn pulse(stick: GamepadStick, x: Value, y: Value) -> K {
         stick,
         x,
         y,
-        duration: Value::number(12.0),
+        duration: Value::number(60.0),
+        guard_observation: true,
     }
 }
 
@@ -303,7 +304,15 @@ pub(super) fn graph(detector: &str, deadline_ms: f64) -> Macro {
                         Value::text("Run within: deadline exceeded"),
                     ),
                     terminal("scope_deadline"),
-                    terminal("unsafe_input"),
+                    vec![either(
+                        op(
+                            Op::Eq,
+                            var("route error"),
+                            Value::text("Controller pulse: Observed window lost focus"),
+                        ),
+                        terminal("focus_lost"),
+                        terminal("unsafe_input"),
+                    )],
                 ),
             ]),
         }]),

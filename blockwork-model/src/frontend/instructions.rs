@@ -150,7 +150,7 @@ wire_blocks! {
     named {
         GamepadButton {button:GamepadButton,direction:Direction},
         GamepadStick {stick:GamepadStick,x:Value,y:Value},
-        GamepadStickPulse {stick:GamepadStick,x:Value,y:Value,duration:Value},
+        GamepadStickPulse {stick:GamepadStick,x:Value,y:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
         GamepadTrigger {left:bool,amount:Value},
         WhenNativeUiChanged {selector:Value,property:UiProperty},
         WhenGamepadButton {controller:Value,button:GamepadButton,pressed:bool},

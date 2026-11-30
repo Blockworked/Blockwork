@@ -5,6 +5,7 @@ pub use blockwork_model::input::*;
 
 pub mod controllers;
 pub mod cron;
+pub(crate) mod focus_guard;
 pub mod instruction_utils;
 pub mod key_repeat;
 pub mod layout;

@@ -161,6 +161,11 @@ static LAST: Mutex<Option<(Instant, Arc<Shot>)>> = Mutex::new(None);
 /// fixed frames instead.
 pub trait FrameSource: Send + Sync {
     fn shot(&self) -> Result<Shot, String>;
+
+    /// Whether this source still owns input focus, when it can verify that.
+    fn focused(&self) -> Result<bool, String> {
+        Err("This capture source cannot verify window focus".into())
+    }
 }
 
 thread_local! {

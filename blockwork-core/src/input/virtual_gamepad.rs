@@ -1,4 +1,5 @@
 //! One strand owns the virtual controller; cancellation can revoke that ownership.
+use crate::input::focus_guard::FocusState;
 use crate::input::gamepad::GamepadState;
 use crate::macros::backend::{InputBackend, ResetHandle};
 use blockstitch_core::execution::Deadline;
@@ -345,6 +346,7 @@ pub(crate) fn pulse(
     state: GamepadState,
     deadline: Instant,
     scope: Deadline<Instant>,
+    focus: Option<&FocusState>,
     cancelled: impl Fn() -> bool,
 ) -> Result<(), String> {
     let deadline = scope.within(Deadline::at(deadline)).limit().unwrap();
@@ -354,17 +356,21 @@ pub(crate) fn pulse(
     {
         return Err("Controller pulse was cancelled or expired".into());
     }
+    if let Some(error) = focus.and_then(FocusState::failure) {
+        return Err(error);
+    }
     PULSE_RUNNING
         .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
         .map_err(|_| "The previous controller pulse is still finishing")?;
     let worker = PulseWorker;
     let stop = Arc::new(AtomicBool::new(false));
     let worker_stop = stop.clone();
+    let worker_focus = focus.cloned();
     let (reply, result) = mpsc::sync_channel(1);
     std::thread::Builder::new()
         .name("gamepad-pulse".into())
         .spawn(move || {
-            let outcome = run_pulse(backend, state, deadline, worker_stop);
+            let outcome = run_pulse(backend, state, deadline, worker_stop, worker_focus);
             drop(worker);
             let _ = reply.send(outcome);
         })
@@ -377,7 +383,7 @@ pub(crate) fn pulse(
     let mut revoked = false;
     loop {
         let now = Instant::now();
-        if !revoked && cancelled() {
+        if !revoked && (cancelled() || focus.and_then(FocusState::failure).is_some()) {
             stop.store(true, Ordering::Release);
             revoked = true;
             finish = finish.min(now + PULSE_RESET_GRACE);
@@ -387,12 +393,33 @@ pub(crate) fn pulse(
             return Err("Controller pulse ended without neutral acknowledgement".into());
         }
         match result.recv_timeout(POLL.min(finish.saturating_duration_since(now))) {
-            Ok(Ok(())) if revoked => return Err("Controller pulse was cancelled".into()),
-            Ok(outcome) => return outcome,
+            Ok(Err(PulseFailure::Neutral(error))) => return Err(error),
+            Ok(outcome) => {
+                if let Some(error) = focus.and_then(FocusState::failure) {
+                    return Err(error);
+                }
+                if outcome.is_ok() && revoked {
+                    return Err("Controller pulse was cancelled".into());
+                }
+                return outcome.map_err(PulseFailure::reason);
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 return Err("Controller pulse worker ended unexpectedly".into());
             }
+        }
+    }
+}
+
+enum PulseFailure {
+    Command(String),
+    Neutral(String),
+}
+
+impl PulseFailure {
+    fn reason(self) -> String {
+        match self {
+            Self::Command(error) | Self::Neutral(error) => error,
         }
     }
 }
@@ -402,9 +429,13 @@ fn run_pulse(
     state: GamepadState,
     deadline: Instant,
     stop: Arc<AtomicBool>,
-) -> Result<(), String> {
-    let cancelled = Arc::new(move || stop.load(Ordering::Acquire));
-    let mut lease = Lease::acquire_until(backend, cancelled.clone(), deadline)?;
+    focus: Option<FocusState>,
+) -> Result<(), PulseFailure> {
+    let cancelled = Arc::new(move || {
+        stop.load(Ordering::Acquire) || focus.as_ref().and_then(FocusState::failure).is_some()
+    });
+    let mut lease = Lease::acquire_until(backend, cancelled.clone(), deadline)
+        .map_err(PulseFailure::Command)?;
     let outcome = lease.set(state);
     while outcome.is_ok() && !cancelled() && Instant::now() < deadline {
         std::thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
@@ -415,9 +446,13 @@ fn run_pulse(
         status = lease.neutral_status();
     }
     match status {
-        NeutralStatus::Acknowledged => outcome,
-        NeutralStatus::Faulted(reason) => Err(format!("Controller neutral failed: {reason}")),
-        _ => Err("Controller neutral is unconfirmed".into()),
+        NeutralStatus::Acknowledged => outcome.map_err(PulseFailure::Command),
+        NeutralStatus::Faulted(reason) => Err(PulseFailure::Neutral(format!(
+            "Controller neutral failed: {reason}"
+        ))),
+        _ => Err(PulseFailure::Neutral(
+            "Controller neutral is unconfirmed".into(),
+        )),
     }
 }
 
@@ -583,6 +618,7 @@ mod tests {
                 pulse_state,
                 started + Duration::from_secs(1),
                 Deadline::at(started + Duration::from_millis(150)),
+                None,
                 || false,
             );
             (result, started.elapsed())
@@ -600,6 +636,7 @@ mod tests {
                 held.clone(),
                 Instant::now() + Duration::from_secs(1),
                 Deadline::unbounded(),
+                None,
                 || false,
             )
             .unwrap_err(),
@@ -621,6 +658,7 @@ mod tests {
             held.clone(),
             Instant::now() + Duration::from_millis(150),
             Deadline::unbounded(),
+            None,
             || false,
         )
         .unwrap();
