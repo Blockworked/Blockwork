@@ -1186,6 +1186,28 @@
   }
  },
  {
+  "type": "InvokeBoundNativeButton",
+  "id": "invokeboundnativebutton",
+  "selector": {
+   "kind": "Text",
+   "value": "app=Calculator;window=Calculator;name=Plus"
+  },
+  "duration": {
+   "kind": "Number",
+   "value": 1200
+  },
+  "body": [
+   {
+    "type": "Wait",
+    "id": "before_bound_invoke",
+    "duration": {
+     "kind": "Number",
+     "value": 10
+    }
+   }
+  ]
+ },
+ {
   "type": "WhenGamepadButton",
   "id": "whengamepadbutton",
   "controller": {

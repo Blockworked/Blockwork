@@ -1,5 +1,8 @@
-//! Bounded native UI queries. Selectors are resolved again for every operation.
+//! Bounded native UI queries and actions.
 pub use crate::input::ui::{UiAction, UiScope, UiSelector};
+#[cfg(target_os = "linux")]
+#[doc(hidden)]
+pub use imp::bound_invoke;
 use serde::Serialize;
 #[derive(Debug, Clone, Serialize)]
 pub struct UiNode {

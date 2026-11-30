@@ -172,6 +172,12 @@ pub enum InstructionKind {
         action: UiAction,
         value: Value,
     },
+    /// Binds one Linux AT-SPI button, runs preparation, then invokes it once.
+    InvokeBoundNativeButton {
+        selector: Value,
+        duration: Value,
+        body: Vec<Instruction>,
+    },
     /// A bounded multi-finger gesture on a target monitor.
     TouchGesture {
         gesture: TouchGestureKind,

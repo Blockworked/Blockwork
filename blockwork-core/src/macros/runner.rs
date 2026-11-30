@@ -604,6 +604,7 @@ fn set_variable(ctx: &ExecCtx, name: &str, value: Evaluated) {
 }
 
 mod apps;
+mod bound_button;
 mod browser;
 mod control;
 mod controller;

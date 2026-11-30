@@ -84,6 +84,9 @@
       "windows",
       "input"
     ],
+    "InvokeBoundNativeButton": [
+      "ui_automation"
+    ],
     "KillProcess": [
       "commands"
     ],
