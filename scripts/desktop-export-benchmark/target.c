@@ -141,6 +141,8 @@ static void export_response(GtkDialog *dialog, gint response, gpointer unused) {
         guint delay = is_case("cancel_after_accept") ? 750 : 60;
         if (is_case("restart_verified"))
             delay = 1250;
+        if (is_case("restart_app_replaced"))
+            delay = 4000;
         g_timeout_add(delay, publish_export, NULL);
     }
     gtk_widget_destroy(GTK_WIDGET(dialog));
