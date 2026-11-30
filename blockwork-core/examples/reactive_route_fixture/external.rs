@@ -1,5 +1,8 @@
 //! External X11 scene and pixel capture for the Linux virtual-controller fixture.
 
+#[path = "visual_benchmark.rs"]
+mod visual_benchmark;
+
 use crate::fixture::{Fixture, GroundTruth, HEIGHT, InputEvent, Scenario, WIDTH};
 use crate::macro_fixture;
 use crate::macro_route::WINDOW_TITLE;
@@ -84,6 +87,8 @@ pub fn dispatch(mode: &OsStr) -> Result<()> {
     match mode.to_str() {
         Some("--external") => run_suite(),
         Some("--external-macro") => run_macro_suite(),
+        Some("--continuous-benchmark") => visual_benchmark::run(args),
+        Some("--continuous-scene") => visual_benchmark::serve(args),
         Some("--scene") => {
             let scenario = args.next().ok_or("Expected scenario")?;
             let scenario = serde_json::from_str(scenario.to_str().ok_or("Invalid scenario")?)?;
@@ -287,8 +292,12 @@ struct ChildScene {
 
 impl ChildScene {
     fn spawn(scenario: Scenario, device: &Path) -> Result<Self> {
+        Self::spawn_mode("--scene", &serde_json::to_string(&scenario)?, device)
+    }
+
+    fn spawn_mode(mode: &str, argument: &str, device: &Path) -> Result<Self> {
         let mut child = Command::new(std::env::current_exe()?)
-            .args(["--scene", &serde_json::to_string(&scenario)?])
+            .args([mode, argument])
             .arg(device)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -328,6 +337,10 @@ impl ChildScene {
     }
 
     fn report(&mut self) -> Result<SceneReport> {
+        self.read_report()
+    }
+
+    fn read_report<T: serde::de::DeserializeOwned>(&mut self) -> Result<T> {
         self.input.write_all(b"report\n")?;
         let json = self
             .output
@@ -620,20 +633,7 @@ fn serve_scene(scenario: Scenario, path: &Path) -> Result<()> {
         ) {
             update_scene(&fixture, &mut gamepad, &mut pad)?;
             let (ground_truth, received_input) = fixture.evidence();
-            let axes = gamepad.get_abs_state()?;
-            let kernel_neutral = [
-                Axis::ABS_X,
-                Axis::ABS_Y,
-                Axis::ABS_RX,
-                Axis::ABS_RY,
-                Axis::ABS_Z,
-                Axis::ABS_RZ,
-                Axis::ABS_HAT0X,
-                Axis::ABS_HAT0Y,
-            ]
-            .into_iter()
-            .all(|axis| axes[usize::from(axis.0)].value == 0)
-                && gamepad.get_key_state()?.iter().next().is_none();
+            let kernel_neutral = is_neutral(&gamepad)?;
             println!(
                 "{}",
                 serde_json::to_string(&SceneReport {
@@ -646,6 +646,23 @@ fn serve_scene(scenario: Scenario, path: &Path) -> Result<()> {
             return Ok(());
         }
     }
+}
+
+fn is_neutral(gamepad: &Device) -> io::Result<bool> {
+    let axes = gamepad.get_abs_state()?;
+    Ok([
+        Axis::ABS_X,
+        Axis::ABS_Y,
+        Axis::ABS_RX,
+        Axis::ABS_RY,
+        Axis::ABS_Z,
+        Axis::ABS_RZ,
+        Axis::ABS_HAT0X,
+        Axis::ABS_HAT0Y,
+    ]
+    .into_iter()
+    .all(|axis| axes[usize::from(axis.0)].value == 0)
+        && gamepad.get_key_state()?.iter().next().is_none())
 }
 
 fn update_scene(fixture: &Fixture, device: &mut Device, pad: &mut GamepadState) -> io::Result<()> {
@@ -685,7 +702,17 @@ fn draw(
     depth: u8,
 ) -> Result<()> {
     let (_, shot) = fixture.capture();
-    let mut data = shot.image.rgba;
+    draw_image(connection, window, gc, depth, shot.image)
+}
+
+fn draw_image(
+    connection: &RustConnection,
+    window: Window,
+    gc: u32,
+    depth: u8,
+    image: Image,
+) -> Result<()> {
+    let mut data = image.rgba;
     for pixel in data.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
         pixel[3] = 0;

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 pub const WIDTH: u32 = 160;
 pub const HEIGHT: u32 = 100;
-const GATE: [u8; 3] = [235, 162, 54];
+pub(super) const GATE: [u8; 3] = [235, 162, 54];
 const PATH: [u8; 3] = [48, 190, 104];
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -179,7 +179,7 @@ impl Fixture {
     }
 }
 
-fn paint(image: &mut Image, x: u32, y: u32, width: u32, height: u32, color: [u8; 3]) {
+pub(super) fn paint(image: &mut Image, x: u32, y: u32, width: u32, height: u32, color: [u8; 3]) {
     for row in y..y + height {
         for column in x..x + width {
             let pixel = ((row * image.width + column) * 4) as usize;
@@ -202,7 +202,7 @@ impl Detector for PixelDetector {
     }
 }
 
-fn color_box(image: &Image, label: &str, color: [u8; 3], id: u64) -> Option<Detection> {
+pub(super) fn color_box(image: &Image, label: &str, color: [u8; 3], id: u64) -> Option<Detection> {
     let (mut left, mut top, mut right, mut bottom) = (image.width, image.height, 0, 0);
     for (index, rgba) in image.rgba.as_chunks::<4>().0.iter().enumerate() {
         if rgba[..3] == color {
