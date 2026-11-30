@@ -109,9 +109,19 @@ pub(super) fn run_document(
     backend: Arc<Mutex<dyn InputBackend>>,
     limit: Duration,
 ) -> Result<(VariableStore, Instant), Box<dyn std::error::Error>> {
+    run_authored(detector, backend, |address| {
+        super::macro_route::graph(address, limit.as_secs_f64() * 1000.0)
+    })
+}
+
+pub(super) fn run_authored(
+    detector: PixelDetector,
+    backend: Arc<Mutex<dyn InputBackend>>,
+    graph: impl FnOnce(&str) -> Macro,
+) -> Result<(VariableStore, Instant), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/detect", listener.local_addr()?);
-    let document = super::macro_route::graph(&address, limit.as_secs_f64() * 1000.0);
+    let document = graph(&address);
     let document: Macro = serde_json::from_slice(&serde_json::to_vec(&document)?)?;
     listener.set_nonblocking(true)?;
     let done = Arc::new(AtomicBool::new(false));

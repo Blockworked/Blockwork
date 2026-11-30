@@ -33,7 +33,12 @@ scripts/summarize-visual-benchmark.py target/visual-benchmark/*.json
 
 scripts/visual-benchmark.sh --external
 scripts/visual-benchmark.sh --external-macro
+scripts/visual-benchmark.sh --authored-controller
 ```
+
+The authored controller check pre-opens the virtual device, runs a serialized
+macro with a fresh observation before each button, trigger and stick pulse,
+and verifies the resulting evdev frames and final kernel neutral state.
 
 The first argument is the requested capture interval in milliseconds. The second is the number of additional detector workers consuming the same latest-frame producer. The optional cadence selects output after each observation, or a separate output worker at 30 or 60 Hz. Additional workloads include operator cancellation, a 600 ms detector stall, focus transfer to another window of the renderer, and a 240 ms delay after lease admission and before native submission. This delay uses the same injection point as the original probe. Controller events in every external benchmark report come from kernel evdev.
 

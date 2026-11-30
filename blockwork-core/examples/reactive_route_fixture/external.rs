@@ -1,5 +1,7 @@
 //! External X11 scene and pixel capture for the Linux virtual-controller fixture.
 
+#[path = "authored_controller.rs"]
+mod authored_controller;
 #[path = "visual_benchmark.rs"]
 mod visual_benchmark;
 
@@ -87,13 +89,15 @@ pub fn dispatch(mode: &OsStr) -> Result<()> {
     match mode.to_str() {
         Some("--external") => run_suite(),
         Some("--external-macro") => run_macro_suite(),
+        Some("--authored-controller") => authored_controller::run(),
+        Some("--controller-window") => serve_scene(Scenario::Nominal, None),
         Some("--continuous-benchmark") => visual_benchmark::run(args),
         Some("--continuous-scene") => visual_benchmark::serve(args),
         Some("--scene") => {
             let scenario = args.next().ok_or("Expected scenario")?;
             let scenario = serde_json::from_str(scenario.to_str().ok_or("Invalid scenario")?)?;
             let device = args.next().ok_or("Expected gamepad device")?;
-            serve_scene(scenario, Path::new(&device))
+            serve_scene(scenario, Some(Path::new(&device)))
         }
         _ => Err(
             "Use --external for the X11 fixture or --external-macro for the KWin macro fixture"
@@ -296,9 +300,15 @@ impl ChildScene {
     }
 
     fn spawn_mode(mode: &str, argument: &str, device: &Path) -> Result<Self> {
-        let mut child = Command::new(std::env::current_exe()?)
-            .args([mode, argument])
-            .arg(device)
+        Self::start(
+            Command::new(std::env::current_exe()?)
+                .args([mode, argument])
+                .arg(device),
+        )
+    }
+
+    fn start(command: &mut Command) -> Result<Self> {
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -531,7 +541,7 @@ fn read_window(connection: &RustConnection, root: Window, window: Window) -> Res
     Ok((bounds, shot))
 }
 
-fn serve_scene(scenario: Scenario, path: &Path) -> Result<()> {
+fn serve_scene(scenario: Scenario, path: Option<&Path>) -> Result<()> {
     let scene_started = Instant::now();
     let fixture = Fixture::new(scenario, scene_started);
     let (connection, screen) = x11rb::connect(None)?;
@@ -603,18 +613,27 @@ fn serve_scene(scenario: Scenario, path: &Path) -> Result<()> {
         }
         std::thread::sleep(TICK);
     }
-    let mut gamepad = Device::open(path)?;
-    gamepad.grab()?;
-    gamepad.set_nonblocking(true)?;
+    let gamepad = path
+        .map(|path| -> io::Result<_> {
+            let mut device = Device::open(path)?;
+            device.grab()?;
+            device.set_nonblocking(true)?;
+            Ok(device)
+        })
+        .transpose()?;
+    draw(&connection, &fixture, window, gc, root.root_depth)?;
+    println!("{window}");
+    io::stdout().flush()?;
+    let Some(mut gamepad) = gamepad else {
+        io::stdin().read_line(&mut String::new())?;
+        return Ok(());
+    };
     let (request, report) = mpsc::channel();
     std::thread::spawn(move || {
         let mut line = String::new();
         let _ = io::stdin().read_line(&mut line);
         let _ = request.send(());
     });
-    draw(&connection, &fixture, window, gc, root.root_depth)?;
-    println!("{window}");
-    io::stdout().flush()?;
     let mut pad = GamepadState::default();
     let mut focus_switch_at_ms = None;
     loop {
