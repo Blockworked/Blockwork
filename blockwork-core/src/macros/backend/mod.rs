@@ -1,5 +1,6 @@
 use crate::input::types::{Axis, Direction, MacroButton, MacroKey};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 /// What a backend is holding down right now. A backend that can't say returns
 /// `supported: false`, so an empty `keys` and `buttons` means unknown rather
@@ -68,6 +69,44 @@ pub(crate) fn type_chars(
 }
 
 pub type ResetHandle = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
+
+pub struct GamepadWriteGuard<'a> {
+    expires: Option<Instant>,
+    revoked: &'a dyn Fn() -> bool,
+    submission: &'a Mutex<()>,
+}
+
+impl<'a> GamepadWriteGuard<'a> {
+    pub(crate) fn new(
+        expires: Option<Instant>,
+        revoked: &'a dyn Fn() -> bool,
+        submission: &'a Mutex<()>,
+    ) -> Self {
+        Self {
+            expires,
+            revoked,
+            submission,
+        }
+    }
+
+    pub fn expires_at(&self) -> Option<Instant> {
+        self.expires
+    }
+
+    /// Authorize after preparation and hold the returned lock through submission.
+    pub fn authorize(&self) -> Result<MutexGuard<'a, ()>, String> {
+        // Reset can hold this lock while waiting for the device or backend lock.
+        let submission = self
+            .submission
+            .try_lock()
+            .map_err(|error| error.to_string())?;
+        if (self.revoked)() || self.expires.is_some_and(|at| Instant::now() >= at) {
+            return Err("Virtual controller write was revoked or expired before submission".into());
+        }
+        Ok(submission)
+    }
+}
+
 pub trait InputBackend: Send + 'static {
     fn gamepad_reset_handle(&self) -> Option<ResetHandle> {
         None
@@ -80,6 +119,18 @@ pub trait InputBackend: Send + 'static {
     }
     fn gamepad_state(&mut self, _: &crate::input::gamepad::GamepadState) -> Result<(), String> {
         Err("Native virtual controller output isn't supported by this backend".into())
+    }
+    /// Bounded writes require a backend check at the output boundary.
+    fn gamepad_state_guarded(
+        &mut self,
+        state: &crate::input::gamepad::GamepadState,
+        guard: &GamepadWriteGuard<'_>,
+    ) -> Result<(), String> {
+        if guard.expires_at().is_some() {
+            return Err("This input backend cannot enforce controller write deadlines".into());
+        }
+        let _submission = guard.authorize()?;
+        self.gamepad_state(state)
     }
     fn reset_gamepad(&mut self) -> Result<(), String> {
         self.gamepad_state(&crate::input::gamepad::GamepadState::default())

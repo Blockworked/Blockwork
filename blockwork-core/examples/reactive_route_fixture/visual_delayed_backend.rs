@@ -1,8 +1,8 @@
-//! Inject one slow in-flight call while retaining real native controller output.
+//! Delay an admitted command before real native controller submission.
 
-use super::{GamepadState, native_gamepad, now_us};
+use super::{Clock, GamepadState, native_gamepad, now_us};
 use blockwork_core::input::types::{Axis, Direction, MacroButton, MacroKey};
-use blockwork_core::macros::backend::{InputBackend, ResetHandle};
+use blockwork_core::macros::backend::{GamepadWriteGuard, InputBackend, ResetHandle};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,6 +11,7 @@ use std::time::Duration;
 pub(super) struct WriteDelay {
     pub started_us: u64,
     pub released_us: u64,
+    pub expires_us: u64,
     pub forward: i16,
     pub camera: i16,
 }
@@ -18,14 +19,16 @@ pub(super) struct WriteDelay {
 pub(super) struct Backend {
     inject_at: u64,
     trace: Arc<Mutex<Option<WriteDelay>>>,
+    clock: Clock,
     last: GamepadState,
 }
 
 impl Backend {
-    pub(super) fn new(inject_at: u64, trace: Arc<Mutex<Option<WriteDelay>>>) -> Self {
+    pub(super) fn new(inject_at: u64, trace: Arc<Mutex<Option<WriteDelay>>>, clock: Clock) -> Self {
         Self {
             inject_at,
             trace,
+            clock,
             last: GamepadState::default(),
         }
     }
@@ -40,19 +43,27 @@ impl InputBackend for Backend {
         Some(Arc::new(native_gamepad::reset))
     }
 
-    fn gamepad_state(&mut self, state: &GamepadState) -> Result<(), String> {
+    fn gamepad_state_guarded(
+        &mut self,
+        state: &GamepadState,
+        guard: &GamepadWriteGuard<'_>,
+    ) -> Result<(), String> {
         if now_us() >= self.inject_at && self.last != *state && state.left_y != 0 {
             self.inject_at = u64::MAX;
+            let expires = guard
+                .expires_at()
+                .expect("Expected a bounded fixture command");
             let started_us = now_us();
             std::thread::sleep(Duration::from_millis(240));
             *self.trace.lock().unwrap() = Some(WriteDelay {
                 started_us,
                 released_us: now_us(),
+                expires_us: self.clock.stamp(expires),
                 forward: state.left_y,
                 camera: state.right_x,
             });
         }
-        native_gamepad::state(state)?;
+        native_gamepad::state_guarded(state, guard)?;
         self.last = state.clone();
         Ok(())
     }

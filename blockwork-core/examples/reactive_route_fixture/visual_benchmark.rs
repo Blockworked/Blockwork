@@ -98,6 +98,7 @@ fn now_us() -> u64 {
     clock_us(libc::CLOCK_MONOTONIC)
 }
 
+#[derive(Clone, Copy)]
 struct Clock {
     anchor: Instant,
     base_us: u64,
@@ -240,6 +241,7 @@ struct Report {
     terminal: String,
     fault_us: Option<u64>,
     injected_write: Option<delayed_backend::WriteDelay>,
+    stale_write_rejected: Option<bool>,
     driver_process_cpu_us: u64,
     skipped_output_ticks: u64,
     observer_count: usize,
@@ -257,6 +259,7 @@ struct Report {
     dropped_capture_sequences: u64,
     stop_requested_us: u64,
     neutral_acknowledged_us: Option<u64>,
+    neutral_reset_status: &'static str,
     scene: SceneEvidence,
     passed: bool,
 }
@@ -544,6 +547,7 @@ fn measure(
             Arc::new(Mutex::new(delayed_backend::Backend::new(
                 inject_at,
                 delay.clone(),
+                clock,
             )))
         } else {
             Arc::new(Mutex::new(EvdevBackend::default()))
@@ -607,6 +611,19 @@ fn measure(
         Scenario::Focus => scene.focus_requested_us,
         Scenario::Delay => injected_write.map(|write| write.started_us),
     };
+    let stale_write_rejected = (scenario == Scenario::Delay).then(|| {
+        injected_write.is_some_and(|write| {
+            control.terminal == "write_failed"
+                && write.started_us < write.expires_us
+                && write.released_us > write.expires_us + clock.uncertainty_us
+                && scene.input.iter().any(|input| {
+                    input.kernel_us < write.started_us && input.axes != Axes::default()
+                })
+                && scene.input.iter().all(|input| {
+                    input.kernel_us < write.expires_us || input.axes == Axes::default()
+                })
+        })
+    });
     let behavior_passed = match scenario {
         Scenario::Normal => {
             control.terminal == "completed"
@@ -615,6 +632,7 @@ fn measure(
         scenario => fault_passed(scenario, fault_us, &scene, &control),
     };
     let passed = behavior_passed
+        && stale_write_rejected.unwrap_or(true)
         && scene.kernel_neutral
         && control.neutral_acknowledged_us.is_some()
         && (load == 0 || concurrent_observations > 0);
@@ -624,6 +642,7 @@ fn measure(
         terminal: control.terminal,
         fault_us,
         injected_write,
+        stale_write_rejected,
         driver_process_cpu_us,
         skipped_output_ticks: control.skipped_ticks,
         observer_count: load,
@@ -641,6 +660,7 @@ fn measure(
         dropped_capture_sequences,
         stop_requested_us: control.stop_requested_us,
         neutral_acknowledged_us: control.neutral_acknowledged_us,
+        neutral_reset_status: control.neutral_reset_status,
         scene,
         passed,
     })

@@ -1,9 +1,12 @@
 //! Optional Linux uinput gamepad. Other backends keep explicit unsupported methods.
 use crate::input::gamepad::{BUTTONS, GamepadButton, GamepadState};
+use crate::macros::backend::GamepadWriteGuard;
 use evdev::{
-    AbsInfo, AbsoluteAxisCode as Abs, AttributeSet, EventType, InputEvent, KeyCode, UinputAbsSetup,
-    uinput::VirtualDevice,
+    AbsInfo, AbsoluteAxisCode as Abs, AttributeSet, EventType, InputEvent, KeyCode,
+    SynchronizationCode, UinputAbsSetup, uinput::VirtualDevice,
 };
+use std::io;
+use std::os::fd::AsRawFd;
 use std::sync::Mutex;
 static DEVICE: Mutex<Option<VirtualDevice>> = Mutex::new(None);
 fn key(button: GamepadButton) -> Option<KeyCode> {
@@ -66,11 +69,15 @@ pub fn prepare() -> Result<(), String> {
     Ok(())
 }
 pub fn state(state: &GamepadState) -> Result<(), String> {
+    write_state(state, None)
+}
+
+pub fn state_guarded(state: &GamepadState, guard: &GamepadWriteGuard<'_>) -> Result<(), String> {
+    write_state(state, Some(guard))
+}
+
+fn write_state(state: &GamepadState, guard: Option<&GamepadWriteGuard<'_>>) -> Result<(), String> {
     state.validate()?;
-    let mut device = DEVICE.lock().map_err(|e| e.to_string())?;
-    let device = device
-        .as_mut()
-        .ok_or("Virtual controller wasn't initialized")?;
     let mut events = vec![];
     for button in BUTTONS {
         if let Some(code) = key(*button) {
@@ -100,7 +107,32 @@ pub fn state(state: &GamepadState) -> Result<(), String> {
     ] {
         events.push(InputEvent::new(EventType::ABSOLUTE.0, axis.0, value));
     }
-    device.emit(&events).map_err(|e| e.to_string())
+    if guard.is_some() {
+        events.push(InputEvent::new(
+            EventType::SYNCHRONIZATION.0,
+            SynchronizationCode::SYN_REPORT.0,
+            0,
+        ));
+    }
+    let mut device = DEVICE.lock().map_err(|e| e.to_string())?;
+    let device = device
+        .as_mut()
+        .ok_or("Virtual controller wasn't initialized")?;
+    let Some(guard) = guard else {
+        return device.emit(&events).map_err(|e| e.to_string());
+    };
+    let fd = device.as_raw_fd();
+    let len = std::mem::size_of_val(events.as_slice());
+    let _submission = guard.authorize()?;
+    // InputEvent has the kernel layout. Submit the entire frame once, including SYN_REPORT.
+    let written = unsafe { libc::write(fd, events.as_ptr().cast(), len) };
+    if written < 0 {
+        return Err(io::Error::last_os_error().to_string());
+    }
+    if written as usize != len {
+        return Err("Virtual controller frame was only partially written".into());
+    }
+    Ok(())
 }
 pub fn reset() -> Result<(), String> {
     if DEVICE.lock().unwrap_or_else(|p| p.into_inner()).is_none() {

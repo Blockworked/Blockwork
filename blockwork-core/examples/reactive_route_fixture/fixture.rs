@@ -3,7 +3,7 @@ use blockwork_core::input::{
     gamepad::GamepadState,
     types::{Axis, Direction, MacroButton, MacroKey},
 };
-use blockwork_core::macros::backend::{InputBackend, ResetHandle};
+use blockwork_core::macros::backend::{GamepadWriteGuard, InputBackend, ResetHandle};
 use blockwork_core::screen::{Image, Rect, Shot};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -239,6 +239,14 @@ impl InputBackend for Fixture {
     fn gamepad_state(&mut self, state: &GamepadState) -> Result<(), String> {
         self.apply(state, false);
         Ok(())
+    }
+    fn gamepad_state_guarded(
+        &mut self,
+        state: &GamepadState,
+        guard: &GamepadWriteGuard<'_>,
+    ) -> Result<(), String> {
+        let _submission = guard.authorize()?;
+        self.gamepad_state(state)
     }
     fn key(&mut self, _: MacroKey, _: Direction) -> Result<(), String> {
         Err("Expected controller input".into())

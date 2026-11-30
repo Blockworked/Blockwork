@@ -573,6 +573,13 @@ impl InputBackend for EvdevBackend {
     fn gamepad_state(&mut self, state: &crate::input::gamepad::GamepadState) -> Result<(), String> {
         crate::input::native_gamepad::state(state)
     }
+    fn gamepad_state_guarded(
+        &mut self,
+        state: &crate::input::gamepad::GamepadState,
+        guard: &super::GamepadWriteGuard<'_>,
+    ) -> Result<(), String> {
+        crate::input::native_gamepad::state_guarded(state, guard)
+    }
     fn reset_gamepad(&mut self) -> Result<(), String> {
         crate::input::native_gamepad::reset()
     }

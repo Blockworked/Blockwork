@@ -1,7 +1,7 @@
 //! One strand owns the virtual controller; cancellation can revoke that ownership.
 use crate::input::focus_guard::FocusState;
 use crate::input::gamepad::GamepadState;
-use crate::macros::backend::{InputBackend, ResetHandle};
+use crate::macros::backend::{GamepadWriteGuard, InputBackend, ResetHandle};
 use blockstitch_core::execution::Deadline;
 use std::sync::{
     Arc, Mutex,
@@ -57,7 +57,7 @@ struct Control {
     backend: Arc<Mutex<dyn InputBackend>>,
     reset: Option<ResetHandle>,
     state: Mutex<LeaseState>,
-    write: Mutex<()>,
+    submission: Mutex<()>,
 }
 
 pub struct Lease {
@@ -81,8 +81,8 @@ impl Control {
             state.neutral = NeutralStatus::Pending;
         }
         tracing::debug!(lease = self.id, "Virtual controller reset requested");
-        // An in-flight write finishes before reset. Revocation and admission use separate locks.
-        let _write = self.write.lock().unwrap_or_else(|p| p.into_inner());
+        // Reset waits for native submission. A revoked command still preparing cannot submit.
+        let _submission = self.submission.lock().unwrap_or_else(|p| p.into_inner());
         let result = match &self.reset {
             Some(reset) => reset(),
             None => self
@@ -195,7 +195,7 @@ impl Lease {
                 neutral: NeutralStatus::Active,
                 expires: deadline,
             }),
-            write: Mutex::new(()),
+            submission: Mutex::new(()),
         });
         if deadline.check(Instant::now(), cancelled()).is_err() {
             control.neutralize();
@@ -307,11 +307,6 @@ impl Lease {
         if wait.check(Instant::now(), (self.cancelled)()).is_err() || !self.is_active() {
             return Err("Virtual controller was cancelled or its backend was busy".into());
         }
-        let _write = match self.control.write.try_lock() {
-            Ok(write) => write,
-            Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
-            Err(error) => return Err(error.to_string()),
-        };
         let mut backend = match self.control.backend.try_lock() {
             Ok(backend) => backend,
             Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
@@ -328,7 +323,10 @@ impl Lease {
             }
             lease.expires = expires;
         }
-        backend.gamepad_state(state)?;
+        let revoked =
+            || (self.cancelled)() || self.control.state().neutral != NeutralStatus::Active;
+        let guard = GamepadWriteGuard::new(expires.limit(), &revoked, &self.control.submission);
+        backend.gamepad_state_guarded(state, &guard)?;
         Ok(true)
     }
 }
@@ -465,27 +463,53 @@ mod tests {
     };
     use std::sync::{atomic::AtomicBool, mpsc};
     static SERIAL: Mutex<()> = Mutex::new(());
+    struct Stall {
+        entered: mpsc::Sender<()>,
+        release: mpsc::Receiver<()>,
+        after_authorization: bool,
+    }
+
     struct Fake {
         states: Arc<Mutex<Vec<GamepadState>>>,
         fail: Arc<AtomicBool>,
         fail_reset: Arc<AtomicBool>,
-        block_write: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
+        block_write: Option<Stall>,
     }
     impl InputBackend for Fake {
         fn ensure_gamepad_support(&mut self) -> Result<(), String> {
             Ok(())
         }
         fn gamepad_state(&mut self, state: &GamepadState) -> Result<(), String> {
-            if let Some((entered, release)) = self.block_write.take() {
-                entered.send(()).unwrap();
-                release.recv().unwrap();
-            }
             self.states.lock().unwrap().push(state.clone());
             if self.fail.load(Ordering::Relaxed) {
                 Err("partial failure".into())
             } else {
                 Ok(())
             }
+        }
+        fn gamepad_state_guarded(
+            &mut self,
+            state: &GamepadState,
+            guard: &GamepadWriteGuard<'_>,
+        ) -> Result<(), String> {
+            let stall = self.block_write.take();
+            let early_submission = if stall
+                .as_ref()
+                .is_some_and(|stall| stall.after_authorization)
+            {
+                Some(guard.authorize()?)
+            } else {
+                None
+            };
+            if let Some(stall) = stall {
+                stall.entered.send(()).unwrap();
+                stall.release.recv().unwrap();
+            }
+            let _submission = match early_submission {
+                Some(submission) => submission,
+                None => guard.authorize()?,
+            };
+            self.gamepad_state(state)
         }
         fn gamepad_reset_handle(&self) -> Option<ResetHandle> {
             let states = Arc::clone(&self.states);
@@ -603,7 +627,11 @@ mod tests {
             states: states.clone(),
             fail: Arc::default(),
             fail_reset: Arc::default(),
-            block_write: Some((entered, blocked)),
+            block_write: Some(Stall {
+                entered,
+                release: blocked,
+                after_authorization: true,
+            }),
         }));
         let held = GamepadState {
             left_y: 12000,
@@ -726,7 +754,26 @@ mod tests {
     }
 
     #[test]
-    fn expiry_revokes_during_a_blocked_write_and_orders_reset_after_it() {
+    fn submission_checks_absolute_expiry_even_before_watchdog_revocation() {
+        let submission = Mutex::new(());
+        let expired = GamepadWriteGuard::new(Some(Instant::now()), &|| false, &submission);
+        assert!(expired.authorize().is_err());
+        let future = Instant::now() + Duration::from_secs(5);
+        let revoked = GamepadWriteGuard::new(Some(future), &|| true, &submission);
+        assert!(revoked.authorize().is_err());
+    }
+
+    #[test]
+    fn expiry_during_preparation_resets_before_the_delayed_write_returns() {
+        exercise_delayed_write(false);
+    }
+
+    #[test]
+    fn expiry_cannot_recall_a_submission_and_keeps_neutral_pending() {
+        exercise_delayed_write(true);
+    }
+
+    fn exercise_delayed_write(after_authorization: bool) {
         let _serial = SERIAL.lock().unwrap();
         let states = Arc::new(Mutex::new(vec![]));
         let (entered, in_write) = mpsc::channel();
@@ -735,7 +782,11 @@ mod tests {
             states: states.clone(),
             fail: Arc::default(),
             fail_reset: Arc::default(),
-            block_write: Some((entered, blocked)),
+            block_write: Some(Stall {
+                entered,
+                release: blocked,
+                after_authorization,
+            }),
         }));
         let lease = Lease::acquire(backend.clone(), Arc::new(|| false)).unwrap();
         let control = lease.control.clone();
@@ -751,12 +802,21 @@ mod tests {
             lease
         });
         in_write.recv_timeout(Duration::from_secs(1)).unwrap();
-        while control.state().neutral != NeutralStatus::Pending {
+        let expected_during_delay = if after_authorization {
+            NeutralStatus::Pending
+        } else {
+            NeutralStatus::Acknowledged
+        };
+        while control.state().neutral != expected_during_delay {
             assert!(Instant::now() < deadline + Duration::from_millis(100));
             std::thread::sleep(Duration::from_millis(2));
         }
-        assert!(Lease::acquire(backend.clone(), Arc::new(|| false)).is_err());
-        assert!(states.lock().unwrap().is_empty());
+        if after_authorization {
+            assert!(Lease::acquire(backend.clone(), Arc::new(|| false)).is_err());
+            assert!(states.lock().unwrap().is_empty());
+        } else {
+            assert_eq!(*states.lock().unwrap(), [GamepadState::default()]);
+        }
         release.send(()).unwrap();
         let lease = writer.join().unwrap();
         let limit = Instant::now() + Duration::from_secs(1);
@@ -764,13 +824,15 @@ mod tests {
             assert!(Instant::now() < limit);
             std::thread::sleep(Duration::from_millis(2));
         }
-        assert_eq!(
-            states.lock().unwrap().as_slice(),
-            &[held, GamepadState::default()]
-        );
+        let expected = if after_authorization {
+            vec![held, GamepadState::default()]
+        } else {
+            vec![GamepadState::default()]
+        };
+        assert_eq!(*states.lock().unwrap(), expected);
         let next = Lease::acquire(backend, Arc::new(|| false)).unwrap();
         drop(lease);
-        assert_eq!(states.lock().unwrap().len(), 2);
+        assert_eq!(*states.lock().unwrap(), expected);
         drop(next);
     }
 

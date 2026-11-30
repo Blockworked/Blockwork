@@ -39,6 +39,7 @@ pub(super) struct Run {
     pub skipped_ticks: u64,
     pub stop_requested_us: u64,
     pub neutral_acknowledged_us: Option<u64>,
+    pub neutral_reset_status: &'static str,
 }
 
 impl Run {
@@ -58,6 +59,15 @@ impl Run {
             status = lease.neutral_status();
         }
         self.neutral_acknowledged_us = (status == NeutralStatus::Acknowledged).then(now_us);
+        self.neutral_reset_status = match status {
+            NeutralStatus::Active => "active",
+            NeutralStatus::Pending => "pending",
+            NeutralStatus::Acknowledged => "acknowledged",
+            NeutralStatus::Faulted(error) => {
+                self.fail(error);
+                "faulted"
+            }
+        };
     }
 }
 
