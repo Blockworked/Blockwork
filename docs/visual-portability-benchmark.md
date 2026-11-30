@@ -77,3 +77,71 @@ separate sessions. The example's two automated tests also passed.
 
 The collapse rejected forward input for 11–13 scene samples while the
 controller picked up the switch sign. No trolley entered the collapsed rail.
+
+## Sustained relay
+
+```sh
+cargo build --locked -p blockwork-core --example reactive_route_fixture
+flock /tmp/blockwork-visual-fixture.lock scripts/visual-benchmark.sh --sustained-relay
+```
+
+The sustained mode runs one saved macro under one 18-second **Run within**
+scope, with one gamepad lease, in one renderer window. It completes the direct,
+detour, and lookalike deliveries in that order. The same route and hazard
+logic runs on every leg. At each dock, the macro verifies the sign and
+commands neutral. When the renderer independently confirms physical arrival
+and kernel neutral, it presents the next delivery in the same window. The
+existing `--visual-relay` mode instantiates a fresh saved macro and renderer
+for each case.
+
+On the fourth leg, the scene notifies the driver after physical movement
+starts. The driver cancels the saved macro and observes the controller for
+at least 250 ms. The test requires the active leg to end short of the dock,
+a neutral frame within 100 ms of cancellation, one runner neutral
+acknowledgement, and no new active evdev reports on the observed controls
+after the recorded stop request. It also queries the full final device state. The stop timestamp precedes setting the runner's cancellation
+flag. Held input can still take time to reach neutral.
+
+The saved macro logs the source, generation, frame ID, and age of each
+accepted observation. It also logs any unavailable observations it receives.
+The report counts sequence gaps within the one capture stream. These are
+published frames that the macro skipped, which can include frames
+intentionally passed over by the freshness barrier. The count does not
+measure raw compositor or capture failures. The direct, detour, and
+lookalike legs retain their independent scoring thresholds.
+
+The driver samples Linux process RSS, thread count, and cumulative CPU ticks
+for the runner process, including its observation and HTTP detector workers,
+and the renderer process separately. Samples are taken about every 500 ms
+and once after cleanup. They exclude KWin. Each leg retains at most 128
+changed evdev frames and the driver retains at most 40 resource samples.
+The saved loop allows 180 observations and the renderer has a 23-second
+evidence deadline. The benchmark fails if any changed controller frame was
+omitted in this mode.
+
+The deliveries share a live runner and observation stream. The fixture
+starts each next delivery from a new rail origin after it sees neutral.
+This is a short multi-goal check with a stop during movement. Visual
+process-restart recovery, a deliberate stale feed during the multi-goal
+run, longer resource soaks, and portable workflow packaging remain open.
+
+### Sustained baseline results
+
+Three private KWin runs completed all nine deliveries and stopped while
+moving on the fourth leg each time. The macros ran for 8.84–8.85 seconds.
+The final kernel neutral frame arrived 0.88–3.91 ms after cancellation,
+with no new active reports on the monitored controls during the 321–323 ms
+stop observation windows. Each run recorded 87 accepted observations and
+two skipped published frame IDs. The oldest accepted observation among
+the three runs was 8.18 ms. No unavailable observation or omitted changed
+evdev frame was reported.
+
+Each run recorded 19 resource samples. After the first half second, the
+runner sampled 42,504–43,396 KiB RSS and 14 threads. The renderer sampled
+23,616–24,156 KiB RSS and two threads. The runner sampled six threads after
+cleanup. Across the roughly nine-second samples, accumulated CPU time was
+1.23–1.44 seconds for the runner and 1.15–1.17 seconds for the renderer.
+These are observations from a short isolated fixture run.
+
+The fresh-run relay and the original timed-cue benchmark passed all three
+cases each. The original authored pulse and steering checks also passed.

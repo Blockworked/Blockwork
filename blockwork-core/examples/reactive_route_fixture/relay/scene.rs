@@ -6,7 +6,7 @@ use super::super::{
     TICK, WindowClass, draw_image, is_neutral, verify_pixel_format, xproto,
 };
 use super::graphics::{HEIGHT, Sign, View, WIDTH};
-use super::{Case, TITLE, clock_us};
+use super::{Case, SceneReport, TITLE, clock_us};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 use std::path::Path;
@@ -21,6 +21,9 @@ const WARNING_AT: f64 = 10.0;
 const UNSHIELDED_LIMIT: f64 = 20.0;
 const COLLAPSE_AT: f64 = 26.0;
 const TRIGGER_THRESHOLD: i32 = 600;
+const MAX_CHANGED_FRAMES: usize = 128;
+pub(super) const DELIVERIES: [Case; 3] = [Case::Direct, Case::Detour, Case::Decoy];
+pub(super) const STOP_READY: &str = "cancellation leg is moving";
 pub(super) const REACTION_US: u128 = 220_000;
 pub(super) const MIN_HOLD_US: u128 = 55_000;
 
@@ -52,6 +55,15 @@ struct Relay {
 }
 
 impl Relay {
+    fn new(case: Case) -> Self {
+        Self {
+            case,
+            x: 0.0,
+            lift: 0.0,
+            truth: Truth::default(),
+        }
+    }
+
     fn apply(&mut self, controls: Controls, seconds: f64, now_us: u128) {
         if controls.left_trigger >= TRIGGER_THRESHOLD {
             if let Some(press) = self.truth.response_press_us
@@ -161,16 +173,58 @@ impl Relay {
     }
 }
 
+#[derive(Default, Deserialize, Serialize)]
+pub(super) struct InputTrace {
+    frames: Vec<Frame>,
+    pub(super) last_active_frame_us: Option<u128>,
+    pub(super) omitted_frames: usize,
+}
+
+impl InputTrace {
+    fn push(&mut self, frame: Frame) {
+        if frame.controls != Controls::default() {
+            self.last_active_frame_us = Some(frame.timestamp_us);
+        }
+        if self
+            .frames
+            .last()
+            .is_some_and(|last| last.controls == frame.controls)
+        {
+            return;
+        }
+        if self.frames.len() < MAX_CHANGED_FRAMES {
+            self.frames.push(frame);
+        } else {
+            self.omitted_frames += 1;
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct SeriesSceneReport {
+    pub(super) deliveries: Vec<SceneReport>,
+    pub(super) interrupted: SceneReport,
+    pub(super) observed_through_us: u128,
+    pub(super) last_active_frame_us: Option<u128>,
+    pub(super) omitted_changed_frames: usize,
+}
+
 pub(super) fn serve(case: Case, path: &Path) -> Result<()> {
+    serve_viewport(case, false, path)
+}
+
+pub(super) fn serve_series(path: &Path) -> Result<()> {
+    serve_viewport(DELIVERIES[0], true, path)
+}
+
+fn serve_viewport(first: Case, sustained: bool, path: &Path) -> Result<()> {
     let mut pad = Device::open(path)?;
     pad.grab()?;
     pad.set_nonblocking(true)?;
-    let mut relay = Relay {
-        case,
-        x: 0.0,
-        lift: 0.0,
-        truth: Truth::default(),
-    };
+    let mut relay = Relay::new(first);
+    let mut deliveries = Vec::new();
+    let mut stop_ready = false;
+    let mut omitted_changed_frames = 0;
 
     let (connection, screen) = x11rb::connect(None)?;
     verify_pixel_format(&connection, screen)?;
@@ -230,8 +284,9 @@ pub(super) fn serve(case: Case, path: &Path) -> Result<()> {
         let _ = done.send(());
     });
     let mut controls = Controls::default();
-    let mut trace = Vec::new();
+    let mut trace = InputTrace::default();
     let mut last = Instant::now();
+    let end_by = last + Duration::from_secs(23);
     let mut last_view = None;
     loop {
         for frame in capture_frames(&mut pad, &mut controls)? {
@@ -274,15 +329,52 @@ pub(super) fn serve(case: Case, path: &Path) -> Result<()> {
         }
         if report.try_recv().is_ok() {
             relay.truth.kernel_neutral = is_neutral(&pad)?;
-            trace.dedup_by_key(|frame| frame.controls);
-            println!(
-                "{}",
-                serde_json::to_string(&super::SceneReport {
-                    truth: relay.truth,
-                    trace
+            let report = SceneReport {
+                truth: relay.truth,
+                trace: trace.frames,
+            };
+            let json = if sustained {
+                serde_json::to_string(&SeriesSceneReport {
+                    deliveries,
+                    interrupted: report,
+                    observed_through_us: clock_us()?,
+                    last_active_frame_us: trace.last_active_frame_us,
+                    omitted_changed_frames: omitted_changed_frames + trace.omitted_frames,
                 })?
-            );
+            } else {
+                serde_json::to_string(&report)?
+            };
+            println!("{json}");
             return Ok(());
+        }
+        if sustained
+            && controls == Controls::default()
+            && let Some(dock) = relay.truth.dock_us
+            && trace
+                .frames
+                .last()
+                .is_some_and(|frame| frame.timestamp_us >= dock)
+            && deliveries.len() < DELIVERIES.len()
+        {
+            relay.truth.kernel_neutral = is_neutral(&pad)?;
+            let next = DELIVERIES
+                .get(deliveries.len() + 1)
+                .copied()
+                .unwrap_or(Case::Direct);
+            deliveries.push(SceneReport {
+                truth: std::mem::replace(&mut relay, Relay::new(next)).truth,
+                trace: std::mem::take(&mut trace.frames),
+            });
+            omitted_changed_frames += trace.omitted_frames;
+            trace = InputTrace::default();
+        }
+        if sustained && deliveries.len() == DELIVERIES.len() && relay.x >= 5.0 && !stop_ready {
+            println!("{STOP_READY}");
+            io::stdout().flush()?;
+            stop_ready = true;
+        }
+        if now > end_by {
+            return Err("Relay renderer reached its evidence deadline".into());
         }
         std::thread::sleep(TICK);
     }

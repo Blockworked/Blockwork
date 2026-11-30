@@ -2,6 +2,7 @@
 
 mod graphics;
 mod scene;
+pub(super) mod sustained;
 mod workflow;
 
 use super::authored_controller::{Controls, Frame};
@@ -59,15 +60,7 @@ struct Report {
 }
 
 pub(super) fn run() -> Result<()> {
-    if window::desktop_kind() != Some(DesktopKind::Kde)
-        || std::env::var_os("BLOCKWORK_ISOLATED_VISUAL_BENCHMARK").is_none()
-    {
-        return Err("Run the relay with scripts/visual-benchmark.sh --visual-relay".into());
-    }
-    let _config = macro_fixture::prepare()?;
-    let existing = gamepads();
-    native_gamepad::prepare()?;
-    let path = wait_for_gamepad(&existing)?;
+    let (_config, path) = prepare()?;
     let reports = [Case::Direct, Case::Detour, Case::Decoy]
         .into_iter()
         .map(|case| exercise(case, &path))
@@ -78,6 +71,18 @@ pub(super) fn run() -> Result<()> {
     } else {
         Err("Relay portability acceptance failed".into())
     }
+}
+
+fn prepare() -> Result<(macro_fixture::ConfigDir, std::path::PathBuf)> {
+    if window::desktop_kind() != Some(DesktopKind::Kde)
+        || std::env::var_os("BLOCKWORK_ISOLATED_VISUAL_BENCHMARK").is_none()
+    {
+        return Err("Run the relay with scripts/visual-benchmark.sh".into());
+    }
+    let config = macro_fixture::prepare()?;
+    let existing = gamepads();
+    native_gamepad::prepare()?;
+    Ok((config, wait_for_gamepad(&existing)?))
 }
 
 pub(super) fn serve(mut args: impl Iterator<Item = OsString>) -> Result<()> {
@@ -91,9 +96,7 @@ fn clock_us() -> Result<u128> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_micros())
 }
 
-fn exercise(case: Case, path: &Path) -> Result<Report> {
-    blockwork_core::run_log::clear();
-    let mut child = ChildScene::spawn_mode("--relay-scene", &serde_json::to_string(&case)?, path)?;
+fn focus(child: &ChildScene) -> Result<()> {
     child.window()?;
     let ready = Instant::now() + STARTUP;
     let target = loop {
@@ -108,35 +111,42 @@ fn exercise(case: Case, path: &Path) -> Result<Report> {
     if window::resolve("", MatchBy::Any)? != target {
         return Err("KWin did not focus the relay window".into());
     }
+    Ok(())
+}
+
+fn exercise(case: Case, path: &Path) -> Result<Report> {
+    blockwork_core::run_log::clear();
+    let mut child = ChildScene::spawn_mode("--relay-scene", &serde_json::to_string(&case)?, path)?;
+    focus(&child)?;
     let (vars, _) = macro_fixture::run_authored(
         SignDetector,
         Arc::new(Mutex::new(EvdevBackend::default())),
-        workflow::document,
+        workflow::single_delivery,
     )?;
     let scene: SceneReport = child.read_report()?;
     let vars = vars.lock().unwrap();
     let flag = |key| vars.get(key) == Some(&Evaluated::Number(1.0));
-    let mut report = Report {
+    let mut report = Report::score_delivery(
         case,
-        verified_arrival: flag(workflow::OUTCOME),
-        selected_bypass: flag(workflow::BYPASS),
-        verified_shield: flag(workflow::RESPONSE),
-        cue_to_press_us: None,
-        press_to_shield_us: None,
-        press_to_shield_render_ack_us: None,
-        junction_to_lift_us: None,
-        longest_travel_hold_us: None,
-        release_to_resumed_motion_us: None,
-        dock_to_neutral_us: None,
+        [
+            flag(workflow::OUTCOME),
+            flag(workflow::BYPASS),
+            flag(workflow::RESPONSE),
+        ],
         scene,
-        log: blockwork_core::run_log::snapshot()
-            .into_iter()
-            .map(|entry| entry.message)
-            .collect(),
-        passed: false,
-    };
-    report.score();
+    );
+    report.log = blockwork_core::run_log::snapshot()
+        .into_iter()
+        .map(|entry| entry.message)
+        .collect();
+    report.passed &= neutral_acknowledgements(report.log.iter().map(String::as_str)) == 1;
     Ok(report)
+}
+
+fn neutral_acknowledgements<'a>(messages: impl Iterator<Item = &'a str>) -> usize {
+    messages
+        .filter(|entry| entry.contains("acknowledged neutral"))
+        .count()
 }
 
 fn between(start: Option<u128>, end: Option<u128>) -> Option<u128> {
@@ -144,6 +154,31 @@ fn between(start: Option<u128>, end: Option<u128>) -> Option<u128> {
 }
 
 impl Report {
+    fn score_delivery(
+        case: Case,
+        [verified_arrival, selected_bypass, verified_shield]: [bool; 3],
+        scene: SceneReport,
+    ) -> Self {
+        let mut report = Self {
+            case,
+            verified_arrival,
+            selected_bypass,
+            verified_shield,
+            scene,
+            cue_to_press_us: None,
+            press_to_shield_us: None,
+            press_to_shield_render_ack_us: None,
+            junction_to_lift_us: None,
+            longest_travel_hold_us: None,
+            release_to_resumed_motion_us: None,
+            dock_to_neutral_us: None,
+            log: Vec::new(),
+            passed: false,
+        };
+        report.score();
+        report
+    }
+
     fn score(&mut self) {
         let truth = &self.scene.truth;
         let trace = &self.scene.trace;
@@ -224,12 +259,6 @@ impl Report {
                 .is_some_and(|held| held >= 300_000)
             && self
                 .dock_to_neutral_us
-                .is_some_and(|delay| delay <= 225_000)
-            && self
-                .log
-                .iter()
-                .filter(|entry| entry.contains("acknowledged neutral"))
-                .count()
-                == 1;
+                .is_some_and(|delay| delay <= 225_000);
     }
 }

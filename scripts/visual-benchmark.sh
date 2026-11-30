@@ -11,7 +11,7 @@ if [[ $# == 0 ]]; then
     echo "Specify capture milliseconds, observer count, optional cadence and optional scenario" >&2
     exit 2
 fi
-if [[ $1 == --external || $1 == --external-macro || $1 == --authored-controller || $1 == --authored-steering || $1 == --authored-cue || $1 == --visual-relay ]]; then
+if [[ $1 == --external || $1 == --external-macro || $1 == --authored-controller || $1 == --authored-steering || $1 == --authored-cue || $1 == --visual-relay || $1 == --sustained-relay ]]; then
     mode=()
 else
     mode=(--continuous-benchmark)

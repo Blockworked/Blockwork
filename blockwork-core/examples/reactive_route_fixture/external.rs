@@ -97,6 +97,8 @@ pub fn dispatch(mode: &OsStr) -> Result<()> {
         Some("--authored-steering") => authored_controller::run(true),
         Some("--authored-cue") => timed_cue::run(),
         Some("--visual-relay") => relay::run(),
+        Some("--sustained-relay") => relay::sustained::run(),
+        Some("--sustained-relay-scene") => relay::sustained::serve(args),
         Some("--relay-scene") => relay::serve(args),
         Some("--controller-window") => serve_scene(Scenario::Nominal, None, false),
         Some("--cue-window") => serve_scene(Scenario::Nominal, None, true),

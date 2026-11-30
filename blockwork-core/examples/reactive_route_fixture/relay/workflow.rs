@@ -12,6 +12,10 @@ const PULSED: &str = "response attempted";
 const OBSERVATION: &str = "observation";
 const WAYPOINT: &str = "waypoint";
 const LABEL: &str = "observed sign";
+const DOCK_SEEN: &str = "dock acknowledged";
+pub(super) const OBSERVED_LOG: &str = "Relay frame ";
+pub(super) const OBSERVE_FAILURE_LOG: &str = "Relay observation unavailable ";
+pub(super) const DOCK_LOG: &str = "Relay delivery ";
 
 fn instructions(kinds: Vec<K>) -> Vec<Instruction> {
     kinds.into_iter().map(Instruction::new).collect()
@@ -64,7 +68,23 @@ fn steer(travel: f64, lift: f64) -> K {
     }
 }
 
-pub(super) fn document(detector: &str) -> Macro {
+fn log_fields(prefix: &str, fields: Vec<Value>) -> K {
+    let line = fields
+        .into_iter()
+        .reduce(|line, field| op(Op::Join, vec![line, Value::text("|"), field]))
+        .expect("fixture logs at least one field");
+    K::Log(op(Op::Join, vec![Value::text(prefix), line]))
+}
+
+pub(super) fn single_delivery(detector: &str) -> Macro {
+    document(detector, false)
+}
+
+pub(super) fn sustained_delivery(detector: &str) -> Macro {
+    document(detector, true)
+}
+
+fn document(detector: &str, sustained: bool) -> Macro {
     let detections = field(var(OBSERVATION), "detections");
     let length = op(
         Op::from_name("StructuredListLength"),
@@ -74,25 +94,70 @@ pub(super) fn document(detector: &str) -> Macro {
         Op::from_name("StructuredListItem"),
         vec![number(1.0), detections],
     );
-    let route = vec![
-        K::ObserveWindow {
-            pattern: Value::text(TITLE),
-            by: "Exact".into(),
-            detector: Value::text(detector),
-            label: Value::text(""),
-            confidence: number(50.0),
-            timeout: number(225.0),
-            max_age: number(225.0),
-            max_detector_side: Some(number(256.0)),
-            variable: OBSERVATION.into(),
-            region: String::new(),
-        },
-        K::IfElse {
-            condition: op(Op::Gt, vec![length, number(0.0)]),
-            then_body: instructions(vec![K::SetVariable(LABEL.into(), field(first, "label"))]),
-            else_body: instructions(vec![K::SetVariable(LABEL.into(), Value::text(""))]),
-        },
-        when_sign(Sign::Docked, vec![set(OUTCOME, 1.0), K::EscapeLoop]),
+    let mut route = vec![K::ObserveWindow {
+        pattern: Value::text(TITLE),
+        by: "Exact".into(),
+        detector: Value::text(detector),
+        label: Value::text(""),
+        confidence: number(50.0),
+        timeout: number(225.0),
+        max_age: number(225.0),
+        max_detector_side: Some(number(256.0)),
+        variable: OBSERVATION.into(),
+        region: String::new(),
+    }];
+    if sustained {
+        let observation_field = |name| field(var(OBSERVATION), name);
+        route.push(K::IfElse {
+            condition: op(
+                Op::Eq,
+                vec![observation_field("status"), Value::text("ready")],
+            ),
+            then_body: instructions(vec![log_fields(
+                OBSERVED_LOG,
+                vec![
+                    observation_field("source"),
+                    observation_field("generation"),
+                    observation_field("frameId"),
+                    observation_field("frameAgeMs"),
+                ],
+            )]),
+            else_body: instructions(vec![
+                log_fields(OBSERVE_FAILURE_LOG, vec![observation_field("status")]),
+                K::ContinueLoop,
+            ]),
+        });
+    }
+    route.push(K::IfElse {
+        condition: op(Op::Gt, vec![length, number(0.0)]),
+        then_body: instructions(vec![K::SetVariable(LABEL.into(), field(first, "label"))]),
+        else_body: instructions(vec![K::SetVariable(LABEL.into(), Value::text(""))]),
+    });
+    let dock = if sustained {
+        vec![
+            steer(0.0, 0.0),
+            when(
+                eq(DOCK_SEEN, number(0.0)),
+                vec![
+                    K::ChangeVariable(OUTCOME.into(), number(1.0)),
+                    log_fields(DOCK_LOG, vec![var(OUTCOME), var(BYPASS), var(RESPONSE)]),
+                    set(DOCK_SEEN, 1.0),
+                    set(PULSED, 0.0),
+                    set(BYPASS, 0.0),
+                    set(RESPONSE, 0.0),
+                    set(WAYPOINT, 0.0),
+                ],
+            ),
+            K::ContinueLoop,
+        ]
+    } else {
+        vec![set(OUTCOME, 1.0), K::EscapeLoop]
+    };
+    route.push(when_sign(Sign::Docked, dock));
+    if sustained {
+        route.push(set(DOCK_SEEN, 0.0));
+    }
+    route.extend([
         when_sign(
             Sign::Iris,
             vec![
@@ -137,14 +202,19 @@ pub(super) fn document(detector: &str) -> Macro {
         when(eq(WAYPOINT, number(1.0)), vec![steer(0.0, 0.55)]),
         when(eq(WAYPOINT, number(2.0)), vec![steer(0.65, 0.0)]),
         when(eq(WAYPOINT, number(3.0)), vec![steer(0.0, -0.55)]),
-    ];
+    ]);
     let mut doc = Macro::new(
-        "Relay platform delivery".into(),
+        if sustained {
+            "Relay multi-delivery shift"
+        } else {
+            "Relay platform delivery"
+        }
+        .into(),
         String::new(),
         instructions(vec![K::RunWithin {
-            duration: number(8000.0),
+            duration: number(if sustained { 18_000.0 } else { 8000.0 }),
             body: instructions(vec![K::Repeat {
-                count: number(85.0),
+                count: number(if sustained { 180.0 } else { 85.0 }),
                 body: instructions(route),
             }]),
         }]),
@@ -159,6 +229,7 @@ pub(super) fn document(detector: &str) -> Macro {
         LABEL,
     ]
     .into_iter()
+    .chain(sustained.then_some(DOCK_SEEN))
     .map(|name| VariableDef {
         name: name.into(),
         value: Evaluated::Number(0.0),
