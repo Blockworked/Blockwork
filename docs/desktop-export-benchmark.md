@@ -40,6 +40,8 @@ counts are included in the overall total and reported under `restart`.
 | Restart verified | GTK accepts the guarded Commit. Kill the runner with the checkpoint pending. A fresh runner verifies the export as it arrives and records completion. The driver independently confirms one Commit and one matching export. |
 | Restart unknown | AT-SPI replies `true` and GTK ignores the request. Kill the runner at the same workflow boundary. The fresh runner's file wait expires and the checkpoint remains pending. |
 | Restart with stale output | Repeat the ignored request and put bytes from another operation at the destination before recovery. The fresh runner rejects the content and leaves the checkpoint pending. |
+| Restart after refusal | Expire the original binding before it can dispatch. Record the refusal, replace the GTK process, and load the saved retry in a fresh runner. It binds a new target, submits one Commit, and verifies the output. |
+| Restart after app replacement | Kill the runner after GTK accepts Commit, then replace the GTK process before its scheduled publication. Recovery leaves the effect pending. Neither the new app nor its new source window receives a replay. |
 
 ## Timing and evidence
 
@@ -257,11 +259,45 @@ Each stale-output restart remained pending after the content comparison.
 All nine restart attempts received a true AT-SPI reply. The six controls
 recorded zero GTK Commits and zero fixture publications.
 
-This benchmark exercises a runner process crash and recovery against the
-same live GTK process and its private compositor session. Its checkpoint
-and recovery policy belong to the benchmark. Stable file provenance,
-power loss, app or compositor restarts, concurrent workers and runner
-restart after a known pre-dispatch refusal need separate coverage.
+### Refusal and app replacement
+
+The dispatch worker can record `refused_before_dispatch` only after the
+saved macro finishes with the guard's explicit `NotSent(Expired)`
+diagnostic. The driver independently checks that the original GTK process
+saw no Commit. Recovery checks the operation and saved retry macro against
+the checkpoint, consumes the refusal by syncing a new pending attempt, then
+runs `retry.json` with a fresh binding. This authorizes one retry in this
+fixture. A later interruption with the second attempt pending would return
+to read-only reconciliation.
+
+The ambiguous control kills the runner after GTK accepts Commit and
+terminates the original GTK process before its four-second publication
+timer fires. The replacement uses the same source content, window title,
+application name, and export path. The driver checks the distinct GTK PID
+and KWin window ID, preserves both app event logs, and confirms that the
+replacement stays untouched throughout the two-second read-only wait.
+The new process cannot settle the old process's effect. Its availability
+and the missing destination carry no retry authorization.
+
+All 54 cases passed in a three-repetition run on KWin 6.8.3, GTK 3.24.52
+and AT-SPI 2.62.2. Each refusal case logged zero original Commits, then
+one replacement Commit and one matching export. These recoveries took
+245 to 251 ms. Each ambiguous case logged one original Commit, zero
+replacement Commits, zero publications, and a pending checkpoint after
+about 2,003 ms of read-only recovery. The fresh runner started 52 to
+65 ms after the first runner stopped across the six cases.
+
+The recovery rule can apply to other apps if the executor can prove that
+the sole effect-producing request was refused before submission, or if
+there is trustworthy, operation-specific evidence of the effect afterward.
+The fixture cooperates by logging toolkit acceptance and publication for
+the test driver and by exporting unique, known source bytes into a private
+directory. It grants the recovery worker no app-side receipt. Production
+apps may need an operation ID, idempotency contract, durable receipt, or
+stronger output provenance. The benchmark covers runner and GTK process
+replacement within one private compositor session. Power loss, concurrent
+recovery workers, compositor restart, recovery with a durable app receipt,
+and interruption after a second submission remain untested.
 
 ## Follow-up coverage
 

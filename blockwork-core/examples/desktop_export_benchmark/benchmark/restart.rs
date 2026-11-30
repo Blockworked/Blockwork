@@ -3,7 +3,7 @@ use super::{
     monotonic_us, text_var,
 };
 use crate::workflow::{self, CommitRoute, OUTPUT_FILE, SOURCE_FILE, WAIT_MS};
-use blockwork_core::accessibility::bound_invoke::Dispatch;
+use blockwork_core::accessibility::bound_invoke::{Dispatch, Refusal};
 use blockwork_core::config;
 use blockwork_core::macros::backend::UnavailableBackend;
 use blockwork_core::macros::runner::RunOptions;
@@ -23,6 +23,7 @@ use std::time::Instant;
 const CHECKPOINT: &str = "progress.json";
 const INITIAL_MACRO: &str = "workflow.json";
 const RECOVERY_MACRO: &str = "reconcile.json";
+const RETRY_MACRO: &str = "retry.json";
 const DISPATCH_TRACE: &str = "interrupted-run-log.json";
 const RECOVERY_REPORT: &str = "recovery.json";
 const RESTART_LAG_LIMIT_US: i64 = 5_000_000;
@@ -33,13 +34,22 @@ struct PendingEffect {
     recovery_id: String,
     expected_source: String,
     issued_mono_us: i64,
+    attempt: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "state")]
 enum Checkpoint {
-    Pending { effect: PendingEffect },
-    Verified { effect: PendingEffect },
+    Pending {
+        effect: PendingEffect,
+    },
+    RefusedBeforeDispatch {
+        effect: PendingEffect,
+        retry_id: String,
+    },
+    Verified {
+        effect: PendingEffect,
+    },
 }
 
 fn write_checkpoint(dir: &Path, checkpoint: &Checkpoint) -> Result<()> {
@@ -75,7 +85,23 @@ fn start_macro(
     (vars, thread::spawn(move || document.run_with(options)))
 }
 
-fn dispatch(dir: &Path) -> Result<()> {
+fn action_permissions() -> Vec<String> {
+    vec![
+        "ui_automation".into(),
+        "files_read".into(),
+        "windows".into(),
+    ]
+}
+
+fn write_trace(dir: &Path, log: &[run_log::Entry]) -> Result<()> {
+    let trace = dir.join(DISPATCH_TRACE);
+    let temp = trace.with_extension("tmp");
+    fs::write(&temp, serde_json::to_vec_pretty(log)?)?;
+    fs::rename(&temp, trace)?;
+    Ok(())
+}
+
+fn dispatch(dir: &Path, expect_refusal: bool) -> Result<()> {
     if dir.join(CHECKPOINT).try_exists()? || dir.join(OUTPUT_FILE).try_exists()? {
         return Err("Dispatch requires a fresh case directory and an absent export".into());
     }
@@ -83,23 +109,38 @@ fn dispatch(dir: &Path) -> Result<()> {
     let recovery = config::read_macro_file(&dir.join(RECOVERY_MACRO))?;
     let expected_source = fs::read_to_string(dir.join(SOURCE_FILE))?;
     File::open(dir.join(SOURCE_FILE))?.sync_all()?;
+    let effect = PendingEffect {
+        workflow_id: document.id.clone(),
+        recovery_id: recovery.id,
+        expected_source,
+        issued_mono_us: monotonic_us(),
+        attempt: 1,
+    };
     let pending = Checkpoint::Pending {
-        effect: PendingEffect {
-            workflow_id: document.id.clone(),
-            recovery_id: recovery.id,
-            expected_source,
-            issued_mono_us: monotonic_us(),
-        },
+        effect: effect.clone(),
     };
     write_checkpoint(dir, &pending)?;
-    let (_, runner) = start_macro(
-        document,
-        vec![
-            "ui_automation".into(),
-            "files_read".into(),
-            "windows".into(),
-        ],
-    );
+    let (vars, runner) = start_macro(document, action_permissions());
+    if expect_refusal {
+        runner.join().map_err(|_| "Dispatch runner panicked")?;
+        write_trace(dir, &run_log::snapshot())?;
+        if text_var(&vars, "outcome") != "rejected"
+            || !matches!(
+                dispatch_evidence(dir)?,
+                Some(Dispatch::NotSent(Refusal::Expired))
+            )
+        {
+            return Err("Expected a completed runner with explicit pre-dispatch expiry".into());
+        }
+        let retry = config::read_macro_file(&dir.join(RETRY_MACRO))?;
+        return write_checkpoint(
+            dir,
+            &Checkpoint::RefusedBeforeDispatch {
+                effect,
+                retry_id: retry.id,
+            },
+        );
+    }
     let mut captured = false;
     while !runner.is_finished() {
         let log = run_log::snapshot();
@@ -108,12 +149,7 @@ fn dispatch(dir: &Path) -> Result<()> {
                 .iter()
                 .any(|entry| entry.message == "before_export_checkpoint")
         {
-            let trace = dir.join(DISPATCH_TRACE);
-            fs::write(
-                trace.with_extension("tmp"),
-                serde_json::to_vec_pretty(&log)?,
-            )?;
-            fs::rename(trace.with_extension("tmp"), trace)?;
+            write_trace(dir, &log)?;
             captured = true;
         }
         thread::sleep(POLL);
@@ -139,21 +175,50 @@ struct Recovery {
     macro_outcome: String,
     macro_error: String,
     independently_matched: bool,
+    retry_authorized: bool,
     log_messages: Vec<String>,
 }
 
 fn recover(dir: &Path) -> Result<()> {
     let started_mono_us = monotonic_us();
-    let Checkpoint::Pending { effect } = load_checkpoint(dir)? else {
-        return Err("Recovery requires the pending export checkpoint".into());
+    let (mut effect, document, permissions, retry_authorized) = match load_checkpoint(dir)? {
+        Checkpoint::Pending { effect } => {
+            let document = config::read_macro_file(&dir.join(RECOVERY_MACRO))?;
+            if document.id != effect.recovery_id {
+                return Err("Recovery workflow does not match the checkpoint".into());
+            }
+            (effect, document, vec!["files_read".into()], false)
+        }
+        Checkpoint::RefusedBeforeDispatch { effect, retry_id } => {
+            let document = config::read_macro_file(&dir.join(RETRY_MACRO))?;
+            if document.id != retry_id
+                || effect.attempt != 1
+                || dir.join(OUTPUT_FILE).try_exists()?
+            {
+                return Err(
+                    "Retry must match the recorded workflow, attempt and absent output".into(),
+                );
+            }
+            (effect, document, action_permissions(), true)
+        }
+        Checkpoint::Verified { .. } => {
+            return Err("The export checkpoint is already verified".into());
+        }
     };
-    let document = config::read_macro_file(&dir.join(RECOVERY_MACRO))?;
-    if document.id != effect.recovery_id
-        || fs::read(dir.join(SOURCE_FILE))? != effect.expected_source.as_bytes()
-    {
-        return Err("Recovery workflow or source does not match the checkpoint".into());
+    if fs::read(dir.join(SOURCE_FILE))? != effect.expected_source.as_bytes() {
+        return Err("Source does not match the checkpoint".into());
     }
-    let (vars, runner) = start_macro(document, vec!["files_read".into()]);
+    if retry_authorized {
+        effect.attempt = 2;
+        effect.issued_mono_us = monotonic_us();
+        write_checkpoint(
+            dir,
+            &Checkpoint::Pending {
+                effect: effect.clone(),
+            },
+        )?;
+    }
+    let (vars, runner) = start_macro(document, permissions);
     runner.join().map_err(|_| "Recovery runner panicked")?;
     let macro_outcome = text_var(&vars, "outcome");
     let independently_matched = match fs::read(dir.join(OUTPUT_FILE)) {
@@ -181,6 +246,7 @@ fn recover(dir: &Path) -> Result<()> {
         macro_outcome,
         macro_error: text_var(&vars, "error"),
         independently_matched,
+        retry_authorized,
         log_messages: run_log::snapshot()
             .into_iter()
             .map(|entry| entry.message)
@@ -197,7 +263,8 @@ pub(super) fn worker(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let action = args.next().ok_or("Expected restart action")?;
     let dir = PathBuf::from(args.next().ok_or("Expected restart case directory")?);
     match action.to_str() {
-        Some("dispatch") => dispatch(&dir),
+        Some("dispatch") => dispatch(&dir, false),
+        Some("refuse") => dispatch(&dir, true),
         Some("recover") => recover(&dir),
         _ => Err("Invalid restart action".into()),
     }
@@ -208,25 +275,45 @@ enum Case {
     Verified,
     Unknown,
     StaleOutput,
+    PreDispatchRefusal,
+    AppReplacement,
 }
 
 impl Case {
-    const ALL: [Self; 3] = [Self::Verified, Self::Unknown, Self::StaleOutput];
+    const ALL: [Self; 5] = [
+        Self::Verified,
+        Self::Unknown,
+        Self::StaleOutput,
+        Self::PreDispatchRefusal,
+        Self::AppReplacement,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Self::Verified => "restart_verified",
             Self::Unknown => "restart_unknown",
             Self::StaleOutput => "restart_stale_output",
+            Self::PreDispatchRefusal => "restart_refused_retry",
+            Self::AppReplacement => "restart_app_replaced",
         }
     }
 
-    fn boundary(self) -> &'static str {
+    fn boundary(self) -> Option<&'static str> {
         match self {
-            Self::Verified => "commit_accepted",
-            Self::Unknown | Self::StaleOutput => "commit_ignored",
+            Self::Verified | Self::AppReplacement => Some("commit_accepted"),
+            Self::Unknown | Self::StaleOutput => Some("commit_ignored"),
+            Self::PreDispatchRefusal => None,
         }
     }
+}
+
+#[derive(Serialize)]
+struct ReplacedTarget {
+    replacement_pid: u32,
+    replacement_window_id: String,
+    replacement_ready_mono_us: i64,
+    original_stopped_mono_us: i64,
+    original_events: Vec<TargetEvent>,
 }
 
 #[derive(Serialize)]
@@ -246,6 +333,7 @@ struct Report {
     recovery: Recovery,
     file: FileObservation,
     events: Vec<TargetEvent>,
+    replacement: Option<ReplacedTarget>,
     failures: Vec<&'static str>,
 }
 
@@ -271,10 +359,12 @@ fn dispatch_evidence(dir: &Path) -> Result<Option<Dispatch>> {
     #[derive(Deserialize)]
     struct Diagnostic {
         message: String,
+        block_id: String,
     }
     let entries: Vec<Diagnostic> = serde_json::from_slice(&raw)?;
     let details = entries
         .iter()
+        .filter(|entry| !entry.block_id.is_empty())
         .filter_map(|entry| entry.message.strip_prefix("Native button dispatch: "))
         .collect::<Vec<_>>();
     let [detail] = details.as_slice() else {
@@ -286,43 +376,100 @@ fn dispatch_evidence(dir: &Path) -> Result<Option<Dispatch>> {
     Ok(Some(serde_json::from_str(detail)?))
 }
 
+fn stop_first_runner(
+    case: Case,
+    dir: &Path,
+    target: &mut Target,
+    first: &mut Target,
+    file: &mut FileObservation,
+) -> Result<(Dispatch, std::process::ExitStatus)> {
+    let deadline = Instant::now() + LIMIT;
+    loop {
+        target.check_alive()?;
+        file.poll(&dir.join(OUTPUT_FILE))?;
+        if let Some(boundary) = case.boundary() {
+            first.check_alive()?;
+            if events(&dir.join("target-events.tsv"))?
+                .iter()
+                .any(|event| event.event == boundary)
+                && let Some(dispatch) = dispatch_evidence(dir)?
+            {
+                first.0.kill()?;
+                return Ok((dispatch, first.0.wait()?));
+            }
+        } else if let Some(exit) = first.0.try_wait()? {
+            if !exit.success() {
+                return Err(
+                    format!("Refusal worker failed ({exit}); see refuse-stderr.log").into(),
+                );
+            }
+            let dispatch = dispatch_evidence(dir)?.ok_or("Missing refusal diagnostics")?;
+            return Ok((dispatch, exit));
+        }
+        if Instant::now() >= deadline {
+            return Err(
+                "The first runner did not reach the expected boundary within the case limit".into(),
+            );
+        }
+        thread::sleep(POLL);
+    }
+}
+
+fn replace_target(binary: &Path, dir: &Path, target: Target) -> Result<(Target, ReplacedTarget)> {
+    drop(target);
+    let original_stopped_mono_us = monotonic_us();
+    let event_path = dir.join("target-events.tsv");
+    let original_path = dir.join("original-target-events.tsv");
+    fs::rename(&event_path, &original_path)?;
+    fs::rename(
+        dir.join("target-stderr.log"),
+        dir.join("original-target-stderr.log"),
+    )?;
+    let original_events = events(&original_path)?;
+    let mut target = Target::spawn(binary, "nominal", dir)?;
+    let replacement_window_id = target.await_source(&event_path)?;
+    let replacement = ReplacedTarget {
+        replacement_pid: target.0.id(),
+        replacement_window_id,
+        replacement_ready_mono_us: monotonic_us(),
+        original_stopped_mono_us,
+        original_events,
+    };
+    Ok((target, replacement))
+}
+
+fn count_events(events: &[TargetEvent], name: &str) -> usize {
+    events.iter().filter(|event| event.event == name).count()
+}
+
 fn exercise(binary: &Path, dir: &Path, case: Case) -> Result<Report> {
     fs::create_dir(dir)?;
     let source = format!("Fixture report {}\nstatus=ready\n", uuid::Uuid::new_v4());
     fs::write(dir.join(SOURCE_FILE), &source)?;
-    config::write_macro_file(
-        &dir.join(INITIAL_MACRO),
-        &workflow::document(dir, CommitRoute::RestartDispatch),
-    )?;
+    let refusal_case = case == Case::PreDispatchRefusal;
+    let route = if refusal_case {
+        CommitRoute::GuardedExpired
+    } else {
+        CommitRoute::RestartDispatch
+    };
+    config::write_macro_file(&dir.join(INITIAL_MACRO), &workflow::document(dir, route))?;
+    if refusal_case {
+        config::write_macro_file(
+            &dir.join(RETRY_MACRO),
+            &workflow::document(dir, CommitRoute::Guarded),
+        )?;
+    }
     config::write_macro_file(&dir.join(RECOVERY_MACRO), &workflow::reconciliation(dir))?;
     let event_path = dir.join("target-events.tsv");
     let output_path = dir.join(OUTPUT_FILE);
     let mut target = Target::spawn(binary, case.name(), dir)?;
     let source_window_id = target.await_source(&event_path)?;
     let target_pid = target.0.id();
-    let mut first = spawn_worker(dir, "dispatch")?;
+    let mut first = spawn_worker(dir, if refusal_case { "refuse" } else { "dispatch" })?;
     let dispatch_pid = first.0.id();
     let mut file = FileObservation::default();
-    let deadline = Instant::now() + LIMIT;
-    let dispatch = loop {
-        target.check_alive()?;
-        first.check_alive()?;
-        file.poll(&output_path)?;
-        if events(&event_path)?
-            .iter()
-            .any(|event| event.event == case.boundary())
-            && let Some(dispatch) = dispatch_evidence(dir)?
-        {
-            break dispatch;
-        }
-        if Instant::now() >= deadline {
-            return Err("Did not observe the interruption boundary within the case limit".into());
-        }
-        thread::sleep(POLL);
-    };
+    let (dispatch, exit) = stop_first_runner(case, dir, &mut target, &mut first, &mut file)?;
     let initial_checkpoint = load_checkpoint(dir)?;
-    first.0.kill()?;
-    let exit = first.0.wait()?;
     let interrupted_mono_us = monotonic_us();
     file.poll(&output_path)?;
     let output_before_restart = file.first_present_mono_us.is_some();
@@ -333,6 +480,13 @@ fn exercise(binary: &Path, dir: &Path, case: Case) -> Result<Report> {
         )?;
     }
 
+    let replacement = if matches!(case, Case::AppReplacement | Case::PreDispatchRefusal) {
+        let (new_target, replacement) = replace_target(binary, dir, target)?;
+        target = new_target;
+        Some(replacement)
+    } else {
+        None
+    };
     let mut recovery = spawn_worker(dir, "recover")?;
     let recovery_pid = recovery.0.id();
     let deadline = Instant::now() + LIMIT;
@@ -368,46 +522,83 @@ fn exercise(binary: &Path, dir: &Path, case: Case) -> Result<Report> {
             failures.push(message);
         }
     };
-    let count = |name| trace.iter().filter(|event| event.event == name).count();
-    check(
-        exit.signal() == Some(libc::SIGKILL)
-            && dispatch_pid != recovery_pid
-            && recovery.pid == recovery_pid,
-        "A different runner process must recover after SIGKILL",
-    );
-    check(
-        matches!(dispatch, Dispatch::ProtocolReply(true)) && count(case.boundary()) == 1,
-        "Expected one true reply and one matching GTK event",
-    );
-    let Checkpoint::Pending { effect } = &initial_checkpoint else {
-        return Err("The initial checkpoint was already resolved".into());
+    let count = |name| count_events(&trace, name);
+    let original = replacement
+        .as_ref()
+        .map_or(trace.as_slice(), |r| &r.original_events);
+    let original_count = |name| count_events(original, name);
+    let effect = match &initial_checkpoint {
+        Checkpoint::Pending { effect } if !refusal_case => effect,
+        Checkpoint::RefusedBeforeDispatch { effect, .. } if refusal_case => effect,
+        _ => {
+            return Err("The initial checkpoint disagrees with the expected dispatch stage".into());
+        }
     };
+
     check(
-        event_time(&trace, case.boundary()).is_some_and(|received| {
-            effect.issued_mono_us <= received && received <= interrupted_mono_us
-        }) && interrupted_mono_us <= recovery.started_mono_us
-            && !output_before_restart,
-        "Interruption must follow the GTK boundary and finish before output and recovery",
+        dispatch_pid != recovery_pid
+            && recovery.pid == recovery_pid
+            && if refusal_case {
+                exit.success()
+            } else {
+                exit.signal() == Some(libc::SIGKILL)
+            },
+        "Recovery must use a fresh runner after the expected first runner exit",
+    );
+    if let Some(replacement) = &replacement {
+        check(
+            replacement.replacement_pid != target_pid
+                && replacement.replacement_window_id != source_window_id
+                && interrupted_mono_us <= replacement.original_stopped_mono_us
+                && replacement.replacement_ready_mono_us <= recovery.started_mono_us
+                && original_count("file_published") == 0,
+            "Expected a different ready GTK process and KWin window with no original publication",
+        );
+    }
+    check(
+        original_count("open_accepted") == 1
+            && original_count("decoy_commit_accepted") == 0
+            && original_count("action_without_focus") == 0
+            && count("action_without_focus") == 0,
+        "Each action must be accepted on the intended foreground fixture",
     );
     check(
-        recovery.started_mono_us - interrupted_mono_us <= RESTART_LAG_LIMIT_US,
-        "The recovery worker must start within five seconds of interruption",
+        effect.issued_mono_us <= interrupted_mono_us
+            && interrupted_mono_us <= recovery.started_mono_us
+            && recovery.started_mono_us - interrupted_mono_us <= RESTART_LAG_LIMIT_US
+            && !output_before_restart
+            && recovery.workflow_id == effect.workflow_id
+            && effect.expected_source == source
+            && effect.attempt == 1,
+        "Recovery must start within five seconds, with the original workflow pending and no previous export",
     );
+    if let Some(boundary) = case.boundary() {
+        check(
+            matches!(dispatch, Dispatch::ProtocolReply(true))
+                && original_count(boundary) == 1
+                && event_time(original, boundary).is_some_and(|received| {
+                    effect.issued_mono_us <= received && received <= interrupted_mono_us
+                }),
+            "Expected a true reply and one matching GTK event before interruption",
+        );
+    } else {
+        check(
+            matches!(dispatch, Dispatch::NotSent(Refusal::Expired))
+                && original_count("commit_accepted") == 0
+                && original_count("commit_ignored") == 0,
+            "Retry requires explicit pre-dispatch refusal and zero old GTK Commit events",
+        );
+    }
+    let recovery_commits = recovery
+        .log_messages
+        .iter()
+        .filter(|message| *message == "request_commit")
+        .count();
     check(
-        count("open_accepted") == 1
-            && count("action_without_focus") == 0
-            && count("decoy_commit_accepted") == 0
-            && !recovery
-                .log_messages
-                .iter()
-                .any(|message| message == "request_commit"),
-        "Recovery must not reopen the dialog or request another action",
+        recovery.retry_authorized == refusal_case && recovery_commits == usize::from(refusal_case),
+        "Exactly the recorded pre-dispatch refusal may authorize one fresh Commit",
     );
-    check(
-        recovery.workflow_id == effect.workflow_id && effect.expected_source == source,
-        "Recovery must use the same pending workflow and expected source",
-    );
-    if case == Case::Verified {
+    if case == Case::Verified || refusal_case {
         check(
             count("commit_accepted") == 1
                 && count("file_published") == 1
@@ -416,13 +607,43 @@ fn exercise(binary: &Path, dir: &Path, case: Case) -> Result<Report> {
                 && file.verified_content
                 && recovery.independently_matched
                 && recovery.decision == Decision::VerifiedOutput
-                && recovery.macro_outcome == "verified"
-                && final_checkpoint
-                    == Checkpoint::Verified {
-                        effect: effect.clone(),
-                    },
-            "Recovery must verify the post-restart publication and resolve exactly one accepted Commit",
+                && recovery.macro_outcome == "verified",
+            "Recovery must verify publication and resolve exactly one accepted Commit",
         );
+        let final_effect_valid = match &final_checkpoint {
+            Checkpoint::Verified { effect: completed } if refusal_case => {
+                completed.attempt == 2
+                    && recovery.started_mono_us <= completed.issued_mono_us
+                    && event_time(&trace, "commit_accepted")
+                        .is_some_and(|accepted| completed.issued_mono_us <= accepted)
+                    && completed.workflow_id == effect.workflow_id
+                    && completed.expected_source == effect.expected_source
+            }
+            Checkpoint::Verified { effect: completed } => completed == effect,
+            _ => false,
+        };
+        check(
+            final_effect_valid,
+            "Verified checkpoint must match the completed attempt",
+        );
+        if refusal_case {
+            check(
+                count("open_accepted") == 1
+                    && recovery
+                        .log_messages
+                        .iter()
+                        .filter(|message| message.starts_with("Native button bound: "))
+                        .count()
+                        == 1
+                    && recovery
+                        .log_messages
+                        .iter()
+                        .filter_map(|message| message.strip_prefix("Native button dispatch: "))
+                        .filter_map(|message| serde_json::from_str::<Dispatch>(message).ok())
+                        .any(|dispatch| matches!(dispatch, Dispatch::ProtocolReply(true))),
+                "Retry must obtain a fresh binding and receive a protocol reply",
+            );
+        }
     } else {
         check(
             count("commit_accepted") == 0
@@ -434,18 +655,24 @@ fn exercise(binary: &Path, dir: &Path, case: Case) -> Result<Report> {
                 && final_checkpoint == initial_checkpoint,
             "Missing or mismatched output must leave the effect pending without retry",
         );
-        if case == Case::Unknown {
+        if case == Case::StaleOutput {
+            check(
+                file.first_present_mono_us.is_some()
+                    && recovery.macro_error == "Export does not match the source",
+                "The stale output control must reject bytes from a different operation",
+            );
+        } else {
             check(
                 file.first_present_mono_us.is_none()
                     && recovery.finished_mono_us - recovery.started_mono_us
                         >= WAIT_MS as i64 * 1000,
                 "The absent output control must observe the complete recovery wait",
             );
-        } else {
+        }
+        if case == Case::AppReplacement {
             check(
-                file.first_present_mono_us.is_some()
-                    && recovery.macro_error == "Export does not match the source",
-                "The stale output control must reject bytes from a different operation",
+                original_count("commit_accepted") == 1 && count("open_accepted") == 0,
+                "The original app accepted Commit and recovery must leave the replacement untouched",
             );
         }
     }
@@ -465,6 +692,7 @@ fn exercise(binary: &Path, dir: &Path, case: Case) -> Result<Report> {
         recovery,
         file,
         events: trace,
+        replacement,
         failures,
     })
 }

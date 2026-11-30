@@ -88,4 +88,4 @@ kwin_script start >/dev/null
 gdbus call --timeout 3 --address "$AT_SPI_BUS_ADDRESS" --dest org.a11y.atspi.Registry \
     --object-path /org/a11y/atspi/accessible/root --method org.a11y.atspi.Accessible.GetChildren >/dev/null
 
-timeout --kill-after=4s "$(($3 * 65 + 10))s" "$2" "$state/runs" "$state/target" "$3"
+timeout --kill-after=4s "$(($3 * 80 + 10))s" "$2" "$state/runs" "$state/target" "$3"
