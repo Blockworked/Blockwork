@@ -4,6 +4,7 @@ mod external;
 mod fixture;
 mod macro_fixture;
 mod macro_route;
+mod navigation;
 mod route;
 
 use blockwork_core::detect::{Query, Sort, bounded::ObservationWorker};
@@ -136,6 +137,9 @@ fn suite() -> Result<Vec<Report>, String> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     if let Some(mode) = args.next() {
+        if mode == "--navigation" {
+            return navigation::run();
+        }
         if mode == "--macro" {
             return macro_fixture::run();
         }
