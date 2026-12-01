@@ -62,7 +62,7 @@ fn empty_vars() -> VariableStore {
     Arc::new(Mutex::new(HashMap::new()))
 }
 
-fn noop_emulator() -> Arc<Mutex<dyn InputBackend>> {
+pub(super) fn noop_emulator() -> Arc<Mutex<dyn InputBackend>> {
     Arc::new(Mutex::new(NoopBackend))
 }
 

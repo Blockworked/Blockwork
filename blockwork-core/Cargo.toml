@@ -22,6 +22,10 @@ onnx = ["dep:tract-onnx"]
 # without a usable GPU/runtime fall back to the CPU.
 gpu = ["onnx", "dep:tract-cuda", "dep:tract-metal"]
 
+[lints.rust]
+# The local proof requires a Blockstitch override supplying BlockTrace and CallSite.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(blockwork_nested_trace_proof)'] }
+
 [dependencies]
 blockwork-model = { path = "../blockwork-model" }
 blockstitch-core.workspace = true

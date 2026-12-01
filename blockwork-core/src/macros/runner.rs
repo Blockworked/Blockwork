@@ -883,12 +883,19 @@ fn run_entries(mac: Macro, pick: impl Fn(&Strand) -> bool, options: RunOptions) 
         max_loop_iterations: mac.settings.max_loop_iterations,
         wait_offset: (scheduled_waits || !initial_offset.is_zero()).then_some(initial_offset),
     };
-    let entry_strands: Vec<(Vec<Instruction>, StrandStop)> = mac
+    let entry_strands: Vec<_> = mac
         .graph
         .strands
         .into_iter()
         .filter(|s| pick(s))
-        .map(|s| (s.instructions, stop.fork()))
+        .map(|s| {
+            (
+                s.instructions,
+                stop.fork(),
+                #[cfg(all(test, blockwork_nested_trace_proof))]
+                trace_proof::capture_for(&mac.id, &s.id),
+            )
+        })
         .collect();
 
     if entry_strands.is_empty() {
@@ -901,14 +908,19 @@ fn run_entries(mac: Macro, pick: impl Fn(&Strand) -> bool, options: RunOptions) 
     // deep recursion errors out on a known stack instead of aborting.
     let capture_source = crate::screen::installed_source();
     std::thread::scope(|scope| {
-        for (instructions, stop) in entry_strands {
+        for entry in entry_strands {
             let mut run = run.clone();
-            run.stop_flag = Some(stop);
+            run.stop_flag = Some(entry.1);
+            let instructions = entry.0;
+            #[cfg(all(test, blockwork_nested_trace_proof))]
+            let trace_capture = entry.2;
             let capture_source = capture_source.clone();
             let spawned = std::thread::Builder::new()
                 .stack_size(STRAND_STACK_SIZE)
                 .spawn_scoped(scope, move || {
                     crate::screen::set_frame_source(capture_source);
+                    #[cfg(all(test, blockwork_nested_trace_proof))]
+                    trace_proof::install(trace_capture);
                     run_strand(run, instructions);
                 });
             if let Err(e) = spawned {
@@ -1371,3 +1383,6 @@ pub fn make_backend() -> Option<Arc<Mutex<dyn InputBackend>>> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, blockwork_nested_trace_proof))]
+mod trace_proof;

@@ -149,11 +149,14 @@ pub(super) fn run_control_block(
                 .and_then(|v| v.eval_text())
                 .unwrap_or_else(|e| e);
             ctx.error_block = ins.id.clone();
-            return Err(if message.is_empty() {
+            let message = if message.is_empty() {
                 "error".to_string()
             } else {
                 message
-            });
+            };
+            #[cfg(all(test, blockwork_nested_trace_proof))]
+            super::trace_proof::record_throw(&ins.id, &message, &ctx.param_env);
+            return Err(message);
         }
         InstructionKind::InvokeBoundNativeButton {
             selector,
@@ -488,6 +491,8 @@ pub(super) fn run_control_block(
             // A non-reporter (`Normal`/`Ending`) block's body normally
             // has no `Return`; if one sneaks in, it just ends the call
             // early.
+            #[cfg(all(test, blockwork_nested_trace_proof))]
+            let _caller = super::trace_proof::enter_call(&ins.id);
             let _ = call_block(block_id, evaluated_args, branches.clone(), ctx, depth + 1)?;
         }
         InstructionKind::RunBranch(name) => {
