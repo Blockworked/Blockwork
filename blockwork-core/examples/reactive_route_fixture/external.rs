@@ -103,6 +103,7 @@ pub fn dispatch(mode: &OsStr) -> Result<()> {
                 .ok_or("Specify a new directory for the pack artifacts")?;
             relay::portable_pack::run(Path::new(&output))
         }
+        Some("--portable-relay-window") => relay::portable_pack::serve_window(),
         Some("--sustained-relay") => relay::sustained::run(),
         Some("--sustained-relay-scene") => relay::sustained::serve(args),
         Some("--relay-scene") => relay::serve(args),

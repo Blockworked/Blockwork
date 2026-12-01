@@ -1,7 +1,8 @@
 //! Qualify a portable relay dock check with native packs and bundles.
 
-use super::super::{Result, macro_fixture};
-use super::graphics::{Sign, SignDetector, View};
+use super::super::{Result, STARTUP, TICK, draw_image, macro_fixture, verify_pixel_format};
+use super::TITLE;
+use super::graphics::{HEIGHT, Sign, SignDetector, View, WIDTH};
 use super::workflow::observe_sign;
 use blockwork_core::block_packs::{self, BlockPack, PackInfo, VariableInterface, VariableRole};
 use blockwork_core::config::{self, MacroFiles, persistence};
@@ -14,12 +15,18 @@ use blockwork_core::macros::{
 use blockwork_core::screen::{self, FrameSource, Image, Shot};
 use blockwork_core::{capabilities, permissions, run_log};
 use serde_json::{Value as Json, json};
+use std::io::{BufRead, Write};
 use std::path::Path;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
 };
 use std::time::Instant;
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{
+    AtomEnum, ConnectionExt, CreateGCAux, CreateWindowAux, MapState, PropMode, WindowClass,
+};
+use x11rb::wrapper::ConnectionExt as _;
 
 const PACK: &str = "relay-dock-check";
 const ENDPOINT: &str = "detector URL";
@@ -56,6 +63,98 @@ impl Detector for DockDetector {
         self.0.fetch_add(1, Ordering::Relaxed);
         SignDetector.detect(image)
     }
+}
+
+fn relay_image(route: Sign) -> Image {
+    View {
+        travel: 18.0,
+        elevation: 0.0,
+        junction: 9.0,
+        dock: 18.0,
+        upper: 30.0,
+        hazard: None,
+        route,
+        decoy: false,
+        closed: false,
+    }
+    .image()
+}
+
+pub(in super::super) fn serve_window() -> Result<()> {
+    let requests = Arc::new(AtomicUsize::new(0));
+    macro_fixture::with_detector(DockDetector(requests.clone()), |endpoint| {
+        let (connection, screen) = x11rb::connect(None)?;
+        verify_pixel_format(&connection, screen)?;
+        let root = &connection.setup().roots[screen];
+        let window = connection.generate_id()?;
+        connection
+            .create_window(
+                root.root_depth,
+                window,
+                root.root,
+                0,
+                0,
+                WIDTH,
+                HEIGHT,
+                0,
+                WindowClass::INPUT_OUTPUT,
+                root.root_visual,
+                &CreateWindowAux::new().background_pixel(root.black_pixel),
+            )?
+            .check()?;
+        connection
+            .change_property8(
+                PropMode::REPLACE,
+                window,
+                AtomEnum::WM_NAME,
+                AtomEnum::STRING,
+                TITLE.as_bytes(),
+            )?
+            .check()?;
+        let gc = connection.generate_id()?;
+        connection
+            .create_gc(gc, window, &CreateGCAux::new())?
+            .check()?;
+        connection.map_window(window)?.check()?;
+        let deadline = Instant::now() + STARTUP;
+        while connection.get_window_attributes(window)?.reply()?.map_state != MapState::VIEWABLE {
+            if Instant::now() >= deadline {
+                return Err("The dock fixture window did not map".into());
+            }
+            std::thread::sleep(TICK);
+        }
+        draw_image(
+            &connection,
+            window,
+            gc,
+            root.root_depth,
+            relay_image(Sign::Rail),
+        )?;
+        println!("{}", json!({"detector": endpoint, "window": window}));
+        std::io::stdout().flush()?;
+        for command in std::io::stdin().lock().lines() {
+            let command = command?;
+            match command.as_str() {
+                "docked" | "clear" => {
+                    let sign = if command == "docked" {
+                        Sign::Docked
+                    } else {
+                        Sign::Rail
+                    };
+                    draw_image(&connection, window, gc, root.root_depth, relay_image(sign))?;
+                }
+                "requests" => (),
+                "quit" => break,
+                _ => return Err(format!("Unknown renderer command {command}").into()),
+            }
+            println!(
+                "{}",
+                json!({"command": command, "requests": requests.load(Ordering::Relaxed)})
+            );
+            std::io::stdout().flush()?;
+        }
+        Ok(())
+    })
 }
 
 fn var(name: &str) -> Value {
@@ -272,18 +371,7 @@ pub(in super::super) fn run(output: &Path) -> Result<()> {
     permissions::restrict(&mac.id, vec![]);
 
     let source = Arc::new(DockFrame {
-        image: View {
-            travel: 18.0,
-            elevation: 0.0,
-            junction: 9.0,
-            dock: 18.0,
-            upper: 30.0,
-            hazard: None,
-            route: Sign::Docked,
-            decoy: false,
-            closed: false,
-        }
-        .image(),
+        image: relay_image(Sign::Docked),
         reads: AtomicUsize::new(0),
     });
     let requests = Arc::new(AtomicUsize::new(0));
