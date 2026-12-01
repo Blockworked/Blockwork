@@ -23,8 +23,8 @@ onnx = ["dep:tract-onnx"]
 gpu = ["onnx", "dep:tract-cuda", "dep:tract-metal"]
 
 [lints.rust]
-# The local proof requires a Blockstitch override supplying BlockTrace and CallSite.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(blockwork_nested_trace_proof)'] }
+# The local trace integrations require Blockstitch BlockTrace and CallSite.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(blockwork_nested_trace_proof)', 'cfg(blockwork_run_trace)'] }
 
 [dependencies]
 blockwork-model = { path = "../blockwork-model" }

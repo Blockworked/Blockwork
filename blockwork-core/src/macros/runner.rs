@@ -4,6 +4,8 @@ use crate::input::value::{Evaluated, Op, Value};
 use crate::macros::backend::{InputBackend, create_backend};
 use crate::macros::host_clock;
 use crate::macros::priority::raise_current_thread_priority;
+#[cfg(blockwork_run_trace)]
+use crate::macros::trace::RunHistory;
 use crate::macros::{
     BlockKind, ImageMatch, ImagePick, Instruction, InstructionKind, LaunchOptions, Macro, Role,
     StopScope, Strand,
@@ -534,6 +536,8 @@ impl Spawner {
             block_table: Arc::clone(&self.block_table),
             max_loop_iterations: self.max_loop_iterations,
             wait_offset: self.scheduled_waits.then_some(Duration::ZERO),
+            #[cfg(blockwork_run_trace)]
+            history: None,
         };
         let capture_source = crate::screen::installed_source();
         std::thread::Builder::new()
@@ -618,6 +622,24 @@ mod system;
 mod vision;
 use apps::*;
 use stop::{StrandStop, stop_requested};
+
+fn manual_entry(strand: &Strand) -> bool {
+    matches!(
+        strand.instructions.first().map(|ins| &ins.kind),
+        Some(InstructionKind::WhenRan)
+    )
+}
+
+/// Runs the macro with a bounded, in-memory history of its manual entry strands.
+/// Returns checkpoint events and explicit Throw error summaries, oldest first.
+/// Rows carry authored command caller ids and an empty values map.
+/// Requires Blockstitch's trace API and `--cfg blockwork_run_trace`.
+#[cfg(blockwork_run_trace)]
+pub fn run_with_trace(mac: Macro, options: RunOptions) -> Vec<String> {
+    let history = RunHistory::new();
+    run_entries(mac, manual_entry, options, Some(&history));
+    history.snapshot()
+}
 
 /// How a Run plays: what presses the keys, how it is stopped, and the
 /// stores its blocks read and write.
@@ -832,13 +854,10 @@ impl Run for Macro {
     fn run_with(self, options: RunOptions) {
         run_entries(
             self,
-            |s| {
-                matches!(
-                    s.instructions.first().map(|i| &i.kind),
-                    Some(InstructionKind::WhenRan)
-                )
-            },
+            manual_entry,
             options,
+            #[cfg(blockwork_run_trace)]
+            None,
         )
     }
 
@@ -846,7 +865,13 @@ impl Run for Macro {
         if !self.can_run_strand(strand_id) {
             return false;
         }
-        run_entries(self, |s| s.id == strand_id, options);
+        run_entries(
+            self,
+            |s| s.id == strand_id,
+            options,
+            #[cfg(blockwork_run_trace)]
+            None,
+        );
         true
     }
 
@@ -859,7 +884,12 @@ impl Run for Macro {
 }
 
 /// Runs every strand `pick` accepts side by side, each on its own thread.
-fn run_entries(mac: Macro, pick: impl Fn(&Strand) -> bool, options: RunOptions) {
+fn run_entries(
+    mac: Macro,
+    pick: impl Fn(&Strand) -> bool,
+    options: RunOptions,
+    #[cfg(blockwork_run_trace)] history: Option<&RunHistory>,
+) {
     let RunOptions {
         emulator,
         stop_flag,
@@ -882,6 +912,8 @@ fn run_entries(mac: Macro, pick: impl Fn(&Strand) -> bool, options: RunOptions) 
         block_table: mac.block_table(),
         max_loop_iterations: mac.settings.max_loop_iterations,
         wait_offset: (scheduled_waits || !initial_offset.is_zero()).then_some(initial_offset),
+        #[cfg(blockwork_run_trace)]
+        history: history.cloned(),
     };
     let entry_strands: Vec<_> = mac
         .graph
@@ -900,6 +932,10 @@ fn run_entries(mac: Macro, pick: impl Fn(&Strand) -> bool, options: RunOptions) 
 
     if entry_strands.is_empty() {
         return;
+    }
+    #[cfg(blockwork_run_trace)]
+    if let Some(history) = history {
+        history.started(&mac.id);
     }
     if host_clock::enabled() {
         host_clock::attach(entry_strands.len());
@@ -954,6 +990,8 @@ pub(super) struct StrandRun {
     pub(super) block_table: BlockTable,
     pub(super) max_loop_iterations: u32,
     wait_offset: Option<Duration>,
+    #[cfg(blockwork_run_trace)]
+    history: Option<RunHistory>,
 }
 
 /// Per-thread entry point for one strand: runs it via `run_block`, then
@@ -972,6 +1010,8 @@ pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
         block_table,
         max_loop_iterations,
         wait_offset,
+        #[cfg(blockwork_run_trace)]
+        history,
     } = run;
     let _detach = host_clock::enabled().then(|| Defer(Some(host_clock::detach)));
     // Each strand starts out in screen coordinates (see `UseCoordinates`).
@@ -992,6 +1032,14 @@ pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
         Arc::new(move || permission_stop.as_ref().is_some_and(stop_requested)),
     );
     {
+        let trace = crate::macros::trace::Tracker::new(&source.macro_id);
+        #[cfg(blockwork_run_trace)]
+        let trace = trace.map(|mut trace| {
+            if let Some(history) = history {
+                trace.capture(history);
+            }
+            trace
+        });
         let mut ctx = ExecCtx {
             gamepad: None,
             controller: None,
@@ -1012,7 +1060,7 @@ pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
             source: Arc::clone(&source),
             error_block: String::new(),
             try_depth: 0,
-            trace: crate::macros::trace::Tracker::new(&source.macro_id),
+            trace,
             max_loop_iterations: max_loop_iterations.into(),
             signal_threads: Vec::new(),
             host_time_ms: 0.0,
@@ -1102,6 +1150,8 @@ pub fn run_fired_strand(
         block_table,
         max_loop_iterations,
         wait_offset: None,
+        #[cfg(blockwork_run_trace)]
+        history: None,
     };
     run_strand(run, instructions);
 }

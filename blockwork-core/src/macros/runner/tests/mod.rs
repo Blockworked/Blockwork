@@ -13,6 +13,8 @@ mod custom_blocks;
 mod dialogs;
 mod errors;
 mod input;
+#[cfg(blockwork_run_trace)]
+mod opt_in_trace;
 mod runs;
 mod stopping;
 mod variables;

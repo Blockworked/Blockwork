@@ -154,6 +154,10 @@ pub(super) fn run_control_block(
             } else {
                 message
             };
+            #[cfg(blockwork_run_trace)]
+            if let Some(trace) = &ctx.trace {
+                trace.thrown(&ins.id, &message);
+            }
             #[cfg(all(test, blockwork_nested_trace_proof))]
             super::trace_proof::record_throw(&ins.id, &message, &ctx.param_env);
             return Err(message);
@@ -493,7 +497,16 @@ pub(super) fn run_control_block(
             // early.
             #[cfg(all(test, blockwork_nested_trace_proof))]
             let _caller = super::trace_proof::enter_call(&ins.id);
-            let _ = call_block(block_id, evaluated_args, branches.clone(), ctx, depth + 1)?;
+            #[cfg(blockwork_run_trace)]
+            if let Some(trace) = &mut ctx.trace {
+                trace.push_caller(&ins.id);
+            }
+            let result = call_block(block_id, evaluated_args, branches.clone(), ctx, depth + 1);
+            #[cfg(blockwork_run_trace)]
+            if let Some(trace) = &mut ctx.trace {
+                trace.pop_caller();
+            }
+            let _ = result?;
         }
         InstructionKind::RunBranch(name) => {
             if let Some(body) = ctx.branch_env.get(name).cloned() {

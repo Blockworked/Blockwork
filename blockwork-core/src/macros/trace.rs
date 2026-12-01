@@ -1,6 +1,13 @@
 //! Which block each running strand is on, so the editor can highlight it
 //! live. Hosts poll [`revision`] and show [`snapshot`].
 
+#[cfg(blockwork_run_trace)]
+mod history;
+#[cfg(blockwork_run_trace)]
+pub(crate) use history::RunHistory;
+#[cfg(blockwork_run_trace)]
+use history::StrandHistory;
+
 use blockstitch_core::diagnostics::{BlockEvent, BlockMarks, CanvasMarks, RunStrand};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -71,6 +78,8 @@ pub fn recent_timings() -> Vec<BlockTiming> {
 pub(crate) struct Tracker {
     key: u64,
     macro_id: String,
+    #[cfg(blockwork_run_trace)]
+    history: Option<StrandHistory>,
 }
 
 impl Tracker {
@@ -88,6 +97,8 @@ impl Tracker {
         Some(Tracker {
             key,
             macro_id: macro_id.to_string(),
+            #[cfg(blockwork_run_trace)]
+            history: None,
         })
     }
 
@@ -102,7 +113,7 @@ impl Tracker {
         };
         self.at_locked(&mut active, block_id);
         drop(active);
-        note(BlockEvent::Active {
+        self.publish(BlockEvent::Active {
             at: self.strand(),
             block_id: block_id.to_string(),
         });
@@ -110,13 +121,56 @@ impl Tracker {
 
     /// The debugger holds the strand at `block_id`, or lets it go.
     pub(crate) fn held(&self, block_id: &str, held: bool) {
-        note(match held {
+        self.publish(match held {
             true => BlockEvent::Paused {
                 at: self.strand(),
                 block_id: block_id.to_string(),
             },
             false => BlockEvent::Resumed { at: self.strand() },
         });
+    }
+
+    fn publish(&self, event: BlockEvent) {
+        #[cfg(blockwork_run_trace)]
+        if let Some(history) = &self.history {
+            history.record(&event);
+        }
+        note(event);
+    }
+
+    #[cfg(blockwork_run_trace)]
+    pub(crate) fn capture(&mut self, history: RunHistory) {
+        self.history = Some(StrandHistory::new(history));
+    }
+
+    #[cfg(blockwork_run_trace)]
+    pub(crate) fn push_caller(&mut self, block_id: &str) {
+        if let Some(history) = &mut self.history {
+            history.push_caller(&self.macro_id, block_id);
+        }
+    }
+
+    #[cfg(blockwork_run_trace)]
+    pub(crate) fn pop_caller(&mut self) {
+        if let Some(history) = &mut self.history {
+            history.pop_caller();
+        }
+    }
+
+    #[cfg(blockwork_run_trace)]
+    pub(crate) fn thrown(&self, block_id: &str, detail: &str) {
+        if let Some(history) = &self.history {
+            let message = if crate::secrets::contains_secret(detail) {
+                "Throw error (redacted)"
+            } else {
+                "Throw error"
+            };
+            history.record(&BlockEvent::Error {
+                at: self.strand(),
+                block_id: block_id.to_string(),
+                message: message.into(),
+            });
+        }
     }
 
     fn at_locked(&self, active: &mut [(u64, ActiveBlock)], block_id: &str) {
@@ -140,7 +194,7 @@ impl Drop for Tracker {
         };
         let (_, block) = active.remove(pos);
         REVISION.fetch_add(1, Ordering::Relaxed);
-        note(BlockEvent::Ended { at: self.strand() });
+        self.publish(BlockEvent::Ended { at: self.strand() });
         let last = !active.iter().any(|(_, b)| b.macro_id == block.macro_id);
         drop(active);
         if last {
