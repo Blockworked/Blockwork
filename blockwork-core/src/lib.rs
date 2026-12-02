@@ -37,7 +37,7 @@ pub mod secrets;
 pub mod shell;
 pub mod sound;
 pub mod system;
-#[cfg(all(feature = "updater", any(windows, target_os = "macos")))]
+#[cfg(feature = "updater")]
 pub mod updater;
 pub mod window;
 pub mod wine_bridge;

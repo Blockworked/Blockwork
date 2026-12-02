@@ -1,6 +1,8 @@
+use blockwork_core::config::UpdateChannel;
 use blockwork_core::hotkey_types::{HotkeyAction, HotkeyBinding, KeyCombo};
 use blockwork_core::macros::backend::InputBackend;
 use blockwork_core::macros::thread_pool::ThreadPool;
+use blockwork_core::updater::UpdateInfo;
 // Canvas addressing and undo come from blockstitch. Both these groups are
 // re-exported so the rest of the crate still reaches them via `crate::state`.
 use crate::AppHandle;
@@ -29,11 +31,9 @@ pub(crate) enum RecordingPhase {
 pub(crate) enum UpdateCheckState {
     Idle,
     Checking,
-    // Only Windows and macOS check for updates.
-    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
     UpToDate,
+    UpdateAvailable(UpdateInfo),
     #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-    UpdateAvailable(String),
     Applying,
     Error(String),
 }
@@ -120,6 +120,8 @@ pub(crate) struct AppState {
     pub(crate) invalid_field_buffers: ValueBuffers,
     pub(crate) ipc_port_text: String,
     pub(crate) ipc_port_invalid: bool,
+    pub(crate) update_channel: UpdateChannel,
+    pub(crate) supports_self_update: bool,
     pub(crate) update_check_state: UpdateCheckState,
     /// A macro file the user just picked via `import_macro`, waiting on its
     /// review - `confirm_import_macro`/`cancel_import_macro` resolve it.
@@ -201,6 +203,9 @@ pub(crate) struct StateDto {
     pub(crate) emulator_available: bool,
     pub(crate) grab_available: bool,
     pub(crate) razer_permission_warning: bool,
+    pub(crate) update_channel: UpdateChannel,
+    pub(crate) update_download_url: String,
+    pub(crate) supports_self_update: bool,
     pub(crate) update_check_state: UpdateCheckStateDto,
     pub(crate) triggers_paused: bool,
     pub(crate) run_log: Vec<blockwork_core::run_log::Entry>,
@@ -539,9 +544,9 @@ pub(crate) fn build_state_dto(s: &AppState) -> StateDto {
             version: None,
             error: None,
         },
-        UpdateCheckState::UpdateAvailable(v) => UpdateCheckStateDto {
+        UpdateCheckState::UpdateAvailable(update) => UpdateCheckStateDto {
             state: "UpdateAvailable".to_string(),
-            version: Some(v.clone()),
+            version: Some(update.version.clone()),
             error: None,
         },
         UpdateCheckState::Applying => UpdateCheckStateDto {
@@ -617,6 +622,9 @@ pub(crate) fn build_state_dto(s: &AppState) -> StateDto {
         emulator_available: !blockwork_core::macros::runner::emulator_failed(),
         grab_available: !blockwork_core::recording::grab_failed(),
         razer_permission_warning: crate::razer::permission_warning(),
+        update_channel: s.update_channel,
+        update_download_url: s.update_channel.download_url().into(),
+        supports_self_update: s.supports_self_update,
         update_check_state,
         triggers_paused: s.triggers_paused,
         run_log: blockwork_core::run_log::snapshot(),

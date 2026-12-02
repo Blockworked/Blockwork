@@ -221,6 +221,10 @@ fn initial_state(
         invalid_field_buffers: HashMap::new(),
         ipc_port_text: settings.ipc_port.unwrap_or(47821).to_string(),
         ipc_port_invalid: false,
+        update_channel: settings
+            .update_channel
+            .unwrap_or_else(blockwork_core::updater::installed_channel),
+        supports_self_update: blockwork_core::updater::supports_self_update(),
         update_check_state: UpdateCheckState::Idle,
         pending_import: None,
         pending_pack: None,
@@ -476,7 +480,7 @@ impl Backend {
             let app = app.clone();
             async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                commands::check_for_updates_internal(&state, &app).await;
+                let _ = commands::check_for_updates_on_startup(&state, &app);
             });
         }
 

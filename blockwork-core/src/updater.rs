@@ -11,49 +11,103 @@
 //! extractor would not), swaps the new `Blockwork.app` over the running
 //! bundle, and re-opens it. The caller exits immediately after.
 
+use crate::config::UpdateChannel;
+#[cfg(any(windows, target_os = "macos"))]
 use self_update::Download;
-use self_update::backends::github::Update;
+use serde::Deserialize;
+#[cfg(any(windows, target_os = "macos", test))]
 use std::fs;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", test))]
 use std::path::Path;
+#[cfg(any(windows, target_os = "macos", test))]
 use std::path::PathBuf;
 
-const REPO_OWNER: &str = "Blockworked";
-const REPO_NAME: &str = "blockwork";
+const RELEASES_API: &str = "https://api.github.com/repos/Blockworked";
 
-#[derive(Debug, Clone)]
+pub fn installed_channel() -> UpdateChannel {
+    if option_env!("BLOCKWORK_NIGHTLY_COMMIT").is_some() {
+        UpdateChannel::Nightly
+    } else {
+        UpdateChannel::Stable
+    }
+}
+
+pub fn supports_self_update() -> bool {
+    #[cfg(windows)]
+    {
+        !is_packaged()
+            && std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(Path::to_path_buf))
+                .is_some_and(|dir| has_inno_uninstaller(&dir))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        current_app_bundle().is_ok()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        false
+    }
+}
+
+#[cfg(any(windows, test))]
+fn has_inno_uninstaller(dir: &Path) -> bool {
+    dir.read_dir().is_ok_and(|entries| {
+        entries.filter_map(Result::ok).any(|entry| {
+            let path = entry.path();
+            path.file_stem()
+                .and_then(|stem| stem.to_str())
+                .and_then(|stem| stem.strip_prefix("unins"))
+                .is_some_and(|number| {
+                    number.len() == 3 && number.bytes().all(|byte| byte.is_ascii_digit())
+                })
+                && path.extension().is_some_and(|ext| ext == "exe")
+                && path.is_file()
+                && path.with_extension("dat").is_file()
+        })
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateInfo {
     pub version: String,
+    download_url: String,
 }
 
-/// Release asset holding the macOS app bundle for the current architecture,
-/// e.g. `blockwork-macos-arm64.app.zip`. Note the release uses Go-style arch
-/// names (`arm64`), not Rust's (`aarch64`), so the two are translated here.
-#[cfg(any(target_os = "macos", test))]
-fn macos_asset_name() -> String {
-    format!(
-        "blockwork-macos-{}.app.zip",
-        release_arch_name(std::env::consts::ARCH)
-    )
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    draft: bool,
+    prerelease: bool,
+    published_at: Option<String>,
+    assets: Vec<ReleaseAsset>,
 }
 
-/// Installer for the current architecture, e.g. `blockwork-windows-arm64-setup.exe`.
-#[cfg(any(windows, test))]
-fn windows_installer_name() -> String {
-    format!(
-        "blockwork-windows-{}-setup.exe",
-        release_arch_name(std::env::consts::ARCH)
-    )
+#[derive(Deserialize)]
+struct ReleaseAsset {
+    name: String,
+    browser_download_url: String,
 }
 
-/// Release arch naming follows .github/workflows/release.yml, which uses
-/// Go-style names: `std::env::consts::ARCH` is `aarch64` on Apple Silicon,
-/// but that artifact is named `blockwork-macos-arm64`.
-#[cfg(any(target_os = "macos", windows, test))]
-fn release_arch_name(rust_arch: &str) -> &str {
-    match rust_arch {
+impl Release {
+    fn nightly_commit(&self) -> Option<&str> {
+        let commit = self.tag_name.strip_prefix("nightly-")?;
+        (commit.len() == 12 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then_some(commit)
+    }
+}
+
+fn release_asset_name(os: &str, arch: &str) -> Option<String> {
+    let arch = match arch {
         "aarch64" => "arm64",
-        arch => arch,
+        "x86_64" => arch,
+        _ => return None,
+    };
+    match os {
+        "windows" => Some(format!("blockwork-windows-{arch}-setup.exe")),
+        "macos" => Some(format!("blockwork-macos-{arch}.app.zip")),
+        _ => None,
     }
 }
 
@@ -69,39 +123,110 @@ fn is_packaged() -> bool {
     }
 }
 
-fn build_updater(current_version: &str) -> Result<Update, String> {
-    let mut configure = Update::configure();
-    configure
-        .repo_owner(REPO_OWNER)
-        .repo_name(REPO_NAME)
-        .bin_name("blockwork")
-        .current_version(current_version)
-        .show_download_progress(false)
-        .show_output(false)
-        .no_confirm(true);
-    configure.build().map_err(|err| err.to_string())
-}
+fn select_update(
+    channel: UpdateChannel,
+    current_version: &str,
+    current_nightly_commit: Option<&str>,
+    releases: Vec<Release>,
+    asset_name: &str,
+) -> Result<Option<UpdateInfo>, String> {
+    let release = releases
+        .into_iter()
+        .filter(|release| {
+            !release.draft
+                && release.published_at.is_some()
+                && match channel {
+                    UpdateChannel::Stable => !release.prerelease,
+                    UpdateChannel::Nightly => {
+                        release.prerelease && release.nightly_commit().is_some()
+                    }
+                }
+        })
+        .max_by(|left, right| left.published_at.cmp(&right.published_at))
+        .ok_or_else(|| "No published releases found for this channel".to_string())?;
 
-/// Blocking - call via `tokio::task::spawn_blocking`. `Ok(None)` means already up to date.
-pub fn check_for_update(current_version: &str) -> Result<Option<UpdateInfo>, String> {
-    #[cfg(windows)]
-    if is_packaged() {
+    let should_install = match channel {
+        UpdateChannel::Stable => {
+            let installed =
+                semver::Version::parse(current_version).map_err(|err| err.to_string())?;
+            let available = semver::Version::parse(release.tag_name.trim_start_matches('v'))
+                .map_err(|err| err.to_string())?;
+            current_nightly_commit.is_some() || available.cmp_precedence(&installed).is_gt()
+        }
+        UpdateChannel::Nightly => !current_nightly_commit
+            .zip(release.nightly_commit())
+            .is_some_and(|(installed, available)| installed.starts_with(available)),
+    };
+    if !should_install {
         return Ok(None);
     }
-    let updater = build_updater(current_version)?;
-    let releases = updater
-        .get_latest_release()
-        .map_err(|err| err.to_string())?;
-    let release = releases
-        .latest()
-        .ok_or_else(|| "no releases found".to_string())?;
 
-    let is_newer = self_update::version::bump_is_greater(current_version, release.version())
-        .map_err(|err| err.to_string())?;
-
-    Ok(is_newer.then(|| UpdateInfo {
-        version: release.version().to_owned(),
+    let asset = release
+        .assets
+        .into_iter()
+        .find(|asset| asset.name == asset_name)
+        .ok_or_else(|| format!("Release {} does not include {asset_name}", release.tag_name))?;
+    Ok(Some(UpdateInfo {
+        version: release.tag_name,
+        download_url: asset.browser_download_url,
     }))
+}
+
+/// Blocking. Call via `tokio::task::spawn_blocking`.
+pub fn check_for_update(channel: UpdateChannel) -> Result<Option<UpdateInfo>, String> {
+    if !supports_self_update() {
+        return Err("This installation uses website downloads".to_string());
+    }
+    let asset_name = release_asset_name(std::env::consts::OS, std::env::consts::ARCH)
+        .ok_or_else(|| "No update packages are available for this architecture".to_string())?;
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(15)))
+        .build()
+        .into();
+    // Nightlies are prereleases, so GitHub's stable /latest endpoint excludes them.
+    let endpoint = match channel {
+        UpdateChannel::Stable => "Blockwork/releases/latest",
+        UpdateChannel::Nightly => "Blockwork-nightly/releases?per_page=30",
+    };
+    let body = agent
+        .get(format!("{RELEASES_API}/{endpoint}"))
+        .header("User-Agent", "Blockwork")
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|err| err.to_string())?
+        .body_mut()
+        .read_to_string()
+        .map_err(|err| err.to_string())?;
+    let releases = match channel {
+        UpdateChannel::Stable => serde_json::from_str(&body).map(|release| vec![release]),
+        UpdateChannel::Nightly => serde_json::from_str(&body),
+    }
+    .map_err(|err| err.to_string())?;
+    select_update(
+        channel,
+        env!("CARGO_PKG_VERSION"),
+        option_env!("BLOCKWORK_NIGHTLY_COMMIT"),
+        releases,
+        &asset_name,
+    )
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn download_update(update: &UpdateInfo) -> Result<PathBuf, String> {
+    if !supports_self_update() {
+        return Err("This installation uses website downloads".to_string());
+    }
+    let name = release_asset_name(std::env::consts::OS, std::env::consts::ARCH)
+        .ok_or_else(|| "No update packages are available for this architecture".to_string())?;
+    let temp_dir = std::env::temp_dir().join("blockwork-update");
+    fs::create_dir_all(&temp_dir).map_err(|err| err.to_string())?;
+    let path = temp_dir.join(name);
+    let mut file = fs::File::create(&path).map_err(|err| err.to_string())?;
+    Download::from_url(&update.download_url)
+        .show_download_progress(false)
+        .download_to(&mut file)
+        .map_err(|err| err.to_string())?;
+    Ok(path)
 }
 
 /// Blocking - call via `tokio::task::spawn_blocking`. Downloads the latest release's installer
@@ -110,43 +235,11 @@ pub fn check_for_update(current_version: &str) -> Result<Option<UpdateInfo>, Str
 /// "used by another process" - so it just runs the real installer, which finds nothing
 /// locking the install once this process exits.
 #[cfg(windows)]
-pub fn apply_update(current_version: &str) -> Result<PathBuf, String> {
+pub fn apply_update(update: &UpdateInfo) -> Result<PathBuf, String> {
     use std::os::windows::process::CommandExt;
 
-    if is_packaged() {
-        return Err("Updates are managed by the Microsoft Store".to_string());
-    }
-
     const DETACHED_PROCESS: u32 = 0x0000_0008;
-
-    let updater = build_updater(current_version)?;
-    let releases = updater
-        .get_latest_release()
-        .map_err(|err| err.to_string())?;
-    let release = releases
-        .latest()
-        .ok_or_else(|| "no releases found".to_string())?;
-    let installer_name = windows_installer_name();
-    let installer_asset = release
-        .assets()
-        .iter()
-        .find(|asset| asset.name() == installer_name)
-        .ok_or_else(|| format!("no '{installer_name}' asset in the latest release"))?;
-
-    let temp_dir = std::env::temp_dir().join("blockwork-update");
-    fs::create_dir_all(&temp_dir).map_err(|err| err.to_string())?;
-    let installer_path = temp_dir.join(&installer_name);
-    let mut installer_file = fs::File::create(&installer_path).map_err(|err| err.to_string())?;
-
-    // GitHub's API asset endpoint returns a JSON description instead of binary content
-    // without this header, producing a garbage "exe" Windows can't recognize as a valid PE.
-    let mut download = Download::from_url(installer_asset.download_url());
-    download.show_download_progress(false);
-    download.request_header(http::header::ACCEPT, "application/octet-stream");
-    download
-        .download_to(&mut installer_file)
-        .map_err(|err| err.to_string())?;
-    drop(installer_file);
+    let installer_path = download_update(update)?;
 
     std::process::Command::new(&installer_path)
         .creation_flags(DETACHED_PROCESS)
@@ -160,34 +253,9 @@ pub fn apply_update(current_version: &str) -> Result<PathBuf, String> {
 /// `.app.zip`, swaps the new bundle over the running one, and re-opens it; the caller
 /// is expected to exit immediately after so the old bundle isn't in use mid-swap.
 #[cfg(target_os = "macos")]
-pub fn apply_update(current_version: &str) -> Result<PathBuf, String> {
-    let updater = build_updater(current_version)?;
-    let releases = updater
-        .get_latest_release()
-        .map_err(|err| err.to_string())?;
-    let release = releases
-        .latest()
-        .ok_or_else(|| "no releases found".to_string())?;
-    let asset_name = macos_asset_name();
-    let bundle_asset = release
-        .assets()
-        .iter()
-        .find(|asset| asset.name() == asset_name)
-        .ok_or_else(|| format!("no '{asset_name}' asset in the latest release"))?;
-
-    let temp_dir = std::env::temp_dir().join("blockwork-update");
-    fs::create_dir_all(&temp_dir).map_err(|err| err.to_string())?;
-    let zip_path = temp_dir.join(&asset_name);
-    let mut zip_file = fs::File::create(&zip_path).map_err(|err| err.to_string())?;
-
-    // Same Accept-header gotcha as the Windows installer download above.
-    let mut download = Download::from_url(bundle_asset.download_url());
-    download.show_download_progress(false);
-    download.request_header(http::header::ACCEPT, "application/octet-stream");
-    download
-        .download_to(&mut zip_file)
-        .map_err(|err| err.to_string())?;
-    drop(zip_file);
+pub fn apply_update(update: &UpdateInfo) -> Result<PathBuf, String> {
+    let zip_path = download_update(update)?;
+    let temp_dir = zip_path.parent().ok_or("No update folder")?;
 
     // The release zip is created with `ditto -c -k --sequesterRsrc --keepParent`,
     // so extract with the system `ditto` to restore symlinks/resource forks exactly.
@@ -583,36 +651,132 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    const INSTALLER: &str = "blockwork-windows-x86_64-setup.exe";
+    const NIGHTLY_COMMIT: &str = "ca74d1a487a20fbabb47e9f262008419c9e483c0";
+
+    fn release(tag: &str, prerelease: bool, day: u8, assets: &[&str]) -> Release {
+        Release {
+            tag_name: tag.into(),
+            draft: false,
+            prerelease,
+            published_at: Some(format!("2026-12-{day:02}T12:00:00Z")),
+            assets: assets
+                .iter()
+                .map(|name| ReleaseAsset {
+                    name: (*name).into(),
+                    browser_download_url: format!(
+                        "https://github.com/Blockworked/download/{tag}/{name}"
+                    ),
+                })
+                .collect(),
+        }
+    }
+
     #[test]
-    fn macos_asset_name_matches_release_artifact() {
-        // Must match the artifact_name values produced by
-        // .github/workflows/release.yml for the macOS matrix entries, which
-        // use `arm64` (not Rust's `aarch64`).
-        assert_eq!(
-            macos_asset_name(),
-            format!(
-                "blockwork-macos-{}.app.zip",
-                release_arch_name(std::env::consts::ARCH)
+    fn stable_compares_versions_except_when_switching_from_nightly() {
+        let check = |version, commit| {
+            select_update(
+                UpdateChannel::Stable,
+                version,
+                commit,
+                vec![release("v0.6.5", false, 1, &[INSTALLER])],
+                INSTALLER,
             )
+            .unwrap()
+        };
+        assert!(check("0.6.4", None).is_some());
+        assert!(check("0.6.5", None).is_none());
+        assert!(check("0.7.0", None).is_none());
+        assert!(check("0.7.0", Some(NIGHTLY_COMMIT)).is_some());
+    }
+
+    #[test]
+    fn nightly_uses_latest_published_source_commit_and_its_exact_asset() {
+        let check = |commit| {
+            let mut draft = release("nightly-0123456789ab", true, 4, &[INSTALLER]);
+            draft.draft = true;
+            select_update(
+                UpdateChannel::Nightly,
+                "0.6.5",
+                commit,
+                vec![
+                    release(
+                        "nightly-ca74d1a487a2",
+                        true,
+                        2,
+                        &[
+                            "blockwork-windows-x86_64.zip",
+                            INSTALLER,
+                            "blockwork-windows-arm64-setup.exe",
+                        ],
+                    ),
+                    release("nightly-aabbccddeeff", true, 1, &[INSTALLER]),
+                    release("preview-20261203", true, 3, &[INSTALLER]),
+                    release("0.6.6", false, 3, &[INSTALLER]),
+                    draft,
+                ],
+                INSTALLER,
+            )
+            .unwrap()
+        };
+        assert!(check(Some(NIGHTLY_COMMIT)).is_none());
+        for installed_commit in [None, Some("aabbccddeeff1234567890abcdef1234567890ab")] {
+            let update = check(installed_commit).unwrap();
+            assert_eq!(update.version, "nightly-ca74d1a487a2");
+            assert!(update.download_url.ends_with(&format!("/{INSTALLER}")));
+        }
+    }
+
+    #[test]
+    fn missing_installer_does_not_fall_back_to_portable_zip_or_older_release() {
+        let result = select_update(
+            UpdateChannel::Nightly,
+            "0.6.5",
+            None,
+            vec![
+                release("nightly-aabbccddeeff", true, 1, &[INSTALLER]),
+                release(
+                    "nightly-ca74d1a487a2",
+                    true,
+                    2,
+                    &["blockwork-windows-x86_64.zip"],
+                ),
+            ],
+            INSTALLER,
+        );
+        assert_eq!(
+            result.unwrap_err(),
+            "Release nightly-ca74d1a487a2 does not include blockwork-windows-x86_64-setup.exe",
         );
     }
 
     #[test]
-    fn windows_installer_name_matches_release_artifact() {
-        let expected = match std::env::consts::ARCH {
-            "aarch64" => "blockwork-windows-arm64-setup.exe",
-            _ => "blockwork-windows-x86_64-setup.exe",
-        };
-        assert_eq!(windows_installer_name(), expected);
+    fn package_names_match_both_published_architectures() {
+        for (rust_arch, artifact_arch) in [("aarch64", "arm64"), ("x86_64", "x86_64")] {
+            assert_eq!(
+                release_asset_name("macos", rust_arch).unwrap(),
+                format!("blockwork-macos-{artifact_arch}.app.zip"),
+            );
+            assert_eq!(
+                release_asset_name("windows", rust_arch).unwrap(),
+                format!("blockwork-windows-{artifact_arch}-setup.exe"),
+            );
+        }
+        assert_eq!(release_asset_name("linux", "x86_64"), None);
+        assert_eq!(release_asset_name("windows", "x86"), None);
     }
 
     #[test]
-    fn release_arch_name_translates_aarch64_to_arm64() {
-        // The actual Apple Silicon release artifact is
-        // `blockwork-macos-arm64.app.zip`, while `std::env::consts::ARCH` on
-        // that machine is `aarch64` - the updater must emit the former.
-        assert_eq!(release_arch_name("aarch64"), "arm64");
-        assert_eq!(release_arch_name("x86_64"), "x86_64");
+    fn windows_portable_extraction_is_distinct_from_an_inno_installation() {
+        let root = std::env::temp_dir().join(format!("blockwork-updater-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("blockwork.exe"), []).unwrap();
+        assert!(!has_inno_uninstaller(&root));
+        fs::write(root.join("unins001.exe"), []).unwrap();
+        assert!(!has_inno_uninstaller(&root));
+        fs::write(root.join("unins001.dat"), []).unwrap();
+        assert!(has_inno_uninstaller(&root));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

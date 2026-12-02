@@ -27,8 +27,26 @@ where
     }))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    Stable,
+    Nightly,
+}
+
+impl UpdateChannel {
+    pub fn download_url(self) -> &'static str {
+        match self {
+            Self::Stable => "https://blockworked.com/download",
+            Self::Nightly => "https://canary.blockworked.com/download/",
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_channel: Option<UpdateChannel>,
     pub ipc_port: Option<u16>,
     pub ipc_auto_start: Option<bool>,
     #[serde(default, deserialize_with = "lenient_bindings")]

@@ -14,7 +14,7 @@ default = ["ipc", "updater", "onnx", "gpu"]
 ipc = ["tokio/rt", "tokio/rt-multi-thread", "tokio/macros", "tokio/net", "tokio/io-util", "tokio/time"]
 # Self-update mechanism for the standalone desktop app; inappropriate for a
 # copy of this crate embedded inside another process (e.g. a game).
-updater = ["dep:self_update", "dep:http"]
+updater = ["dep:self_update", "dep:semver"]
 # Built-in object detection models (see src/detect/onnx.rs). Pure Rust, so
 # offline and Flatpak builds need no native runtime.
 onnx = ["dep:tract-onnx"]
@@ -32,6 +32,7 @@ blockstitch-core.workspace = true
 tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+semver = { version = "1.0", optional = true }
 dirs.workspace = true
 uuid.workspace = true
 rand.workspace = true
@@ -87,7 +88,6 @@ windows-sys.workspace = true
 # Speaker volume through COM (see src/sound.rs) and UI Automation (src/accessibility/windows.rs).
 windows = { version = "0.62", features = ["Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
 self_update = { workspace = true, optional = true }
-http = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -99,4 +99,3 @@ foreign-types.workspace = true
 # Secrets in the Keychain (see src/secrets.rs).
 security-framework.workspace = true
 self_update = { workspace = true, optional = true }
-http = { workspace = true, optional = true }

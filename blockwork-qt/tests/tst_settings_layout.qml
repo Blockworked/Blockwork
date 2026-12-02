@@ -14,6 +14,8 @@ Item {
             invoke: (command, args) => scene.calls.push({ command: command, args: args })
             appState: ({
                 close_to_tray: true, start_at_startup: false, ipc_active_port: null, ipc_auto_start: false,
+                update_channel: "stable", supports_self_update: true,
+                update_check_state: { state: "Idle" },
                 macro_names: ["run OBS", "mouse spin"],
                 named_hotkey_defaults: [
                     { action: {type: "RunMacro"}, combo_display: "Ctrl+Alt+M" },
@@ -62,6 +64,53 @@ Item {
             buttons.find(o => o.text === "Ctrl+Alt+O").clicked();
             compare(scene.calls.pop(), { command: "start_binding_combo_capture", args: { index: 2 } });
         }
+        function test_nightly_selection_requires_confirmation() {
+            const page = createTemporaryObject(settingsComponent, scene);
+            const channel = findChild(page, "updateChannel");
+            const confirmation = findChild(page, "nightlyConfirmation");
+            compare(channel.currentIndex, 0);
+            channel.currentIndex = 1;
+            channel.activated(1);
+            tryCompare(confirmation, "visible", true);
+            compare(channel.currentIndex, 0);
+            compare(scene.calls.length, 0);
+            confirmation.reject();
+            tryCompare(confirmation, "visible", false);
+            compare(scene.calls.length, 0);
+
+            channel.activated(1);
+            tryCompare(confirmation, "visible", true);
+            confirmation.accept();
+            tryCompare(confirmation, "visible", false);
+            compare(scene.calls.pop(), { command: "set_update_channel", args: { channel: "nightly", confirmed: true } });
+            page.appState = Object.assign({}, page.appState, { update_channel: "nightly", supports_self_update: false });
+            compare(channel.currentIndex, 1);
+            compare(findChild(page, "updateAction").text, "Open download page");
+
+            channel.activated(0);
+            compare(scene.calls.pop(), { command: "set_update_channel", args: { channel: "stable" } });
+            compare(confirmation.visible, false);
+        }
+
+        function test_update_actions_follow_daemon_state() {
+            const page = createTemporaryObject(settingsComponent, scene);
+            const channel = findChild(page, "updateChannel");
+            const button = findChild(page, "updateAction");
+            button.clicked();
+            compare(scene.calls.pop().command, "check_for_updates");
+
+            page.appState = Object.assign({}, page.appState, { update_check_state: { state: "UpdateAvailable" } });
+            compare(button.text, "Install update");
+            button.clicked();
+            compare(scene.calls.pop().command, "apply_update");
+
+            for (const state of ["Checking", "Applying"]) {
+                page.appState = Object.assign({}, page.appState, { update_check_state: { state: state } });
+                verify(!button.enabled);
+                verify(!channel.enabled);
+            }
+        }
+
         function test_all_tabs_resize() {
             const page = createTemporaryObject(settingsComponent, scene);
             for (let tab = 0; tab < 4; ++tab) {

@@ -1,7 +1,7 @@
 //! Navigation, hotkey bindings, the IPC server, tray, appearance and updates.
 
 use super::*;
-use blockwork_core::config::AppSettings;
+use blockwork_core::config::{AppSettings, UpdateChannel};
 
 /// Saves one setting and publishes the new state: `apply` updates the app's
 /// own copy (if it keeps one), `save` the settings file.
@@ -422,77 +422,123 @@ pub(crate) fn set_onboarding_done(
     )
 }
 
-// ─── Updates (Windows/macOS) ───────────────────────────────────────────────
-
-pub(crate) fn check_for_updates(state: &SharedState, app: &AppHandle) -> Result<(), String> {
+pub(crate) fn set_update_channel(
+    state: &SharedState,
+    app: &AppHandle,
+    channel: UpdateChannel,
+    confirmed: bool,
+) -> Result<(), String> {
     {
         let mut s = state.lock().map_err(|e| e.to_string())?;
-        s.update_check_state = UpdateCheckState::Checking;
+        if channel == s.update_channel {
+            return Ok(());
+        }
+        if channel == UpdateChannel::Nightly && !confirmed {
+            return Err("Confirm the macro format warning before switching to Nightly".into());
+        }
+        if matches!(
+            s.update_check_state,
+            UpdateCheckState::Checking | UpdateCheckState::Applying
+        ) {
+            return Err("Wait for the current update operation to finish".into());
+        }
+        let mut settings = config::load_settings();
+        settings.update_channel = Some(channel);
+        config::save_settings(&settings)?;
+        s.update_channel = channel;
+        s.update_check_state = UpdateCheckState::Idle;
         emit_state_updated(app, &s);
     }
-    let state_clone = Arc::clone(state);
-    let app_clone = app.clone();
+    start_update_check(state, app, true)
+}
+
+pub(crate) fn check_for_updates(state: &SharedState, app: &AppHandle) -> Result<(), String> {
+    start_update_check(state, app, false)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn check_for_updates_on_startup(
+    state: &SharedState,
+    app: &AppHandle,
+) -> Result<(), String> {
+    start_update_check(state, app, true)
+}
+
+fn start_update_check(state: &SharedState, app: &AppHandle, only_idle: bool) -> Result<(), String> {
+    let channel = {
+        let mut s = state.lock().map_err(|e| e.to_string())?;
+        if !s.supports_self_update
+            || (only_idle && s.update_check_state != UpdateCheckState::Idle)
+            || matches!(
+                s.update_check_state,
+                UpdateCheckState::Checking | UpdateCheckState::Applying
+            )
+        {
+            return Ok(());
+        }
+        s.update_check_state = UpdateCheckState::Checking;
+        emit_state_updated(app, &s);
+        s.update_channel
+    };
+    let state = Arc::clone(state);
+    let app = app.clone();
     crate::async_runtime::spawn(async move {
-        check_for_updates_internal(&state_clone, &app_clone).await;
+        let result =
+            tokio::task::spawn_blocking(move || blockwork_core::updater::check_for_update(channel))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+        if let Ok(mut s) = state.lock() {
+            s.update_check_state = match result {
+                Ok(Some(update)) => UpdateCheckState::UpdateAvailable(update),
+                Ok(None) => UpdateCheckState::UpToDate,
+                Err(e) => UpdateCheckState::Error(e),
+            };
+            emit_state_updated(&app, &s);
+        }
     });
     Ok(())
 }
 
-pub(crate) async fn check_for_updates_internal(state: &SharedState, app: &AppHandle) {
-    #[cfg(any(windows, target_os = "macos"))]
-    {
-        let version = env!("CARGO_PKG_VERSION").to_string();
-        let result = tokio::task::spawn_blocking(move || {
-            blockwork_core::updater::check_for_update(&version)
-        })
-        .await
-        .unwrap_or_else(|e| Err(e.to_string()));
-        if let Ok(mut s) = state.lock() {
-            s.update_check_state = match result {
-                Ok(Some(info)) => UpdateCheckState::UpdateAvailable(info.version),
-                Ok(None) => UpdateCheckState::UpToDate,
-                Err(e) => UpdateCheckState::Error(e),
-            };
-            emit_state_updated(app, &s);
-        }
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    if let Ok(mut s) = state.lock() {
-        s.update_check_state =
-            UpdateCheckState::Error("Updates are only supported on Windows and macOS".to_string());
-        emit_state_updated(app, &s);
-    }
-}
-
 pub(crate) fn apply_update(state: &SharedState, app: &AppHandle) -> Result<(), String> {
-    {
-        let mut s = state.lock().map_err(|e| e.to_string())?;
-        s.update_check_state = UpdateCheckState::Applying;
-        emit_state_updated(app, &s);
-    }
     #[cfg(any(windows, target_os = "macos"))]
     {
-        let state_clone = Arc::clone(&*state);
-        let app_clone = app.clone();
+        let update = {
+            let mut s = state.lock().map_err(|e| e.to_string())?;
+            if !s.supports_self_update {
+                return Err("This installation uses website downloads".into());
+            }
+            let UpdateCheckState::UpdateAvailable(update) = &s.update_check_state else {
+                return Err("Check for an update before installing".into());
+            };
+            let update = update.clone();
+            s.update_check_state = UpdateCheckState::Applying;
+            emit_state_updated(app, &s);
+            update
+        };
+        let state = Arc::clone(state);
+        let app = app.clone();
         crate::async_runtime::spawn(async move {
-            let version = env!("CARGO_PKG_VERSION").to_string();
-            let result = tokio::task::spawn_blocking(move || {
-                blockwork_core::updater::apply_update(&version)
-            })
-            .await
-            .unwrap_or_else(|e| Err(e.to_string()));
+            let result =
+                tokio::task::spawn_blocking(move || blockwork_core::updater::apply_update(&update))
+                    .await
+                    .unwrap_or_else(|e| Err(e.to_string()));
             match result {
-                Ok(_) => app_clone.send(crate::Event::Quit),
+                Ok(_) => app.send(crate::Event::Quit),
                 Err(e) => {
-                    if let Ok(mut s) = state_clone.lock() {
+                    if let Ok(mut s) = state.lock() {
                         s.update_check_state = UpdateCheckState::Error(e);
-                        emit_state_updated(&app_clone, &s);
+                        emit_state_updated(&app, &s);
                     }
                 }
             }
         });
+        Ok(())
     }
-    Ok(())
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = (state, app);
+        Err("This installation uses website downloads".into())
+    }
 }
 
 pub(crate) fn set_controller_input_enabled(

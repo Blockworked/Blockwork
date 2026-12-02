@@ -13,6 +13,26 @@ Item {
     function capturingBinding(index){return !!appState.combo_capture&&appState.combo_capture.kind==="Binding"&&appState.combo_capture.binding_index===index}
     function capturingAction(action){return !!appState.combo_capture&&appState.combo_capture.kind==="Named"&&JSON.stringify(appState.combo_capture.action)===JSON.stringify(action)}
 
+    readonly property bool updateBusy: {
+        const state = appState.update_check_state?.state;
+        return state === "Checking" || state === "Applying";
+    }
+
+    AppDialog {
+        id: nightlyConfirmation
+        objectName: "nightlyConfirmation"
+        title: qsTr("Switch to Nightly?")
+        acceptText: qsTr("Switch to Nightly")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Text {
+            width: 380
+            wrapMode: Text.WordWrap
+            color: Theme.text
+            text: qsTr("When you open Nightly, it converts your macros to a newer format. Older Stable releases cannot load the converted macros. Back up your macros before switching.")
+        }
+        onAccepted: root.invoke("set_update_channel", { channel: "nightly", confirmed: true })
+    }
+
     Rectangle { anchors.fill: parent; color: Theme.window }
     InputDiagnosticsDialog { id: inputDiagnostics; objectName: "inputDiagnostics"; appBridge: root.appBridge }
 
@@ -217,14 +237,53 @@ Item {
                             }
                         }
                         SettingsSection { title: qsTr("App and data")
-                            SettingsRow { first: true; title: root.updateTitle(); detail: root.updateDetail()
-                                StitchButton {
-                                    readonly property bool available: !!appState.update_check_state && appState.update_check_state.state === "UpdateAvailable"
-                                    text: available ? qsTr("Install update") : qsTr("Check for updates"); primary: available
-                                    onClicked: root.invoke(available ? "apply_update" : "check_for_updates")
+                            SettingsRow {
+                                first: true
+                                visible: !!appState.update_channel
+                                title: qsTr("Version channel")
+                                detail: appState.supports_self_update
+                                    ? qsTr("Choose which releases Blockwork checks for.")
+                                    : qsTr("Choose which releases to get from the Blockwork website.")
+                                StitchComboBox {
+                                    id: updateChannel
+                                    objectName: "updateChannel"
+                                    readonly property int savedIndex: appState.update_channel === "nightly" ? 1 : 0
+                                    model: [qsTr("Stable"), qsTr("Nightly")]
+                                    implicitWidth: 210
+                                    Accessible.name: qsTr("Version channel")
+                                    enabled: !root.updateBusy
+                                    currentIndex: savedIndex
+                                    onActivated: index => {
+                                        currentIndex = Qt.binding(() => updateChannel.savedIndex);
+                                        if (index === savedIndex)
+                                            return;
+                                        if (index === 1)
+                                            nightlyConfirmation.open();
+                                        else
+                                            root.invoke("set_update_channel", { channel: "stable" });
+                                    }
                                 }
                             }
-                            SettingsRow { title: qsTr("Global variables")
+                            SettingsRow {
+                                visible: !!appState.update_channel
+                                title: appState.supports_self_update ? root.updateTitle() : qsTr("Software downloads")
+                                detail: appState.supports_self_update ? root.updateDetail() : ""
+                                StitchButton {
+                                    objectName: "updateAction"
+                                    readonly property bool available: appState.update_check_state?.state === "UpdateAvailable"
+                                    enabled: !root.updateBusy
+                                    text: !appState.supports_self_update ? qsTr("Open download page")
+                                        : available ? qsTr("Install update") : qsTr("Check for updates")
+                                    primary: appState.supports_self_update && available
+                                    onClicked: {
+                                        if (appState.supports_self_update)
+                                            root.invoke(available ? "apply_update" : "check_for_updates");
+                                        else
+                                            Qt.openUrlExternally(appState.update_download_url);
+                                    }
+                                }
+                            }
+                            SettingsRow { first: !appState.update_channel; title: qsTr("Global variables")
                                 detail: (appState.globals || []).length ? qsTr("Shared by every macro and kept after restarts. Set them with the \"set global\" block.")
                                     : qsTr("None yet. The \"set global\" block makes one: a value every macro can read, kept after restarts.")
                             }
@@ -812,9 +871,10 @@ Item {
     function updateTitle() {
         const u = appState.update_check_state || { state: "Idle" };
         if (u.state === "Checking") return qsTr("Checking for updates...");
+        if (u.state === "Applying") return qsTr("Installing update...");
         if (u.state === "UpdateAvailable") return qsTr("Blockwork %1 is available").arg(u.version);
         if (u.state === "UpToDate") return qsTr("Blockwork is up to date");
-        if (u.state === "Error") return qsTr("Update check failed");
+        if (u.state === "Error") return qsTr("Update failed");
         return qsTr("Software updates");
     }
     function updateDetail() {

@@ -6,7 +6,7 @@ pub use persistence::{
     flush_saves, get_macros_from_config, read_macro_by_id, read_macro_file, write_macro_file,
 };
 pub use selection::{get_macro_by_id, get_selected_macro_id, set_selected_macro_id};
-pub use settings::{AppSettings, load_settings, save_settings, update_settings};
+pub use settings::{AppSettings, UpdateChannel, load_settings, save_settings, update_settings};
 
 pub const APP_ID: &str = "Blockwork";
 /// The app's previous identifier, back when it was named "Macros" - the OS
