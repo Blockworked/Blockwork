@@ -136,6 +136,17 @@ pub(crate) fn write(plan: &Plan, folder: &Path) -> Result<Summary, String> {
     result
 }
 
+/// Writes over Blockwork's own export, keeping unrelated files (training
+/// runs) in the folder.
+pub(crate) fn rewrite(plan: &Plan, folder: &Path) -> Result<Summary, String> {
+    fs::create_dir_all(folder).map_err(|e| format!("Couldn't create {}. {e}", folder.display()))?;
+    for name in OUTPUTS {
+        let path = folder.join(name);
+        let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
+    }
+    write_into(plan, folder)
+}
+
 fn write_into(plan: &Plan, folder: &Path) -> Result<Summary, String> {
     let save = |path: &Path, bytes: &[u8]| {
         fs::write(path, bytes).map_err(|e| format!("Couldn't write {}. {e}", path.display()))

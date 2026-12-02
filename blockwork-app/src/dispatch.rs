@@ -7,7 +7,7 @@ use crate::state::{HotkeyActionDto, PathStep, ValueLocation};
 use crate::{commands, detector_trainer, trainer_training};
 use blockwork_core::input::value::Value as BlockValue;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, String> {
@@ -173,13 +173,22 @@ impl Backend {
                 Ok(Value::Null)
             }
             "detector_export_dataset" => {
-                let path: std::path::PathBuf = arg(&args, "path")?;
+                let path: Option<std::path::PathBuf> = arg(&args, "path")?;
                 let backend = self.clone();
                 tokio::task::spawn_blocking(move || {
-                    detector_trainer::export_dataset(&backend.state, &backend.app, &path)
+                    detector_trainer::export_dataset(&backend.state, &backend.app, path)
                 })
                 .await
                 .map_err(|e| e.to_string())?
+            }
+            "detector_show_dataset_folder" => {
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::show_dataset_folder(&backend.state)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                Ok(Value::Null)
             }
             "detector_replay" => {
                 let model: String = arg(&args, "model")?;
@@ -216,6 +225,7 @@ impl Backend {
                 trainer_training::cancel();
                 Ok(Value::Null)
             }
+            "detector_training_remove" => Ok(json!(trainer_training::remove()?)),
             "detector_train_model" => {
                 let dataset: std::path::PathBuf = arg(&args, "dataset")?;
                 let base: String = arg(&args, "base")?;

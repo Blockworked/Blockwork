@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{BufRead, BufReader, Read},
+    io::Read,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Mutex, MutexGuard},
@@ -23,6 +23,7 @@ const MARKER: &str = ".blockwork-ultralytics";
 pub(crate) struct JobView {
     stage: String,
     message: String,
+    detail: Option<String>,
     progress: Option<f64>,
     running: bool,
     done: bool,
@@ -36,6 +37,7 @@ pub(crate) struct JobView {
 struct Job {
     stage: String,
     message: String,
+    detail: Option<String>,
     progress: Option<f64>,
     running: bool,
     done: bool,
@@ -43,6 +45,7 @@ struct Job {
     error: Option<String>,
     model: Option<PathBuf>,
     child: Option<Child>,
+    last_epoch: Option<u32>,
     log: Vec<String>,
 }
 
@@ -52,6 +55,7 @@ impl Job {
         JobView {
             stage: self.stage.clone(),
             message: self.message.clone(),
+            detail: self.detail.clone(),
             progress: self.progress,
             running: self.running,
             done: self.done,
@@ -91,9 +95,11 @@ fn venv_python(venv: &Path) -> PathBuf {
 
 pub(crate) fn status() -> Result<Value, String> {
     let venv = venv_dir()?;
+    let installed = venv.is_dir();
     let job = job_lock().as_ref().map(Job::view);
     Ok(json!({
         "ready": venv.join(MARKER).is_file() && venv_python(&venv).is_file(),
+        "installed": installed,
         "venv": venv,
         "job": job,
     }))
@@ -113,6 +119,44 @@ pub(crate) fn setup() -> Result<(), String> {
     start("venv", "Preparing training...")?;
     thread::spawn(|| finish(install()));
     Ok(())
+}
+
+/// Delete the private environment. Projects and trained models are separate,
+/// so this only removes downloaded packages.
+pub(crate) fn remove() -> Result<u64, String> {
+    let running = job_lock().as_ref().is_some_and(|job| job.running);
+    if running {
+        return Err("Stop training before removing its files.".into());
+    }
+    let root = training_root()?;
+    if !root.is_dir() {
+        *job_lock() = None;
+        return Ok(0);
+    }
+    let bytes = directory_size(&root);
+    fs::remove_dir_all(&root)
+        .map_err(|error| format!("Couldn't remove the training files. {error}"))?;
+    *job_lock() = None;
+    Ok(bytes)
+}
+
+fn directory_size(path: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .map(|entry| {
+            let Ok(kind) = entry.file_type() else {
+                return 0;
+            };
+            if kind.is_dir() {
+                directory_size(&entry.path())
+            } else {
+                entry.metadata().map(|meta| meta.len()).unwrap_or(0)
+            }
+        })
+        .sum()
 }
 
 pub(crate) fn train(
@@ -156,15 +200,30 @@ fn install() -> Result<Option<PathBuf>, String> {
         command.args(&system[1..]).arg("-m").arg("venv").arg(&venv);
         run(command, "Python")?;
     }
-    set_stage(
-        "pip",
-        "Installing Ultralytics and PyTorch. The first setup downloads about 1 GB.",
-    );
-    let mut pip = Command::new(&python);
-    pip.args(["-m", "pip", "install", "--upgrade", "pip"]);
+    set_stage("pip", "Preparing pip...");
+    let pip = pip_command(&python, &["-m", "pip", "install", "--upgrade", "pip"]);
     run(pip, "pip")?;
-    let mut install = Command::new(&python);
-    install.args(["-m", "pip", "install", "ultralytics", "onnx", "onnxslim"]);
+    set_stage(
+        "packages",
+        "Downloading PyTorch and Ultralytics. The first setup is about 1 GB.",
+    );
+    let mut install = pip_command(
+        &python,
+        &[
+            "-m",
+            "pip",
+            "install",
+            "--progress-bar",
+            "on",
+            "ultralytics",
+            "onnx",
+            "onnxslim",
+        ],
+    );
+    install
+        .env("PYTHONUNBUFFERED", "1")
+        .env("PIP_PROGRESS_BAR", "on")
+        .env("NO_COLOR", "1");
     run(install, "pip")?;
     fs::write(venv.join(MARKER), b"ok").map_err(|e| format!("Couldn't finish setup. {e}"))?;
     Ok(None)
@@ -212,6 +271,43 @@ fn train_job(
         return Err("The export finished without best.onnx: check the log below.".into());
     }
     Ok(Some(onnx))
+}
+
+/// pip hides its bar when stdout is a pipe. On Linux `script` gives it a
+/// terminal, so the download percentage reaches the setup screen.
+fn pip_command(python: &Path, args: &[&str]) -> Command {
+    #[cfg(target_os = "linux")]
+    {
+        let has_script = Command::new("script")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if has_script {
+            let mut command = Command::new("script");
+            command
+                .args(["-q", "-e", "-c"])
+                .arg(shell_command(python, args))
+                .arg("/dev/null");
+            return command;
+        }
+    }
+    let mut command = Command::new(python);
+    command.args(args);
+    command
+}
+
+#[cfg(target_os = "linux")]
+fn shell_command(program: &Path, args: &[&str]) -> String {
+    let mut parts = vec![shell_quote(&program.to_string_lossy())];
+    parts.extend(args.iter().map(|arg| shell_quote(arg)));
+    parts.join(" ")
+}
+
+#[cfg(target_os = "linux")]
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 fn system_python() -> Result<Vec<String>, String> {
@@ -280,26 +376,79 @@ fn run(mut command: Command, label: &str) -> Result<(), String> {
     }
 }
 
-fn spawn_reader<R: Read + Send + 'static>(reader: R) {
+fn spawn_reader<R: Read + Send + 'static>(mut reader: R) {
     thread::spawn(move || {
-        for line in BufReader::new(reader).lines() {
-            let Ok(line) = line else { break };
-            let line = line.trim();
-            if !line.is_empty() {
-                push_log(line);
+        let mut pending = Vec::new();
+        let mut chunk = [0_u8; 4096];
+        loop {
+            match reader.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => {
+                    pending.extend_from_slice(&chunk[..read]);
+                    split_lines(&mut pending);
+                }
             }
         }
+        if !pending.is_empty() {
+            push_log(&String::from_utf8_lossy(&pending));
+        }
     });
+}
+
+/// pip redraws progress with carriage returns, so split on both endings.
+fn split_lines(pending: &mut Vec<u8>) {
+    while let Some(position) = pending
+        .iter()
+        .position(|byte| *byte == b'\n' || *byte == b'\r')
+    {
+        let line: Vec<u8> = pending.drain(..=position).collect();
+        let text = String::from_utf8_lossy(&line[..line.len() - 1]);
+        let text = strip_ansi(text.trim());
+        if !text.is_empty() {
+            push_log(&text);
+        }
+    }
 }
 
 fn push_log(line: &str) {
     let mut guard = job_lock();
     let Some(job) = guard.as_mut() else { return };
     let line: String = line.chars().take(300).collect();
-    if let Some(progress) = epoch_progress(&line) {
-        job.progress = Some(progress);
+    match job.stage.as_str() {
+        "pip" | "packages" => {
+            if line.starts_with("Downloading ") {
+                job.message = download_label(&line);
+                job.detail = download_size(&line);
+            }
+            if let Some(progress) = percent_progress(&line).or_else(|| download_progress(&line)) {
+                job.progress = Some(progress);
+            }
+            if let Some(detail) = download_detail(&line) {
+                job.detail = Some(detail);
+            }
+            // Progress redraws would flood the log; keep only real messages.
+            if is_progress_line(&line) {
+                return;
+            }
+        }
+        "train" => {
+            if let Some((progress, detail, epoch)) = epoch_detail(&line) {
+                job.progress = Some(progress);
+                job.detail = Some(detail.clone());
+                // One log line per epoch, not one per batch.
+                if job.last_epoch != Some(epoch) {
+                    job.last_epoch = Some(epoch);
+                    job.log.push(detail);
+                    if job.log.len() > LOG_LIMIT {
+                        let extra = job.log.len() - LOG_LIMIT;
+                        job.log.drain(..extra);
+                    }
+                }
+                return;
+            }
+        }
+        _ => {}
     }
-    job.message = line.clone();
     job.log.push(line);
     if job.log.len() > LOG_LIMIT {
         let extra = job.log.len() - LOG_LIMIT;
@@ -311,7 +460,9 @@ fn set_stage(stage: &str, message: &str) {
     if let Some(job) = job_lock().as_mut() {
         job.stage = stage.to_owned();
         job.message = message.to_owned();
+        job.detail = None;
         job.progress = None;
+        job.last_epoch = None;
     }
 }
 
@@ -340,8 +491,13 @@ fn finish(result: Result<Option<PathBuf>, String>) {
         Ok(model) => {
             job.stage = "done".into();
             job.progress = Some(1.0);
+            job.detail = None;
             job.model = model;
-            job.message = "Training finished.".into();
+            job.message = if job.model.is_some() {
+                "Training finished.".into()
+            } else {
+                "Training is ready to use.".into()
+            };
         }
         Err(error) => {
             job.error = Some(error.clone());
@@ -354,26 +510,222 @@ fn finish(result: Result<Option<PathBuf>, String>) {
     }
 }
 
-/// A tqdm line such as `1/100` is the epoch counter.
-fn epoch_progress(line: &str) -> Option<f64> {
-    let (done, total) = line.split_whitespace().next()?.split_once('/')?;
-    let done: f64 = done.parse().ok()?;
+/// A tqdm line such as `1/100` is the epoch counter. Validation runs use
+/// `1/1`, so ignore those to keep the bar on the training epochs.
+fn epoch_detail(line: &str) -> Option<(f64, String, u32)> {
+    let cleaned = strip_bars(line);
+    let (done, total) = cleaned.split_whitespace().next()?.split_once('/')?;
+    let done: f64 = done.trim().parse().ok()?;
     let total: f64 = total.parse().ok()?;
-    if total <= 0.0 || done > total {
+    if total <= 1.0 || done > total {
         return None;
     }
-    Some(done / total)
+    Some((
+        done / total,
+        format!("Epoch {} of {}", done as u32, total as u32),
+        done as u32,
+    ))
+}
+
+/// pip prints `45%` or `45.0%` in its progress bar.
+fn percent_progress(line: &str) -> Option<f64> {
+    for token in line.split_whitespace() {
+        for part in token.split('|') {
+            let Some(value) = part.strip_suffix('%') else {
+                continue;
+            };
+            let Ok(percent) = value.parse::<f64>() else {
+                continue;
+            };
+            if (0.0..=100.0).contains(&percent) {
+                return Some(percent / 100.0);
+            }
+        }
+    }
+    None
+}
+
+/// Turn `300.5M/800.0M 25.0MB/s` into `300.5M of 800.0M, 25.0MB/s`.
+fn download_detail(line: &str) -> Option<String> {
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    for (index, token) in tokens.iter().enumerate() {
+        let Some((done, total)) = token.split_once('/') else {
+            continue;
+        };
+        if size_number(done).is_none() || size_number(total).is_none() {
+            continue;
+        }
+        let unit = tokens
+            .get(index + 1)
+            .map(|token| token.trim_end_matches(','))
+            .filter(|token| is_size_unit(token));
+        let mut detail = match unit {
+            Some(unit) => format!("{done} {unit} of {total} {unit}"),
+            None => format!("{done} of {total}"),
+        };
+        if let Some(speed) = speed_label(&tokens) {
+            detail.push_str(&format!(", {speed}"));
+        }
+        return Some(detail);
+    }
+    None
+}
+
+/// A downloaded/total pair from the bar, for example `5.5/15.7 MB`.
+fn download_progress(line: &str) -> Option<f64> {
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    for (index, token) in tokens.iter().enumerate() {
+        let Some((done, total)) = token.split_once('/') else {
+            continue;
+        };
+        let (Some(done), Some(total)) = (size_number(done), size_number(total)) else {
+            continue;
+        };
+        if total <= 0.0 || done > total * 1.01 {
+            continue;
+        }
+        // Require a size unit so ratios from other output are ignored.
+        let unit = tokens
+            .get(index + 1)
+            .map(|token| token.trim_end_matches(','));
+        if !unit.is_some_and(is_size_unit) {
+            continue;
+        }
+        return Some((done / total).clamp(0.0, 1.0));
+    }
+    None
+}
+
+/// Rich splits `18.6 MB/s` into two tokens; the legacy bar does not.
+fn speed_label(tokens: &[&str]) -> Option<String> {
+    for (index, token) in tokens.iter().enumerate() {
+        let token = token.trim_end_matches([']', ',']);
+        if !token.ends_with("B/s") {
+            continue;
+        }
+        if token.chars().any(|character| character.is_ascii_digit()) {
+            return Some(token.to_owned());
+        }
+        if index > 0 {
+            let previous = tokens[index - 1].trim_end_matches(',');
+            if previous.chars().any(|character| character.is_ascii_digit()) {
+                return Some(format!("{previous} {token}"));
+            }
+        }
+    }
+    None
+}
+
+fn is_size_unit(token: &str) -> bool {
+    matches!(token, "B" | "KB" | "MB" | "GB" | "TB")
+}
+
+/// Parse `300.5M` or `15.7` (bytes only need the ratio).
+fn size_number(text: &str) -> Option<f64> {
+    let (number, scale) = match text.chars().last()? {
+        'K' | 'k' => (&text[..text.len() - 1], 1e3),
+        'M' | 'm' => (&text[..text.len() - 1], 1e6),
+        'G' | 'g' => (&text[..text.len() - 1], 1e9),
+        'T' | 't' => (&text[..text.len() - 1], 1e12),
+        _ => (text, 1.0),
+    };
+    number.parse::<f64>().ok().map(|value| value * scale)
+}
+
+/// `Downloading torch-2.8.0.whl (779.9 MB)` becomes a shorter caption.
+fn download_label(line: &str) -> String {
+    let rest = line.strip_prefix("Downloading ").unwrap_or(line);
+    match rest.split_once(" (") {
+        Some((name, size)) => format!("Downloading {} ({size}", name.trim_end_matches(".whl")),
+        None => format!("Downloading {rest}"),
+    }
+}
+
+/// Total size from `Downloading x.whl (779.9 MB)`.
+fn download_size(line: &str) -> Option<String> {
+    let (_, size) = line.rsplit_once('(')?;
+    let size = size.trim_end_matches(')').trim();
+    (!size.is_empty()).then(|| size.to_owned())
+}
+
+fn is_progress_line(line: &str) -> bool {
+    let has_bar = line.contains('━') || line.contains('█') || line.contains('|');
+    // Rich writes `5.5/15.7 MB` without a percent; legacy bars use `45%|`.
+    has_bar && (line.contains('%') || line.contains('/'))
+}
+
+fn strip_bars(line: &str) -> String {
+    line.chars()
+        .filter(|character| !matches!(character, '━' | '█' | '▌' | '▏'))
+        .collect()
+}
+
+fn strip_ansi(line: &str) -> String {
+    let mut cleaned = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character == '\u{1b}' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for next in chars.by_ref() {
+                    if next.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        cleaned.push(character);
+    }
+    cleaned
 }
 
 #[cfg(test)]
 mod tests {
-    use super::epoch_progress;
+    use super::{
+        download_detail, download_label, download_progress, download_size, epoch_detail,
+        is_progress_line, percent_progress, strip_ansi,
+    };
 
     #[test]
     fn epoch_progress_reads_tqdm_counters() {
-        let value = epoch_progress("3/100      0.123      0.456").unwrap();
-        assert!((value - 0.03).abs() < 1e-9);
-        assert_eq!(epoch_progress("runs/detect/train"), None);
-        assert_eq!(epoch_progress(""), None);
+        let value = epoch_detail("3/100      0.123      0.456").unwrap();
+        assert!((value.0 - 0.03).abs() < 1e-9);
+        assert_eq!(value.2, 3);
+        // Validation runs one batch; it must not reset the bar each epoch.
+        assert_eq!(epoch_detail("1/1      0.123"), None);
+        assert_eq!(epoch_detail("runs/detect/train"), None);
+        assert_eq!(epoch_detail(""), None);
+    }
+
+    #[test]
+    fn setup_progress_reads_pip_bars() {
+        assert_eq!(percent_progress("  45% ━━━━━━━ 300.5/800.0 MB"), Some(0.45));
+        assert_eq!(percent_progress(" 45%|████████| 300.5M/800.0M"), Some(0.45));
+        assert_eq!(percent_progress("Successfully installed torch"), None);
+        assert_eq!(
+            download_detail("  45% ━━━━ 300.5M/800.0M 12.3MB/s eta 0:00:40"),
+            Some("300.5M of 800.0M, 12.3MB/s".into())
+        );
+        assert_eq!(
+            download_label("Downloading torch-2.8.0-cp311.whl (779.9 MB)"),
+            "Downloading torch-2.8.0-cp311 (779.9 MB)"
+        );
+        // pip with a terminal prints bytes rather than a percentage.
+        assert_eq!(
+            download_detail("  5.5/15.7 MB 18.6 MB/s eta 0:00:01"),
+            Some("5.5 MB of 15.7 MB, 18.6 MB/s".into())
+        );
+        let ratio = download_progress("  5.5/15.7 MB 18.6 MB/s").unwrap();
+        assert!((ratio - 5.5 / 15.7).abs() < 1e-9);
+        assert_eq!(download_progress("1/1"), None);
+        assert!(is_progress_line("  45% ━━━━━━ 300.5M/800.0M 12.3MB/s"));
+        assert!(is_progress_line("  ━━━━━━ 0.0/15.7 MB ? eta -:--:--"));
+        assert_eq!(
+            download_size("Downloading torch.whl (779.9 MB)"),
+            Some("779.9 MB".into())
+        );
+        assert!(!is_progress_line("Successfully installed torch 100%"));
+        assert_eq!(strip_ansi("\u{1b}[32mDone\u{1b}[0m"), "Done");
     }
 }

@@ -252,6 +252,19 @@ pub(crate) fn show_project_folder(path: &Path) -> Result<(), String> {
     open_in_file_manager(path)
 }
 
+/// Opens the folder training exports datasets to.
+pub(crate) fn show_dataset_folder(state: &SharedState) -> Result<(), String> {
+    let s = state.lock().map_err(|e| e.to_string())?;
+    let project = s
+        .trainer
+        .project
+        .as_ref()
+        .ok_or("Open a detector project first.")?;
+    let folder = project.dataset_folder();
+    fs::create_dir_all(&folder).map_err(|e| format!("Couldn't create the dataset folder. {e}"))?;
+    open_in_file_manager(&folder)
+}
+
 fn open_in_file_manager(folder: &Path) -> Result<(), String> {
     let mut command = if cfg!(target_os = "windows") {
         let mut command = std::process::Command::new("explorer");
@@ -457,19 +470,32 @@ fn open_project_mut(trainer: &mut Trainer) -> Result<&mut Project, String> {
         .ok_or_else(|| "Open a detector project first.".into())
 }
 
+/// Export reviewed examples. Without a folder this writes to the project's
+/// own dataset folder and replaces the previous export.
 pub(crate) fn export_dataset(
     state: &SharedState,
     app: &AppHandle,
-    folder: &Path,
+    requested: Option<PathBuf>,
 ) -> Result<Value, String> {
-    let (plan, _) = run_job(state, app, |trainer| {
+    let ((plan, folder, replace), _) = run_job(state, app, |trainer| {
         let project = open_project_mut(trainer)?;
         project.assign_splits()?;
-        let plan = trainer_dataset::plan(project);
+        let plan = trainer_dataset::plan(project)?;
+        let (folder, replace) = match requested {
+            Some(folder) => {
+                let replace = folder == project.dataset_folder();
+                (folder, replace)
+            }
+            None => (project.dataset_folder(), true),
+        };
         trainer.revision += 1;
-        plan
+        Ok((plan, folder, replace))
     })?;
-    let result = trainer_dataset::write(&plan, folder);
+    let result = if replace {
+        trainer_dataset::rewrite(&plan, &folder)
+    } else {
+        trainer_dataset::write(&plan, &folder)
+    };
     finish_job(state, app);
     serde_json::to_value(result?).map_err(|e| e.to_string())
 }

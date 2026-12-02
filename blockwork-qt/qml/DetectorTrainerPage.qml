@@ -19,6 +19,7 @@ Item {
     property var windows: []
     property string sampleId: ""
     readonly property var sample: project?.samples.find(row => row.id === sampleId) || null
+    readonly property string datasetFolder: project ? (project.dataset_folder || "") : ""
     property var boxes: []
     property int selectedBox: -1
     property int labelIndex: 0
@@ -45,7 +46,11 @@ Item {
     property bool exported: false
     property string exportFolder: ""
     property var training: null
-    property string trainDataset: ""
+    property bool trainingPolling: false
+    property string trainModelNotice: ""
+    property string trainModelError: ""
+    // "" while idle, "export" or "start" while training prepares itself.
+    property string trainPhase: ""
     property string trainBase: "yolov8n.pt"
     property var undoStack: []
     property var redoStack: []
@@ -83,7 +88,7 @@ Item {
         if (queued > 1) return qsTr("%1 examples left to review. Approve the ones with the object boxed, discard the rest.").arg(queued);
         if (!root.count("reviewed")) return qsTr("Approve examples with a box around each object, or negatives without boxes, to build the dataset.");
         if (root.reviewedSessions < 3) return qsTr("Approve examples from at least three capture sessions so each split gets one. You have %1.").arg(root.reviewedSessions);
-        if (!root.exported) return qsTr("Every example is reviewed. Export the dataset, train a detector with Ultralytics, then test the ONNX model here.");
+        if (!root.exported) return qsTr("Every example is reviewed. Train a detector and Blockwork exports the dataset for you, then test the model here.");
         return qsTr("Dataset exported. Train and export an ONNX model, then test it here before installing.");
     }
 
@@ -265,21 +270,57 @@ Item {
     }
 
     function openTraining() {
-        if (!trainDataset) trainDataset = exportFolder;
         trainModel.open();
+        trainingPolling = false;
+        pollTraining();
+    }
+
+    function pollTraining() {
+        if (trainingPolling || request) return;
+        trainingPolling = true;
         appBridge.callCommand("trainer-training-status", "detector_training_status", "{}");
     }
 
+    function formatBytes(bytes) {
+        const value = Number(bytes) || 0;
+        if (!value) return "";
+        const units = ["B", "KB", "MB", "GB"];
+        let size = value;
+        let unit = 0;
+        while (size >= 1024 && unit < units.length - 1) {
+            size /= 1024;
+            unit += 1;
+        }
+        return (size >= 100 ? size.toFixed(0) : size.toFixed(1)) + " " + units[unit];
+    }
+
+    // Training exports first, so the dataset always matches the review queue.
     function startTraining() {
+        if (trainPhase.length || request) return;
+        const epochs = parseInt(epochsField.text);
+        if (!(epochs >= 1 && epochs <= 500)) return;
+        trainPhase = "export";
+        call("detector_export_dataset", {});
+    }
+
+    function startTrainingNow(folder) {
         const epochs = parseInt(epochsField.text);
         const imageSize = parseInt(trainSize.currentText);
-        if (!trainDataset || !(epochs >= 1 && epochs <= 500)) return;
+        if (!folder || !(epochs >= 1 && epochs <= 500)) {
+            trainPhase = "";
+            return;
+        }
         call("detector_train_model", {
-            dataset: trainDataset,
+            dataset: folder,
             base: root.trainBase,
             epochs: epochs,
             imageSize: imageSize
         });
+    }
+
+    function showDatasetFolder() {
+        if (request) return;
+        call("detector_show_dataset_folder");
     }
 
     function askDelete(row) {
@@ -324,11 +365,10 @@ Item {
         target: root.appBridge
         function onReplySerialChanged() {
             if (root.appBridge.replyKey === "trainer-training-status") {
+                root.trainingPolling = false;
+                if (root.appBridge.replyError) return;
                 const status = JSON.parse(root.appBridge.replyJson || "null");
-                if (status) {
-                    root.training = status;
-                    if (!root.trainDataset && root.exportFolder) root.trainDataset = root.exportFolder;
-                }
+                if (status) root.training = status;
                 return;
             }
             const command = root.request;
@@ -340,6 +380,14 @@ Item {
                 root.pendingReview = null;
                 root.pendingRestore = null;
                 root.errorText = error;
+                if (command.startsWith("detector_training_") || command === "detector_train_model"
+                        || (command === "detector_export_dataset" && root.trainPhase.length)) {
+                    root.trainModelError = error;
+                }
+                if (root.trainPhase.length
+                        && (command === "detector_export_dataset" || command === "detector_train_model")) {
+                    root.trainPhase = "";
+                }
                 return;
             }
             const reply = JSON.parse(root.appBridge.replyJson || "null");
@@ -400,9 +448,12 @@ Item {
             } else if (command === "detector_export_dataset") {
                 root.exported = true;
                 root.exportFolder = reply.folder;
-                if (!root.trainDataset) root.trainDataset = reply.folder;
                 root.notice = qsTr("Exported %1 training, %2 validation and %3 test images to %4.")
                     .arg(reply.images[0]).arg(reply.images[1]).arg(reply.images[2]).arg(reply.folder);
+                if (root.trainPhase === "export") {
+                    root.trainPhase = "start";
+                    root.startTrainingNow(reply.folder);
+                }
             } else if (command === "list_models") {
                 root.installedModels = reply.filter(row => row.installed).map(row => row.id);
             } else if (command === "detector_replay") {
@@ -414,10 +465,24 @@ Item {
                 root.revealId = root.sampleId;
             } else if (command === "detector_rename_project" || command === "detector_delete_project") {
                 root.loadProjects();
+            } else if (command === "detector_training_remove") {
+                root.training = { ready: false, installed: false, venv: root.training ? root.training.venv : "", job: null };
+                root.trainModelNotice = reply && reply > 0
+                    ? qsTr("Removed the training files and freed %1.").arg(root.formatBytes(reply))
+                    : qsTr("Training files were already removed.");
+                root.trainingPolling = false;
             } else if (command === "detector_windows") {
                 root.windows = reply;
                 windowPicker.currentIndex = reply.length ? 0 : -1;
                 if (!reply.length) root.errorText = qsTr("No other windows are open. Open the app you want to capture, then refresh.");
+            }
+            if (command === "detector_training_setup" || command === "detector_training_cancel"
+                    || command === "detector_train_model" || command === "detector_training_remove") {
+                root.trainModelError = "";
+                if (command === "detector_train_model" || command === "detector_training_cancel") {
+                    root.trainPhase = "";
+                }
+                Qt.callLater(root.pollTraining);
             }
             root.loadProject();
             if (root.projectsPending) root.loadProjects();
@@ -465,12 +530,6 @@ Item {
             if (labels) newProject.close();
             root.call("detector_open_project", { path: root.localPath(selectedFolder), labels: labels });
         }
-    }
-
-    FolderDialog {
-        id: exportPicker
-        title: qsTr("Choose an empty folder for the dataset")
-        onAccepted: root.call("detector_export_dataset", { path: root.localPath(selectedFolder) })
     }
 
     StitchMenu {
@@ -604,187 +663,337 @@ Item {
         onAccepted: if (project) root.call("detector_delete_project", { path: project.path })
     }
 
-    FolderDialog {
-        id: trainDatasetPicker
-        title: qsTr("Choose the exported dataset folder")
-        onAccepted: root.trainDataset = root.localPath(selectedFolder)
-    }
-
     AppDialog {
         id: trainModel
         objectName: "trainerTrainModel"
         readonly property var job: root.training ? root.training.job : null
         readonly property bool busy: !!job && job.running
-        readonly property bool ready: !!root.training && root.training.ready
+        readonly property bool ready: !!root.training && !!root.training.ready
+        readonly property bool installed: !!root.training && !!root.training.installed
         readonly property bool finished: !!job && job.done && !job.error && !!job.model
+        readonly property bool stopped: !!job && !!job.cancelled && !job.running
+        readonly property bool failed: !!job && !job.running && !!job.error && !job.cancelled
+        readonly property bool preparing: root.trainPhase.length > 0
+        readonly property bool working: busy || preparing
+        readonly property real progress: preparing
+            ? -1
+            : job && job.progress !== null && job.progress !== undefined ? job.progress : -1
+        readonly property string stage: job ? (job.stage || "") : ""
+        readonly property string busyHeading: {
+            if (preparing) return root.trainPhase === "start"
+                ? qsTr("Starting training") : qsTr("Exporting the dataset");
+            if (stage === "venv") return qsTr("Creating the Python environment");
+            if (stage === "pip" || stage === "packages") return qsTr("Installing dependencies");
+            if (stage === "train") return qsTr("Training the model");
+            if (stage === "export") return qsTr("Exporting the model");
+            return qsTr("Working");
+        }
+        readonly property string busyMessage: preparing
+            ? (root.trainPhase === "start"
+                ? qsTr("Opening the training environment...")
+                : qsTr("Writing the reviewed examples and labels for the trainer."))
+            : (job ? (job.message || "") : "")
+
         title: qsTr("Train a detector model")
         acceptText: qsTr("Close")
         standardButtons: Dialog.Close
+        contentWidth: 600
         onOpened: {
-            if (!root.trainDataset) root.trainDataset = root.exportFolder;
-            root.appBridge.callCommand("trainer-training-status", "detector_training_status", "{}");
+            root.trainModelNotice = "";
+            root.trainModelError = "";
+            root.trainingPolling = false;
+            root.pollTraining();
         }
+        onClosed: root.trainingPolling = false
+
         ColumnLayout {
-            width: 520
-            spacing: 10
+            width: 600
+            spacing: 16
 
-            // First run: explain and offer the private environment.
-            ColumnLayout {
+            Text {
                 Layout.fillWidth: true
-                spacing: 8
-                visible: !trainModel.ready && !trainModel.busy
-                Text {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    color: Theme.textDim
-                    font.pixelSize: 12
-                    text: qsTr("Training runs Ultralytics YOLO in a private Python environment under Blockwork's config folder. The first setup needs Python 3 and downloads PyTorch and Ultralytics, about 1 GB. Your own Python packages never change.")
-                }
-                StitchButton {
-                    objectName: "trainerTrainingSetup"
-                    primary: true
-                    iconName: "download"
-                    text: qsTr("Set up training")
-                    enabled: !root.request
-                    onClicked: root.call("detector_training_setup")
-                }
+                visible: !trainModel.working && !trainModel.finished && !trainModel.failed
+                text: trainModel.ready
+                    ? qsTr("Run training on this computer with Ultralytics YOLO. Choose a dataset and how long to train for.")
+                    : qsTr("Training runs Ultralytics YOLO in a Python environment Blockwork keeps to itself. The first setup downloads PyTorch and Ultralytics, about 1 GB.")
+                color: Theme.textDim
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
             }
 
-            // Setup or training progress.
-            ColumnLayout {
+            // A cancelled job is a normal stop, not a failure.
+            Rectangle {
                 Layout.fillWidth: true
-                spacing: 8
-                visible: trainModel.busy
-                Text {
-                    Layout.fillWidth: true
-                    text: trainModel.job ? trainModel.job.message : qsTr("Working...")
-                    color: Theme.text
-                    font.pixelSize: 13
-                    wrapMode: Text.WordWrap
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 6
-                    radius: 3
-                    color: Theme.canvas
-                    Rectangle {
-                        width: parent.width * (trainModel.job && trainModel.job.progress !== null && trainModel.job.progress !== undefined ? trainModel.job.progress : 0)
-                        height: parent.height
-                        radius: 3
-                        color: Theme.accent
-                    }
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 160
-                    radius: Theme.radius
-                    color: Theme.field
-                    border.color: Theme.borderSoft
-                    ScrollView {
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        TextArea {
-                            id: trainingLog
-                            objectName: "trainerTrainingLog"
-                            readOnly: true
-                            selectByMouse: true
-                            wrapMode: TextEdit.WrapAnywhere
-                            color: Theme.text
-                            font.family: "monospace"
-                            font.pixelSize: 10
-                            background: null
-                            text: trainModel.job ? (trainModel.job.log || []).join("\n") : ""
-                            onTextChanged: if (trainModel.busy) cursorPosition = length
-                        }
-                    }
-                }
-                StitchButton {
-                    objectName: "trainerTrainingStop"
-                    iconName: "square"
-                    text: qsTr("Stop")
-                    onClicked: root.call("detector_training_cancel")
-                }
-            }
-
-            // Ready: dataset, model size and epochs.
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                visible: trainModel.ready && !trainModel.busy && !trainModel.finished
+                visible: trainModel.stopped
+                implicitHeight: stoppedRow.implicitHeight + 20
+                radius: 10
+                color: Theme.warningBackground
+                border.color: Theme.warningBorder
                 RowLayout {
-                    Layout.fillWidth: true
+                    id: stoppedRow
+                    anchors.fill: parent
+                    anchors.margins: 10
                     spacing: 8
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Text { text: qsTr("Dataset folder"); color: Theme.textDim; font.pixelSize: 12 }
-                        Text {
-                            Layout.fillWidth: true
-                            text: root.trainDataset || qsTr("Export a dataset first")
-                            color: root.trainDataset ? Theme.text : Theme.textDim
-                            font.pixelSize: 12
-                            textFormat: Text.PlainText
-                            elide: Text.ElideMiddle
-                        }
-                    }
-                    StitchButton {
-                        iconName: "folder-open"
-                        text: qsTr("Choose...")
-                        onClicked: trainDatasetPicker.open()
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    ColumnLayout {
-                        spacing: 2
-                        Text { text: qsTr("Base model"); color: Theme.textDim; font.pixelSize: 12 }
-                        StitchComboBox {
-                            objectName: "trainerTrainBase"
-                            implicitWidth: 150
-                            model: ["yolov8n.pt", "yolov8s.pt", "yolov8m.pt"]
-                            currentIndex: 0
-                            onActivated: root.trainBase = currentText
-                        }
-                    }
-                    ColumnLayout {
-                        spacing: 2
-                        Text { text: qsTr("Epochs"); color: Theme.textDim; font.pixelSize: 12 }
-                        StitchTextField {
-                            id: epochsField
-                            objectName: "trainerTrainEpochs"
-                            implicitWidth: 90
-                            text: "50"
-                            validator: IntValidator { bottom: 1; top: 500 }
-                        }
-                    }
-                    ColumnLayout {
-                        spacing: 2
-                        Text { text: qsTr("Image size"); color: Theme.textDim; font.pixelSize: 12 }
-                        StitchComboBox {
-                            id: trainSize
-                            objectName: "trainerTrainSize"
-                            implicitWidth: 90
-                            model: ["320", "480", "640"]
-                            currentIndex: 0
-                        }
-                    }
-                    Item { Layout.fillWidth: true }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    StitchButton {
-                        objectName: "trainerTrainStart"
-                        primary: true
-                        iconName: "play"
-                        text: qsTr("Start training")
-                        enabled: !!root.trainDataset && epochsField.acceptableInput && !root.request
-                        onClicked: root.startTraining()
+                    LucideIcon {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 1
+                        width: 16
+                        height: 16
+                        name: "circle-alert"
+                        color: Theme.warning
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: qsTr("Smaller image sizes train and detect faster.")
+                        text: qsTr("Training stopped. Your projects and datasets are unchanged.")
+                        color: Theme.text
+                        font.pixelSize: 13
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            // Errors stay visible in a banner while the form below stays usable.
+            Rectangle {
+                Layout.fillWidth: true
+                visible: trainModel.failed
+                implicitHeight: failedRow.implicitHeight + 20
+                radius: 10
+                color: Theme.dangerBackground
+                border.color: Theme.dangerBorder
+                RowLayout {
+                    id: failedRow
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 8
+                    LucideIcon {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 1
+                        width: 16
+                        height: 16
+                        name: "circle-alert"
+                        color: Theme.danger
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: trainModel.job ? (trainModel.job.error || trainModel.job.message) : ""
+                        color: Theme.text
+                        font.pixelSize: 13
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            // Live progress while setup, training or export runs.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: trainModel.working
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    LucideIcon {
+                        width: 16
+                        height: 16
+                        name: "loader-circle"
+                        color: Theme.accent
+                        RotationAnimator on rotation {
+                            running: trainModel.working
+                            loops: Animation.Infinite
+                            from: 0
+                            to: 360
+                            duration: 1400
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: trainModel.busyHeading
+                        color: Theme.text
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: trainModel.busyMessage.length > 0
+                    text: trainModel.busyMessage
+                    color: Theme.textDim
+                    font.pixelSize: 12
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 2
+                    spacing: 10
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: 6
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 3
+                            color: Theme.field
+                        }
+                        Rectangle {
+                            visible: trainModel.progress >= 0
+                            width: parent.width * Math.max(0, trainModel.progress)
+                            height: parent.height
+                            radius: 3
+                            color: Theme.accent
+                            Behavior on width { enabled: Motion.enabled; NumberAnimation { duration: Motion.quick } }
+                        }
+                        Rectangle {
+                            id: progressStripe
+                            visible: trainModel.progress < 0
+                            width: parent.width * 0.28
+                            height: parent.height
+                            radius: 3
+                            color: Theme.accent
+                            NumberAnimation on x {
+                                running: progressStripe.visible && trainModel.working
+                                loops: Animation.Infinite
+                                from: -progressStripe.width
+                                to: progressStripe.parent ? progressStripe.parent.width : 0
+                                duration: 1300
+                            }
+                        }
+                    }
+                    Text {
+                        visible: !trainModel.preparing && trainModel.progress >= 0
+                        width: 36
+                        text: Math.round(Math.max(0, trainModel.progress) * 100) + "%"
+                        color: Theme.textDim
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignRight
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: !trainModel.preparing && !!trainModel.job && !!trainModel.job.detail
+                    text: !trainModel.preparing && trainModel.job ? (trainModel.job.detail || "") : ""
+                    color: Theme.textDim
+                    font.pixelSize: 12
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                }
+            }
+
+            // What the one-time setup installs.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                visible: !trainModel.ready && !trainModel.working
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: setupContent.implicitHeight + 32
+                    radius: 10
+                    color: Theme.panelRaised
+                    border.color: Theme.borderSoft
+                    ColumnLayout {
+                        id: setupContent
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 16
+                        spacing: 12
+
+                        Text {
+                            text: qsTr("What Blockwork installs")
+                            color: Theme.text
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            LucideIcon {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.topMargin: 1
+                                width: 16
+                                height: 16
+                                name: "terminal"
+                                color: Theme.textDim
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { text: qsTr("A private Python environment"); color: Theme.text; font.pixelSize: 13 }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Created in Blockwork's config folder, not in your own Python install.")
+                                    color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            LucideIcon {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.topMargin: 1
+                                width: 16
+                                height: 16
+                                name: "download"
+                                color: Theme.textDim
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { text: qsTr("PyTorch and Ultralytics"); color: Theme.text; font.pixelSize: 13 }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Downloaded once on first setup, about 1 GB. Needs a network connection.")
+                                    color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            LucideIcon {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.topMargin: 1
+                                width: 16
+                                height: 16
+                                name: "shield-check"
+                                color: Theme.textDim
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { text: qsTr("Nothing installed system-wide"); color: Theme.text; font.pixelSize: 13 }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Training and export run offline after setup.")
+                                    color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    StitchButton {
+                        objectName: "trainerTrainingSetup"
+                        primary: true
+                        iconName: "download"
+                        text: qsTr("Set up training")
+                        enabled: !root.request && !root.trainingPolling
+                        onClicked: root.call("detector_training_setup")
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Python 3 is required. Blockwork finds it automatically.")
                         color: Theme.textDim
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
@@ -792,26 +1001,269 @@ Item {
                 }
             }
 
-            // Finished: test the exported model straight away.
+            // Activity log while a job runs.
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                visible: trainModel.finished
+                visible: trainModel.busy
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 190
+                    radius: 10
+                    color: Theme.field
+                    border.color: Theme.borderSoft
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("Log")
+                                color: Theme.textDim
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                            StitchButton {
+                                objectName: "trainerTrainingStop"
+                                danger: true
+                                iconName: "square"
+                                text: qsTr("Stop")
+                                implicitHeight: 30
+                                onClicked: root.call("detector_training_cancel")
+                            }
+                        }
+                        ScrollView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            TextArea {
+                                id: trainingLog
+                                objectName: "trainerTrainingLog"
+                                readOnly: true
+                                selectByMouse: true
+                                wrapMode: TextEdit.WrapAnywhere
+                                color: Theme.text
+                                font.family: "monospace"
+                                font.pixelSize: 11
+                                background: null
+                                padding: 0
+                                text: trainModel.job ? (trainModel.job.log || []).join("\n") : ""
+                                onTextChanged: if (trainModel.busy) cursorPosition = length
+                            }
+                        }
+                    }
+                }
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr("The model is ready. Test it on the test split, then install it for the Observe window block.")
-                    color: Theme.text
-                    font.pixelSize: 13
+                    text: qsTr("You can close this window. Training keeps running in the background.")
+                    color: Theme.textDim
+                    font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
-                Text {
+            }
+
+            // Training settings, one hairline row each.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                visible: trainModel.ready && !trainModel.working && !trainModel.finished
+
+                Rectangle {
                     Layout.fillWidth: true
-                    text: trainModel.job ? trainModel.job.model : ""
-                    color: Theme.textDim
-                    font.pixelSize: 11
-                    textFormat: Text.PlainText
-                    elide: Text.ElideMiddle
+                    Layout.preferredHeight: settingsContent.implicitHeight + 32
+                    radius: 10
+                    color: Theme.panelRaised
+                    border.color: Theme.borderSoft
+                    ColumnLayout {
+                        id: settingsContent
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 16
+                        spacing: 12
+
+                        Text {
+                            text: qsTr("Training")
+                            color: Theme.text
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { text: qsTr("Dataset"); color: Theme.text; font.pixelSize: 13 }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: root.datasetFolder || qsTr("Blockwork picks a folder for the dataset")
+                                    color: Theme.textDim
+                                    font.pixelSize: 12
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideMiddle
+                                }
+                            }
+                            StitchButton {
+                                objectName: "trainerShowDataset"
+                                iconName: "folder-open"
+                                text: qsTr("Show folder")
+                                implicitHeight: 32
+                                enabled: !root.request && !root.trainingPolling
+                                onClicked: root.showDatasetFolder()
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("Base model")
+                                color: Theme.text
+                                font.pixelSize: 13
+                            }
+                            StitchComboBox {
+                                objectName: "trainerTrainBase"
+                                implicitWidth: 140
+                                model: ["yolov8n.pt", "yolov8s.pt", "yolov8m.pt"]
+                                currentIndex: 0
+                                onActivated: root.trainBase = currentText
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("Epochs")
+                                color: Theme.text
+                                font.pixelSize: 13
+                            }
+                            StitchTextField {
+                                id: epochsField
+                                objectName: "trainerTrainEpochs"
+                                implicitWidth: 90
+                                text: "50"
+                                validator: IntValidator { bottom: 1; top: 500 }
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("Image size")
+                                color: Theme.text
+                                font.pixelSize: 13
+                            }
+                            StitchComboBox {
+                                id: trainSize
+                                objectName: "trainerTrainSize"
+                                implicitWidth: 90
+                                model: ["320", "480", "640"]
+                                currentIndex: 0
+                            }
+                        }
+                    }
                 }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    StitchButton {
+                        objectName: "trainerTrainStart"
+                        primary: true
+                        iconName: "play"
+                        text: qsTr("Start training")
+                        enabled: epochsField.acceptableInput && !root.request && !root.trainingPolling && !trainModel.working
+                        onClicked: root.startTraining()
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Blockwork exports the reviewed examples for you. 320 px and 50 epochs is a good first run.")
+                        color: Theme.textDim
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            // Finished: the exported model and what to do next.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                visible: trainModel.finished
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: doneBanner.implicitHeight + 20
+                    radius: 10
+                    color: Theme.successBackground
+                    border.color: Theme.successBorder
+                    RowLayout {
+                        id: doneBanner
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 8
+                        LucideIcon {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 1
+                            width: 16
+                            height: 16
+                            name: "circle-check"
+                            color: Theme.running
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                text: qsTr("Model ready")
+                                color: Theme.text
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("Test it on the test split, then install it for the Observe window block.")
+                                color: Theme.textDim
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: modelPath.implicitHeight + 16
+                    radius: 6
+                    color: Theme.field
+                    border.color: Theme.border
+                    Text {
+                        id: modelPath
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.margins: 8
+                        text: trainModel.job ? trainModel.job.model : ""
+                        color: Theme.text
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        textFormat: Text.PlainText
+                        elide: Text.ElideMiddle
+                    }
+                }
+
                 RowLayout {
                     spacing: 8
                     StitchButton {
@@ -829,21 +1281,84 @@ Item {
                         objectName: "trainerTrainAgain"
                         iconName: "rotate-cw"
                         text: qsTr("Train again")
-                        enabled: !root.request
+                        enabled: !root.request && !root.trainingPolling && !trainModel.working
                         onClicked: root.startTraining()
+                    }
+                }
+            }
+
+            // Remove the downloaded environment; projects and models stay.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                visible: trainModel.installed && !trainModel.working
+                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    StitchButton {
+                        objectName: "trainerTrainingRemove"
+                        flat: true
+                        danger: true
+                        iconName: "trash-2"
+                        text: qsTr("Remove training files")
+                        onClicked: trainRemove.open()
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Frees the private environment. Your projects and models are kept.")
+                        color: Theme.textDim
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
                     }
                 }
             }
 
             Text {
                 Layout.fillWidth: true
-                visible: !!trainModel.job && !!trainModel.job.error && !trainModel.busy
-                text: trainModel.job ? trainModel.job.error : ""
+                visible: root.trainModelError.length > 0
+                text: root.trainModelError
                 color: Theme.danger
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
+
+            Text {
+                Layout.fillWidth: true
+                visible: root.trainModelNotice.length > 0
+                text: root.trainModelNotice
+                color: Theme.textDim
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
         }
+    }
+
+    AppDialog {
+        id: trainRemove
+        objectName: "trainerRemoveTraining"
+        title: qsTr("Remove training files?")
+        acceptText: qsTr("Remove")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Text {
+            width: 420
+            color: Theme.text
+            font.pixelSize: 13
+            wrapMode: Text.WordWrap
+            text: qsTr("This deletes Blockwork's private Python environment, including PyTorch and Ultralytics. Your detector projects, exported datasets and trained models stay. You can set it up again later.")
+        }
+        onAccepted: {
+            root.trainModelNotice = "";
+            root.call("detector_training_remove");
+        }
+    }
+
+    Timer {
+        id: trainingPoll
+        interval: 350
+        repeat: true
+        running: trainModel.opened && trainModel.busy
+        onTriggered: root.pollTraining()
     }
 
     AppDialog {
@@ -1307,7 +1822,7 @@ Item {
                         iconName: "package"
                         text: qsTr("Export dataset")
                         enabled: !root.request && !root.trainer.busy
-                        onClicked: exportPicker.open()
+                        onClicked: root.call("detector_export_dataset", {})
                     }
                     StitchButton {
                         objectName: "trainerOpenTraining"

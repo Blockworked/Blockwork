@@ -118,6 +118,8 @@ pub(crate) struct Sample {
 #[derive(Serialize)]
 pub(crate) struct View<'a> {
     path: &'a Path,
+    /// Where training exports the dataset when no folder is chosen.
+    dataset_folder: PathBuf,
     labels: &'a [String],
     splits: &'a BTreeMap<String, Split>,
     samples: Vec<SampleView<'a>>,
@@ -265,6 +267,23 @@ impl Project {
 
     pub(crate) fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Blockwork's own dataset folder for this project. Training always
+    /// exports here unless the user picks another folder.
+    pub(crate) fn dataset_folder(&self) -> PathBuf {
+        let name = self
+            .root
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "dataset".into());
+        let base = blockwork_core::config::config_root().unwrap_or_else(|_| {
+            self.root
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| self.root.clone())
+        });
+        base.join("detector-datasets").join(name)
     }
 
     pub(crate) fn create_in_default_folder(labels: Vec<String>) -> Result<Self, String> {
@@ -521,6 +540,7 @@ impl Project {
     pub(crate) fn view(&self) -> View<'_> {
         View {
             path: &self.root,
+            dataset_folder: self.dataset_folder(),
             labels: &self.manifest.labels,
             splits: &self.manifest.splits,
             samples: self

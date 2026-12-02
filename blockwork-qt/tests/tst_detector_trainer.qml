@@ -284,7 +284,7 @@ Item {
             const saved = bridge.answers;
             try {
                 bridge.answers = Object.assign({}, saved, {
-                    detector_training_status: { ready: false, venv: "/fixtures/venv", job: null }
+                    detector_training_status: { ready: false, installed: false, venv: "/fixtures/venv", job: null }
                 });
                 const page = createTemporaryObject(component, scene);
                 tryCompare(page, "sampleId", "sample");
@@ -298,20 +298,92 @@ Item {
                 dialog.close();
 
                 bridge.answers = Object.assign({}, saved, {
-                    detector_training_status: { ready: true, venv: "/fixtures/venv", job: null }
+                    detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: null },
+                    detector_training_remove: 123456789
                 });
                 page.openTraining();
                 tryCompare(dialog, "opened", true);
                 tryVerify(() => !!page.training && page.training.ready);
-                page.trainDataset = "/fixtures/dataset";
+                const showDataset = findChild(dialog, "trainerShowDataset");
+                tryVerify(() => showDataset.enabled);
+                showDataset.clicked();
+                verify(!!bridge.calls.find(call => call.command === "detector_show_dataset_folder"));
                 findChild(dialog, "trainerTrainEpochs").text = "10";
                 const start = findChild(dialog, "trainerTrainStart");
                 tryVerify(() => start.enabled);
                 start.clicked();
+                const exported = bridge.calls.filter(call => call.command === "detector_export_dataset").pop();
+                compare(exported.args, {});
                 const train = bridge.calls.filter(call => call.command === "detector_train_model").pop();
                 compare(train.args, {
                     dataset: "/fixtures/dataset", base: "yolov8n.pt", epochs: 10, imageSize: 320
                 });
+            } finally {
+                bridge.answers = saved;
+            }
+        }
+
+        function test_training_progress_and_remove_dependencies() {
+            const saved = bridge.answers;
+            try {
+                const running = {
+                    stage: "packages", message: "Downloading torch-2.8.0-cp311",
+                    detail: "300.5M of 800.0M, 12.3MB/s", progress: 0.45,
+                    running: true, done: false, cancelled: false, error: null, model: null,
+                    log: ["Collecting torch", "Downloading torch-2.8.0-cp311.whl (779.9 MB)"]
+                };
+                bridge.answers = Object.assign({}, saved, {
+                    detector_training_status: {
+                        ready: true, installed: true, venv: "/fixtures/venv", job: running
+                    }
+                });
+                const page = createTemporaryObject(component, scene);
+                tryCompare(page, "sampleId", "sample");
+                page.openTraining();
+                const dialog = findChild(page, "trainerTrainModel");
+                tryCompare(dialog, "opened", true);
+                tryVerify(() => !!page.training && !!page.training.job);
+                compare(page.training.job.progress, 0.45);
+                const log = findChild(dialog, "trainerTrainingLog");
+                tryVerify(() => log.text.indexOf("Downloading torch") >= 0);
+                tryCompare(findChild(dialog, "trainerTrainingRemove"), "visible", false);
+
+                // The poll refreshes the log and progress while the job runs.
+                const advanced = Object.assign({}, running, {
+                    progress: 0.62, detail: "500.0M of 800.0M, 18.1MB/s",
+                    log: running.log.concat(["500.0M of 800.0M, 18.1MB/s"])
+                });
+                bridge.answers = Object.assign({}, bridge.answers, {
+                    detector_training_status: {
+                        ready: true, installed: true, venv: "/fixtures/venv", job: advanced
+                    }
+                });
+                tryVerify(() => page.training.job.progress === 0.62, 4000);
+                tryVerify(() => log.text.indexOf("500.0M of 800.0M") >= 0, 4000);
+
+                findChild(dialog, "trainerTrainingStop").clicked();
+                verify(!!bridge.calls.find(call => call.command === "detector_training_cancel"));
+                dialog.close();
+
+                // Idle again: removing the environment asks first, then deletes it.
+                bridge.answers = Object.assign({}, saved, {
+                    detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: null },
+                    detector_training_remove: 123456789
+                });
+                page.openTraining();
+                tryVerify(() => !!page.training && page.training.installed);
+                const remove = findChild(dialog, "trainerTrainingRemove");
+                tryCompare(remove, "visible", true);
+                remove.clicked();
+                const confirm = findChild(page, "trainerRemoveTraining");
+                tryCompare(confirm, "opened", true);
+                confirm.accept();
+                verify(!!bridge.calls.find(call => call.command === "detector_training_remove"));
+                bridge.answers = Object.assign({}, bridge.answers, {
+                    detector_training_status: { ready: false, installed: false, venv: "/fixtures/venv", job: null }
+                });
+                tryVerify(() => !page.training.installed);
+                verify(page.trainModelNotice.indexOf("freed") >= 0 && page.trainModelNotice.indexOf("MB") >= 0, page.trainModelNotice);
             } finally {
                 bridge.answers = saved;
             }
