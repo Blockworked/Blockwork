@@ -285,6 +285,8 @@ Item {
         if (trainPhase.length || request) return;
         const epochs = parseInt(epochsField.text);
         if (!(epochs >= 1 && epochs <= 500)) return;
+        trainModel.configuring = false;
+        trainModel.sawRunning = true;
         trainPhase = "export";
         call("detector_export_dataset", {});
     }
@@ -354,7 +356,15 @@ Item {
                 root.trainingPolling = false;
                 if (root.appBridge.replyError) return;
                 const status = JSON.parse(root.appBridge.replyJson || "null");
-                if (status) root.training = status;
+                if (status) {
+                    root.training = status;
+                    if (status.job && status.job.running) {
+                        trainModel.configuring = false;
+                        trainModel.sawRunning = true;
+                    } else if (status.job && status.job.done && trainModel.sawRunning) {
+                        trainModel.configuring = false;
+                    }
+                }
                 return;
             }
             const command = root.request;
@@ -373,6 +383,7 @@ Item {
                 if (root.trainPhase.length
                         && (command === "detector_export_dataset" || command === "detector_train_model")) {
                     root.trainPhase = "";
+                    trainModel.configuring = true;
                 }
                 return;
             }
@@ -669,7 +680,9 @@ Item {
         readonly property bool busy: !!job && job.running
         readonly property bool ready: !!root.training && !!root.training.ready
         readonly property bool installed: !!root.training && !!root.training.installed
-        readonly property bool finished: !!job && job.done && !job.error && !!job.model
+        property bool configuring: false
+        property bool sawRunning: false
+        readonly property bool finished: !!job && job.done && !job.error && !!job.model && !configuring
         readonly property bool stopped: !!job && !!job.cancelled && !job.running
         readonly property bool failed: !!job && !job.running && !!job.error && !job.cancelled
         readonly property bool preparing: root.trainPhase.length > 0
@@ -701,6 +714,9 @@ Item {
             root.trainModelNotice = "";
             root.trainModelError = "";
             root.trainingPolling = false;
+            // Opening the screen starts on the settings, not an old result.
+            configuring = true;
+            sawRunning = false;
             root.pollTraining();
         }
         onClosed: root.trainingPolling = false
@@ -1200,6 +1216,31 @@ Item {
                         wrapMode: Text.WordWrap
                     }
                 }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    visible: !!trainModel.job && trainModel.job.done && !!trainModel.job.model
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Last model: %1").arg(trainModel.job ? trainModel.job.model : "")
+                        color: Theme.textDim
+                        font.pixelSize: 12
+                        textFormat: Text.PlainText
+                        elide: Text.ElideMiddle
+                    }
+                    StitchButton {
+                        objectName: "trainerTrainLast"
+                        iconName: "target"
+                        text: qsTr("Test last model")
+                        implicitHeight: 32
+                        onClicked: {
+                            root.model = trainModel.job.model;
+                            trainModel.close();
+                            root.openModelTest();
+                        }
+                    }
+                }
             }
 
             // Finished: the exported model and what to do next.
@@ -1284,9 +1325,12 @@ Item {
                     StitchButton {
                         objectName: "trainerTrainAgain"
                         iconName: "rotate-cw"
-                        text: qsTr("Train again")
+                        text: qsTr("Train another")
                         enabled: !root.request && !root.trainingPolling && !trainModel.working
-                        onClicked: root.startTraining()
+                        onClicked: {
+                            trainModel.configuring = true;
+                            trainModel.sawRunning = false;
+                        }
                     }
                 }
             }

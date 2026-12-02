@@ -448,5 +448,56 @@ Item {
                 bridge.silent = false;
             }
         }
+
+        function test_finished_training_can_restart() {
+            const saved = bridge.answers;
+            try {
+                const doneJob = {
+                    stage: "done", message: "Training finished.", detail: null, progress: 1,
+                    running: false, done: true, cancelled: false, error: null,
+                    model: "/fixtures/best.onnx", log: []
+                };
+                bridge.answers = Object.assign({}, saved, {
+                    detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: doneJob }
+                });
+                const page = createTemporaryObject(component, scene);
+                tryCompare(page, "sampleId", "sample");
+                page.project = Object.assign({}, page.project, {
+                    samples: ["a", "b", "c"].map(id => Object.assign({}, scene.example, { id: id, review: "reviewed" }))
+                });
+                page.openTraining();
+                const dialog = findChild(page, "trainerTrainModel");
+                tryCompare(dialog, "opened", true);
+                tryVerify(() => !!page.training && !!page.training.job);
+
+                // An old finished job opens on the settings, not the result.
+                compare(dialog.finished, false);
+                tryCompare(findChild(dialog, "trainerTrainStart"), "visible", true);
+                tryCompare(findChild(dialog, "trainerTrainLast"), "visible", true);
+
+                const runningJob = Object.assign({}, doneJob, {
+                    stage: "train", message: "Training...", detail: "Epoch 1 of 10",
+                    progress: 0.2, running: true, done: false, model: null
+                });
+                bridge.answers = Object.assign({}, bridge.answers, {
+                    detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: runningJob }
+                });
+                findChild(dialog, "trainerTrainEpochs").text = "10";
+                findChild(dialog, "trainerTrainStart").clicked();
+                tryVerify(() => page.trainingRunning);
+
+                bridge.answers = Object.assign({}, bridge.answers, {
+                    detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: doneJob }
+                });
+                tryVerify(() => dialog.finished, 4000);
+                const trains = bridge.calls.filter(call => call.command === "detector_train_model").length;
+                findChild(dialog, "trainerTrainAgain").clicked();
+                compare(dialog.finished, false);
+                tryCompare(findChild(dialog, "trainerTrainStart"), "visible", true);
+                compare(bridge.calls.filter(call => call.command === "detector_train_model").length, trains);
+            } finally {
+                bridge.answers = saved;
+            }
+        }
     }
 }

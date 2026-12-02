@@ -257,6 +257,9 @@ fn train_job(
         return Err("Training finished without best.pt: check the log below.".into());
     }
     set_stage("export", "Exporting the ONNX model...");
+    let onnx = best.with_extension("onnx");
+    // A previous run leaves best.onnx next to the new best.pt.
+    let _ = fs::remove_file(&onnx);
     let mut export = Command::new(&yolo);
     export
         .current_dir(dataset)
@@ -266,7 +269,6 @@ fn train_job(
         .arg(format!("imgsz={image_size}"))
         .arg("simplify=True");
     run(export, "ONNX export")?;
-    let onnx = best.with_extension("onnx");
     if !onnx.is_file() {
         return Err("The export finished without best.onnx: check the log below.".into());
     }
