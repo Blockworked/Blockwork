@@ -1,6 +1,6 @@
 //! GNOME on Wayland keeps windows from other apps, so a small Shell
 //! extension (packaging/gnome-extension) lists them and acts on them over
-//! the session bus. Settings > Integrations installs it.
+//! the session bus. Settings > Access installs it.
 use super::{Action, ActiveWindow, MatchBy, Rect, ScreenWindow, no_match, number, sized, text};
 use serde_json::Value;
 
@@ -15,7 +15,7 @@ const EXTENSION: &str = include_str!(
 );
 
 fn missing() -> String {
-    "window control on GNOME needs the Blockwork windows extension: install it in Settings > Integrations, then log out and back in".into()
+    "window control on GNOME needs the Blockwork windows extension: install it in Settings > Access, then log out and back in".into()
 }
 
 fn call<B>(method: &str, body: &B) -> Result<zbus::Message, String>

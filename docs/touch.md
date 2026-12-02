@@ -113,7 +113,7 @@ block starts. See [recording.md](recording.md).
 
 "Experimental" means the software is written and tested against the kernel
 interface, but not yet qualified on enough real touchscreens and desktops.
-Settings > Integrations > Input diagnostics shows what this computer offers.
+Settings > Input > Diagnostics shows what this computer offers.
 
 ## Testing
 

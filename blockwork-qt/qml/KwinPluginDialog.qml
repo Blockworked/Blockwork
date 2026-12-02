@@ -63,7 +63,7 @@ AppDialog {
                 : dialog.buildHere ? qsTr("If background input still isn't running after you logged out and back in, the downloaded plugin may not suit your distro's Qt. Blockwork can build it on this computer instead.")
                 : qsTr("The In window block's background input runs inside KWin, Plasma's window manager, through a small plugin.") }
         Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 12
-            text: qsTr("Blockwork downloads the build made for your KWin (%1) from its GitHub releases, or builds it on this computer when there isn't one. It's installed for your user only, so no password is needed, and Remove in Settings > Integrations takes it out again.").arg(dialog.plugin ? dialog.plugin.kwin : "") }
+            text: qsTr("Blockwork downloads the build made for your KWin (%1) from its GitHub releases, or builds it on this computer when there isn't one. It's installed for your user only, so no password is needed, and Remove in Settings > Access takes it out again.").arg(dialog.plugin ? dialog.plugin.kwin : "") }
         Text { visible: dialog.busy; width: parent.width; wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 12
             text: qsTr("Installing... building it here can take a minute or two.") }
         Text { visible: dialog.outcome !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12

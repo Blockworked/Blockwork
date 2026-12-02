@@ -42,7 +42,8 @@ Item {
     NumberAnimation { id: tabFade; target: pane; property: "opacity"; from: 0; to: 1; duration: Motion.normal; easing.type: Easing.OutCubic }
     readonly property var tabs: [
         { name: qsTr("General"), icon: "settings" }, { name: qsTr("Hotkeys"), icon: "keyboard" },
-        { name: qsTr("Editor"), icon: "blocks" }, { name: qsTr("Integrations"), icon: "terminal" }
+        { name: qsTr("Editor"), icon: "blocks" }, { name: qsTr("Input"), icon: "gamepad-2" },
+        { name: qsTr("Access"), icon: "shield-check" }, { name: qsTr("Integrations"), icon: "terminal" }
     ]
 
     component SettingsRow: Item {
@@ -103,30 +104,12 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent; spacing: 0
-        Rectangle {
-            Layout.fillWidth: true; Layout.preferredHeight: 52; color: Theme.field; border.color: Theme.borderSoft
-            TitleBarDrag {
-                anchors.fill: parent
-                nativeButtons: macWindowButtons
-                interactiveItems: [backButton]; windowButtons: titleButtons
-            }
-            RowLayout { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
-                Item {
-                    id: macWindowButtons
-                    visible: Qt.platform.os === "osx"
-                    Layout.preferredWidth: 72; Layout.preferredHeight: 34
-                }
-                Image {
-                    visible: Qt.platform.os !== "osx"
-                    source: "qrc:/icons/blockwork.png"; sourceSize: Qt.size(40, 40)
-                    Layout.preferredWidth: 20; Layout.preferredHeight: 20; Layout.rightMargin: 2
-                    fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true
-                }
-                StitchButton { id: backButton; iconName: "arrow-left"; text: qsTr("Back"); implicitHeight: 34; onClicked: root.invoke("close_settings") }
-                Text { text: qsTr("Settings"); color: Theme.text; font.pixelSize: 17; font.weight: Font.Bold }
-                Item { Layout.fillWidth: true }
-                WindowControls { id: titleButtons; visible: Qt.platform.os !== "osx" }
-            }
+        PageHeader {
+            Layout.fillWidth: true
+            interactiveItems: [backButton]
+            StitchButton { id: backButton; iconName: "arrow-left"; text: qsTr("Back"); implicitHeight: 34; onClicked: root.invoke("close_settings") }
+            Text { text: qsTr("Settings"); color: Theme.text; font.pixelSize: 17; font.weight: Font.Bold }
+            Item { Layout.fillWidth: true }
         }
 
         RowLayout {
@@ -424,9 +407,9 @@ Item {
                         }
                     }
 
-                    // Integrations
+                    // Input
                     SettingsGrid { visible: root.tab === 3
-                        SettingsSection { title: qsTr("Input and native UI")
+                        SettingsSection { objectName: "controllersSection"; title: qsTr("Controllers")
                             SettingsRow { first: true; title: qsTr("Controller input"); detail: qsTr("Read physical controller buttons, sticks and connection events.")
                                 StitchSwitch { Accessible.name: qsTr("Controller input"); checked: appState.controller_input_enabled === true; onToggled: checked => root.invoke("set_controller_input_enabled", {enabled: checked}) }
                             }
@@ -437,17 +420,63 @@ Item {
                             SettingsRow { title: qsTr("Virtual controller output"); detail: qsTr("Create a virtual gamepad for playback. Currently requires Linux and /dev/uinput access.")
                                 StitchSwitch { Accessible.name: qsTr("Virtual controller output"); checked: appState.virtual_gamepad_enabled === true; onToggled: checked => root.invoke("set_virtual_gamepad_enabled", {enabled: checked}) }
                             }
-                            SettingsRow { title: qsTr("Agent access"); detail: qsTr("Let AI agents and scripts use blockwork-agent to read, edit and run your macros and see the screen.")
-                                StitchSwitch { Accessible.name: qsTr("Agent access"); checked: appState.agent_enabled === true; onToggled: checked => root.invoke("set_agent_enabled", {enabled: checked}) }
+                        }
+                        SettingsSection { objectName: "diagnosticsSection"; title: qsTr("Diagnostics")
+                            SettingsRow { first: true; title: qsTr("Input diagnostics"); detail: qsTr("See which devices, permissions and services recording and playback can use, to copy into a bug report.")
+                                StitchButton { objectName: "openInputDiagnostics"; text: qsTr("Show"); iconName: "activity"; onClicked: inputDiagnostics.open() }
                             }
-                            SettingsRow { title: qsTr("Agent input"); detail: qsTr("Let the agent press keys, move and click the mouse, and drive the virtual controller. Needs agent access.")
-                                StitchSwitch { Accessible.name: qsTr("Agent input"); enabled: appState.agent_enabled === true; checked: appState.agent_input_allowed === true; onToggled: checked => root.invoke("set_agent_input_allowed", {enabled: checked}) }
+                        }
+                    }
+
+                    // Access
+                    SettingsGrid { visible: root.tab === 4
+                        SettingsSection { objectName: "desktopAccessSection"; title: qsTr("Desktop access")
+                            SettingsRow {
+                                first: true
+                                id: backgroundRow
+                                property var status: null
+                                function refresh() { root.withReply("background_input_status", s => backgroundRow.status = s, e => backgroundRow.status = { ready: false, detail: e }) }
+                                Component.onCompleted: refresh()
+                                title: qsTr("Background input")
+                                detail: (backgroundRow.status ? backgroundRow.status.detail + "\n" : "")
+                                    + (Qt.platform.os === "linux" ? qsTr("Lets the In window block type and click into one window while you keep using yours. Needs KDE Plasma and Blockwork's KWin plugin, which installs from here for your user only.")
+                                        : qsTr("Lets the In window block type and click into one window while you keep using yours."))
+                                Row {
+                                    anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                                    readonly property color tint: !backgroundRow.status ? Theme.textDim : backgroundRow.status.ready ? Theme.running : Theme.textDim
+                                    Rectangle { width: 8; height: 8; radius: 4; color: parent.tint; anchors.verticalCenter: parent.verticalCenter }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter; color: parent.tint; font.pixelSize: 13
+                                        text: !backgroundRow.status ? qsTr("Checking") : backgroundRow.status.ready ? qsTr("Ready") : qsTr("Not available")
+                                    }
+                                }
+                                readonly property var plugin: status && status.plugin ? status.plugin : null
+                                readonly property string pluginState: plugin ? plugin.state : ""
+                                readonly property bool pluginInstalled: !!(plugin && plugin.installed_for)
+                                Connections {
+                                    target: root.kwinPluginDialog
+                                    function onInstalled() { backgroundRow.refresh() }
+                                }
+                                StitchButton {
+                                    visible: !!root.kwinPluginDialog && (backgroundRow.pluginState === "missing" || backgroundRow.pluginState === "stale" || backgroundRow.pluginInstalled)
+                                    iconName: "download"; primary: backgroundRow.pluginState !== "ready" && backgroundRow.pluginState !== "relogin"
+                                    text: backgroundRow.pluginInstalled ? qsTr("Update plugin") : qsTr("Install plugin")
+                                    onClicked: root.kwinPluginDialog.openFor(backgroundRow.plugin)
+                                }
+                                StitchButton {
+                                    visible: !!root.kwinPluginDialog && backgroundRow.pluginState === "relogin"
+                                    iconName: "hammer"; text: qsTr("Build here instead")
+                                    onClicked: root.kwinPluginDialog.openFor(backgroundRow.plugin, true)
+                                }
+                                StitchButton {
+                                    visible: backgroundRow.pluginInstalled
+                                    iconName: "trash-2"; text: qsTr("Remove plugin")
+                                    onClicked: root.withReply("kwin_plugin_remove", () => backgroundRow.refresh(), e => backgroundRow.status = { ready: false, detail: e })
+                                }
+                                StitchButton { iconName: "refresh-cw"; text: qsTr("Check again"); onClicked: { backgroundRow.status = null; backgroundRow.refresh() } }
                             }
                             SettingsRow { title: qsTr("Native UI automation"); detail: qsTr("Read and control desktop app elements through accessibility (AT-SPI on Linux, UI Automation on Windows). Imported macros still need permission.")
                                 StitchSwitch { Accessible.name: qsTr("Native UI automation"); checked: appState.ui_automation_enabled === true; onToggled: checked => root.invoke("set_ui_automation_enabled", {enabled: checked}) }
-                            }
-                            SettingsRow { title: qsTr("Input diagnostics"); detail: qsTr("See which devices, permissions and services recording and playback can use, to copy into a bug report.")
-                                StitchButton { objectName: "openInputDiagnostics"; text: qsTr("Show"); iconName: "activity"; onClicked: inputDiagnostics.open() }
                             }
                             SettingsRow { visible: Qt.platform.os === "linux"; title: qsTr("GNOME window extension"); detail: root.gnomeExtensionNote || qsTr("GNOME on Wayland only lets window blocks see and move windows through a small Shell extension. Install it, then log out and back in.")
                                 StitchButton { objectName: "installGnomeExtension"; text: qsTr("Install"); iconName: "download"; onClicked: root.withReply("install_gnome_extension", note => root.gnomeExtensionNote = ({
@@ -457,7 +486,19 @@ Item {
                                     })[note] || note, error => root.gnomeExtensionNote = error) }
                             }
                         }
-                        SettingsSection {
+                        SettingsSection { objectName: "agentAccessSection"; title: qsTr("Agent access")
+                            SettingsRow { first: true; title: qsTr("Agent access"); detail: qsTr("Let AI agents and scripts use blockwork-agent to read, edit and run your macros and see the screen.")
+                                StitchSwitch { Accessible.name: qsTr("Agent access"); checked: appState.agent_enabled === true; onToggled: checked => root.invoke("set_agent_enabled", {enabled: checked}) }
+                            }
+                            SettingsRow { title: qsTr("Agent input"); detail: qsTr("Let the agent press keys, move and click the mouse, and drive the virtual controller. Needs agent access.")
+                                StitchSwitch { Accessible.name: qsTr("Agent input"); enabled: appState.agent_enabled === true; checked: appState.agent_input_allowed === true; onToggled: checked => root.invoke("set_agent_input_allowed", {enabled: checked}) }
+                            }
+                        }
+                    }
+
+                    // Integrations
+                    SettingsGrid { visible: root.tab === 5
+                        SettingsSection { objectName: "localServersSection"; title: qsTr("Local servers")
                             SettingsRow { first: true
                                 title: appState.ipc_active_port === null ? qsTr("TCP server stopped") : qsTr("TCP server listening on port %1").arg(appState.ipc_active_port)
                                 detail: qsTr("Allow local integrations to run Blockwork macros.")
@@ -467,28 +508,7 @@ Item {
                             SettingsRow { title: qsTr("Start automatically")
                                 StitchSwitch { Accessible.name: qsTr("Start TCP server automatically"); checked: appState.ipc_auto_start; onToggled: checked => root.invoke("set_ipc_auto_start", { enabled: checked }) }
                             }
-                        }
-                        SettingsSection {
-                            SettingsRow { first: true; title: qsTr("Secrets") }
-                            Repeater {
-                                model: appState.secret_names || []
-                                delegate: RowLayout {
-                                    required property string modelData
-                                    Layout.fillWidth: true; Layout.leftMargin: 12; Layout.bottomMargin: 6; spacing: 10
-                                    LucideIcon { name: "lock"; width: 14; height: 14; color: Theme.textDim }
-                                    Text { text: modelData; color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-                                    StitchButton { iconName: "pencil"; text: qsTr("Change"); onClicked: secretDialog.openFor(modelData) }
-                                    StitchButton { iconName: "trash-2"; text: qsTr("Delete"); onClicked: root.invoke("delete_secret", { name: modelData }) }
-                                }
-                            }
-                            RowLayout { Layout.fillWidth: true; Layout.leftMargin: 12; Layout.bottomMargin: 14; spacing: 8
-                                StitchButton { iconName: "plus"; text: qsTr("Add secret..."); onClicked: secretDialog.openFor("") }
-                                Item { Layout.fillWidth: true }
-                            }
-                        }
-                        SettingsSection {
                             SettingsRow {
-                                first: true
                                 id: hookRow
                                 readonly property var hook: appState.webhook || ({ enabled: false, port: 8787, error: "" })
                                 title: qsTr("Webhook server")
@@ -586,53 +606,7 @@ Item {
                                 }
                             }
                         }
-                        SettingsSection {
-                            SettingsRow {
-                                first: true
-                                id: backgroundRow
-                                property var status: null
-                                function refresh() { root.withReply("background_input_status", s => backgroundRow.status = s, e => backgroundRow.status = { ready: false, detail: e }) }
-                                Component.onCompleted: refresh()
-                                title: qsTr("Background input")
-                                detail: (backgroundRow.status ? backgroundRow.status.detail + "\n" : "")
-                                    + (Qt.platform.os === "linux" ? qsTr("Lets the In window block type and click into one window while you keep using yours. Needs KDE Plasma and Blockwork's KWin plugin, which installs from here for your user only.")
-                                        : qsTr("Lets the In window block type and click into one window while you keep using yours."))
-                                Row {
-                                    anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                                    readonly property color tint: !backgroundRow.status ? Theme.textDim : backgroundRow.status.ready ? Theme.running : Theme.textDim
-                                    Rectangle { width: 8; height: 8; radius: 4; color: parent.tint; anchors.verticalCenter: parent.verticalCenter }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter; color: parent.tint; font.pixelSize: 13
-                                        text: !backgroundRow.status ? qsTr("Checking") : backgroundRow.status.ready ? qsTr("Ready") : qsTr("Not available")
-                                    }
-                                }
-                                readonly property var plugin: status && status.plugin ? status.plugin : null
-                                readonly property string pluginState: plugin ? plugin.state : ""
-                                readonly property bool pluginInstalled: !!(plugin && plugin.installed_for)
-                                Connections {
-                                    target: root.kwinPluginDialog
-                                    function onInstalled() { backgroundRow.refresh() }
-                                }
-                                StitchButton {
-                                    visible: !!root.kwinPluginDialog && (backgroundRow.pluginState === "missing" || backgroundRow.pluginState === "stale" || backgroundRow.pluginInstalled)
-                                    iconName: "download"; primary: backgroundRow.pluginState !== "ready" && backgroundRow.pluginState !== "relogin"
-                                    text: backgroundRow.pluginInstalled ? qsTr("Update plugin") : qsTr("Install plugin")
-                                    onClicked: root.kwinPluginDialog.openFor(backgroundRow.plugin)
-                                }
-                                StitchButton {
-                                    visible: !!root.kwinPluginDialog && backgroundRow.pluginState === "relogin"
-                                    iconName: "hammer"; text: qsTr("Build here instead")
-                                    onClicked: root.kwinPluginDialog.openFor(backgroundRow.plugin, true)
-                                }
-                                StitchButton {
-                                    visible: backgroundRow.pluginInstalled
-                                    iconName: "trash-2"; text: qsTr("Remove plugin")
-                                    onClicked: root.withReply("kwin_plugin_remove", () => backgroundRow.refresh(), e => backgroundRow.status = { ready: false, detail: e })
-                                }
-                                StitchButton { iconName: "refresh-cw"; text: qsTr("Check again"); onClicked: { backgroundRow.status = null; backgroundRow.refresh() } }
-                            }
-                        }
-                        SettingsSection {
+                        SettingsSection { objectName: "browserSection"; title: qsTr("Browser extension")
                             SettingsRow {
                                 first: true
                                 id: browserRow
@@ -706,6 +680,23 @@ Item {
                                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 12
                                     text: qsTr("Open the extension's menu in your browser, choose Pairing and paste the key. A new key disconnects every browser until it gets the new one.")
                                 }
+                            }
+                        }
+                        SettingsSection { objectName: "secretsSection"; title: qsTr("Secrets")
+                            Repeater {
+                                model: appState.secret_names || []
+                                delegate: RowLayout {
+                                    required property string modelData
+                                    Layout.fillWidth: true; Layout.leftMargin: 12; Layout.bottomMargin: 6; spacing: 10
+                                    LucideIcon { name: "lock"; width: 14; height: 14; color: Theme.textDim }
+                                    Text { text: modelData; color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    StitchButton { iconName: "pencil"; text: qsTr("Change"); onClicked: secretDialog.openFor(modelData) }
+                                    StitchButton { iconName: "trash-2"; text: qsTr("Delete"); onClicked: root.invoke("delete_secret", { name: modelData }) }
+                                }
+                            }
+                            RowLayout { Layout.fillWidth: true; Layout.leftMargin: 12; Layout.topMargin: 8; Layout.bottomMargin: 14; spacing: 8
+                                StitchButton { iconName: "plus"; text: qsTr("Add secret..."); onClicked: secretDialog.openFor("") }
+                                Item { Layout.fillWidth: true }
                             }
                         }
                     }

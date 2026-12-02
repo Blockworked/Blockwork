@@ -3,7 +3,7 @@
 Blockwork reads physical game controllers for triggers and reporters, can
 record them, and on Linux can play controller input back through a virtual
 gamepad. Everything here is off until it's turned on in
-Settings > Integrations.
+Settings > Input.
 
 The code lives in `blockwork-model/src/input/gamepad.rs` (logical controls,
 deadzone, hysteresis), `blockwork-core/src/input/controllers.rs` (the reader),

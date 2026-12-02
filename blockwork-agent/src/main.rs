@@ -170,7 +170,7 @@ fn real_main(args: Vec<String>) -> i32 {
             };
             if args[2] == "on" {
                 eprintln!(
-                    "the agent can't turn on its own access: turn it on in Blockwork's Settings > Integrations"
+                    "the agent can't turn on its own access: turn it on in Blockwork's Settings > Access"
                 );
                 return 1;
             }

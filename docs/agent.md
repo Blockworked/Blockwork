@@ -245,7 +245,7 @@ Seeing:
 ## Safety
 
 - Agent channel: persisted `agent_enabled` in `AppSettings`, turned on with
-  Agent access in Settings > Integrations. `BLOCKWORK_AGENT=1` overrides per
+  Agent access in Settings > Access. `BLOCKWORK_AGENT=1` overrides per
   process. A tray daemon picks the setting up on the next handshake.
 - Input synthesis: separate persisted `agent_input_allowed`, default off,
   turned on with Agent input in the same place. `agent_enabled` alone does not

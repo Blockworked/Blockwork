@@ -104,7 +104,7 @@ impl Dispatch<BlockworkSeatLaneV1, ()> for State {
     }
 }
 
-const NOT_INSTALLED: &str = "background input needs Blockwork's KWin plugin: install it in Settings > Integrations > Background input";
+const NOT_INSTALLED: &str = "background input needs Blockwork's KWin plugin: install it in Settings > Access > Background input";
 
 /// Connects and binds the host, or says what's missing.
 fn connect() -> Result<(Connection, EventQueue<State>, BlockworkSeatHostV1, State), String> {

@@ -113,9 +113,34 @@ Item {
             }
         }
 
+        function effectiveVisible(item) {
+            for (; item; item = item.parent)
+                if (!item.visible) return false;
+            return true;
+        }
+        function test_integrations_are_split() {
+            const page = createTemporaryObject(settingsComponent, scene);
+            compare(page.tabs.length, 6);
+            const cases = [
+                { tab: 3, shown: ["controllersSection", "diagnosticsSection"],
+                    hidden: ["desktopAccessSection", "agentAccessSection", "localServersSection", "browserSection", "secretsSection"] },
+                { tab: 4, shown: ["desktopAccessSection", "agentAccessSection"],
+                    hidden: ["controllersSection", "diagnosticsSection", "localServersSection", "browserSection", "secretsSection"] },
+                { tab: 5, shown: ["localServersSection", "browserSection", "secretsSection"],
+                    hidden: ["controllersSection", "diagnosticsSection", "desktopAccessSection", "agentAccessSection"] }
+            ];
+            for (const c of cases) {
+                page.tab = c.tab;
+                tryVerify(() => effectiveVisible(findChild(page, c.shown[0])));
+                for (const name of c.shown)
+                    verify(effectiveVisible(findChild(page, name)), name + " should show on tab " + c.tab);
+                for (const name of c.hidden)
+                    verify(!effectiveVisible(findChild(page, name)), name + " should hide on tab " + c.tab);
+            }
+        }
         function test_all_tabs_resize() {
             const page = createTemporaryObject(settingsComponent, scene);
-            for (let tab = 0; tab < 4; ++tab) {
+            for (let tab = 0; tab < page.tabs.length; ++tab) {
                 page.tab = tab;
                 for (const width of [600, 900, 1700]) {
                     page.width = width;

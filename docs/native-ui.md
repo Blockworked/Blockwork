@@ -4,7 +4,7 @@ Blockwork can read and control other apps' buttons, fields and sliders
 through the desktop's accessibility interface instead of the mouse. On Linux
 that is AT-SPI, which GTK and Qt apps (and most others) provide; on Windows it
 is UI Automation, which nearly every app provides. It is off
-until **Native UI automation** is turned on in Settings > Integrations, and an
+until **Native UI automation** is turned on in Settings > Access, and an
 imported macro also needs the UI automation permission.
 
 The code lives in `blockwork-model/src/input/ui.rs` (selectors),

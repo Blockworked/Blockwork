@@ -28,8 +28,8 @@ section below as the GitHub release notes, followed by the downloads table.
 - Native UI automation on Linux and Windows: read and control other apps' buttons, fields and sliders by selector. Pick an element by pointing at it on screen, or search a list ([docs](docs/native-ui.md)).
 - Recording can include touchscreen gestures and a controller, and opens a review before the blocks are added ([docs](docs/recording.md)).
 - In window block: runs its blocks aimed at one window, in the background on Windows, macOS, and KDE Plasma with the new Blockwork KWin plugin (your keyboard, mouse and focus stay yours), or by bringing it to front anywhere else ([docs](docs/background-input.md)).
-- The KWin plugin installs from Blockwork itself, for your user only and without a password: Settings > Integrations > Background input (or an In window block that needs it) downloads the build for your KWin, or builds it on your computer when there isn't one, and offers an update after Plasma updates.
-- Input diagnostics in Settings > Integrations, to copy into a bug report.
+- The KWin plugin installs from Blockwork itself, for your user only and without a password: Settings > Access > Background input (or an In window block that needs it) downloads the build for your KWin, or builds it on your computer when there isn't one, and offers an update after Plasma updates.
+- Input diagnostics in Settings > Input, to copy into a bug report.
 - Blocks that name an app (window blocks matching by app, In window, Wait for app, When app, and the app running and process ID reporters) choose it from the installed apps, like Open app. The picker can still use typed text that matches part of a name.
 - When window trigger can match by window or app, app, exact title or regex, like the other window blocks. Existing triggers keep matching title or app.
 - Starter templates: Controller to keyboard, Touch swipe and Startup notice.
@@ -56,9 +56,10 @@ section below as the GitHub release notes, followed by the downloads table.
 - Window blocks: keep a window on top, hide and show it, set its transparency or title, and move it to another monitor. Windows can be matched by exact title or a regex too, and reporters list open windows and give a window's process ID.
 - Use coordinates block: mouse, pixel, region and image positions after it count from a window's corner instead of the screen's.
 - Show tooltip: a small note near the mouse or in a screen corner for a set time. Show menu: a list at the mouse to pick from.
-- Window blocks work on GNOME on Wayland through a small Shell extension (install it in Settings > Integrations) and on COSMIC, which allows focusing, minimizing, maximizing and closing ([docs](docs/linux-windows.md)).
+- Window blocks work on GNOME on Wayland through a small Shell extension (install it in Settings > Access) and on COSMIC, which allows focusing, minimizing, maximizing and closing ([docs](docs/linux-windows.md)).
 
 ### Changed
+- Settings are split into more tabs: controllers and input diagnostics are under Input, background input, native UI and the agent switches under Access, and the local servers, browser extension and secrets stay under Integrations.
 - The "key held?" reporter records its key or combo with a click, like the Key block, instead of a text field.
 
 ### Fixed

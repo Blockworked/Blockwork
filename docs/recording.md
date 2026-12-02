@@ -53,7 +53,7 @@ inserted as they arrive.
 
 ## Input diagnostics
 
-Settings > Integrations > Input diagnostics shows what this computer offers:
+Settings > Input > Diagnostics shows what this computer offers:
 the display server and monitors, which capture and output backends work,
 whether `/dev/uinput` is writable, touchscreens found for recording, touch
 playback support, connected controllers, UI automation and startup state.

@@ -12,7 +12,7 @@ to front** tries the background first and falls back when it can't.
 
 ## Where it works
 
-Settings > Integrations > Background input says whether it's ready.
+Settings > Access > Background input says whether it's ready.
 
 - **Linux:** KDE Plasma 6 on Wayland, with the Blockwork KWin plugin
   installed (below).
@@ -50,7 +50,7 @@ before the plugin loaded needs a restart.
 ## Installing the plugin
 
 KWin only loads plugins built for its exact version (down to the patch
-release), so there's no one plugin to ship. Settings > Integrations >
+release), so there's no one plugin to ship. Settings > Access >
 Background input installs it for the current user, and an In window block
 that needs it offers the same:
 

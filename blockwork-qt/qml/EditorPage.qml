@@ -359,161 +359,142 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent; spacing: 0
-        Rectangle {
+        PageHeader {
             id: toolbar
             // Collapse stages: 1 Record icon-only, 2 Run icon-only, 3 undo/redo/save in a menu.
             readonly property int tier: width < 700 ? 3 : (width < 780 ? 2 : (width < 860 ? 1 : 0))
-            Layout.fillWidth: true; Layout.preferredHeight: 52; color: Theme.field; border.color: Theme.borderSoft
-            TitleBarDrag {
-                anchors.fill: parent
-                nativeButtons: macWindowButtons
-                interactiveItems: [sidebarButton, libraryButton, macroMenuButton, runButton, recordControls,
-                    undoButton, redoButton, saveButton, editMenuButton, settingsButton]
-                windowButtons: titleButtons
+            Layout.fillWidth: true
+            logoVisible: toolbar.tier < 3
+            interactiveItems: [sidebarButton, libraryButton, macroMenuButton, runButton, recordControls,
+                undoButton, redoButton, saveButton, editMenuButton, settingsButton]
+            StitchButton {
+                id: sidebarButton
+                iconName: "panel-left"; text: ""; implicitWidth: 34; implicitHeight: 34; enabled: !!root.macro
+                ToolTip.visible: hovered; ToolTip.text: root.sidebarCollapsed ? qsTr("Show sidebar") : qsTr("Hide sidebar")
+                onClicked: { root.sidebarToggling = Motion.enabled; root.sidebarCollapsed = !root.sidebarCollapsed; }
             }
-            RowLayout {
-                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
-                Item {
-                    id: macWindowButtons
-                    visible: Qt.platform.os === "osx"
-                    Layout.preferredWidth: 72; Layout.preferredHeight: 34
-                }
-                Image {
-                    visible: Qt.platform.os !== "osx" && toolbar.tier < 3
-                    source: "qrc:/icons/blockwork.png"; sourceSize: Qt.size(40, 40)
-                    Layout.preferredWidth: 20; Layout.preferredHeight: 20; Layout.rightMargin: 2
-                    fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true
-                }
-                StitchButton {
-                    id: sidebarButton
-                    iconName: "panel-left"; text: ""; implicitWidth: 34; implicitHeight: 34; enabled: !!root.macro
-                    ToolTip.visible: hovered; ToolTip.text: root.sidebarCollapsed ? qsTr("Show sidebar") : qsTr("Hide sidebar")
-                    onClicked: { root.sidebarToggling = Motion.enabled; root.sidebarCollapsed = !root.sidebarCollapsed; }
-                }
-                Rectangle {
-                    id: libraryButton
-                    Layout.preferredWidth: Math.max(110, Math.min(240, toolbar.width * 0.2)); Layout.preferredHeight: 34
-                    radius: Theme.radius; color: libraryHover.hovered ? Theme.hover : Theme.panelRaised; border.color: library.visible ? Theme.accent : Theme.border
-                    Behavior on color { enabled: Motion.enabled; ColorAnimation { duration: Motion.quick } }
-                    Behavior on border.color { enabled: Motion.enabled; ColorAnimation { duration: Motion.quick } }
-                    Accessible.role: Accessible.Button; Accessible.name: qsTr("Macro library")
-                    RowLayout {
-                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 7
-                        Text {
-                            Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 13
-                            text: root.macro ? (root.macro.settings.folder ? root.macro.settings.folder + " / " : "") + root.macro.name : qsTr("Choose a macro")
-                            color: root.macro ? Theme.text : Theme.textDim
-                        }
-                        LucideIcon { name: "chevron-down"; width: 14; height: 14; color: Theme.textDim }
+            Rectangle {
+                id: libraryButton
+                Layout.preferredWidth: Math.max(110, Math.min(240, toolbar.width * 0.2)); Layout.preferredHeight: 34
+                radius: Theme.radius; color: libraryHover.hovered ? Theme.hover : Theme.panelRaised; border.color: library.visible ? Theme.accent : Theme.border
+                Behavior on color { enabled: Motion.enabled; ColorAnimation { duration: Motion.quick } }
+                Behavior on border.color { enabled: Motion.enabled; ColorAnimation { duration: Motion.quick } }
+                Accessible.role: Accessible.Button; Accessible.name: qsTr("Macro library")
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 7
+                    Text {
+                        Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 13
+                        text: root.macro ? (root.macro.settings.folder ? root.macro.settings.folder + " / " : "") + root.macro.name : qsTr("Choose a macro")
+                        color: root.macro ? Theme.text : Theme.textDim
                     }
-                    HoverHandler { id: libraryHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: library.visible ? library.close() : library.open() }
-                    ToolTip.visible: libraryHover.hovered && !library.visible; ToolTip.delay: 500; ToolTip.text: qsTr("Macro library")
-                    LibraryPanel {
-                        id: library
-                        y: libraryButton.height + 4
-                        appState: root.appState; invoke: root.invoke
-                        runningIds: root.runningMacroIds
-                        onBrowseCommunityRequested: if (root.macroFiles) root.macroFiles.browseCommunity()
-                        onImportRequested: if (root.macroFiles) root.macroFiles.importMacro()
-                        onExportRequested: macroId => { if (root.macroFiles) root.macroFiles.exportMacro(macroId); }
-                        onBundleRequested: (macroIds, name) => { if (root.macroFiles) root.macroFiles.exportBundle(macroIds, name); }
-                        onNewRequested: newMacroDialog.open()
-                        onTemplateRequested: templateDialog.open()
-                        onDeleteRequested: (macroId, name) => { deleteMacroDialog.macroId = macroId; deleteMacroDialog.macroName = name; deleteMacroDialog.open(); }
-                    }
+                    LucideIcon { name: "chevron-down"; width: 14; height: 14; color: Theme.textDim }
                 }
-                StitchButton {
-                    id: macroMenuButton
-                    iconName: "ellipsis"; text: ""; implicitWidth: 34; implicitHeight: 34
-                    ToolTip.visible: hovered && !macroMenu.visible; ToolTip.text: qsTr("Macro actions")
-                    property double pressStamp: 0
-                    property double closeStamp: 0
-                    onPressed: pressStamp = Date.now()
-                    // The press that closes the menu also clicks the button; don't reopen on release.
-                    onClicked: if (Math.abs(closeStamp - pressStamp) > 100) macroMenu.popup(macroMenuButton, 0, macroMenuButton.height + 4)
-                    StitchMenu {
-                        id: macroMenu
-                        onAboutToHide: macroMenuButton.closeStamp = Date.now()
-                        implicitWidth: 200
-                        StitchMenuItem {
-                            iconName: "crosshair"
-                            text: qsTr("Detector trainer…")
-                            visible: Qt.platform.os !== "wasm" && Qt.platform.os !== "android"
-                            height: visible ? implicitHeight : 0
-                            onTriggered: root.invoke("open_detector_trainer")
-                        }
-                        StitchMenuItem { iconName: "sliders"; text: qsTr("Macro settings"); enabled: !!root.macro; onTriggered: macroSettings.open() }
-                        StitchMenuItem { iconName: "navigation"; text: qsTr("Signals…"); enabled: !!root.macro; onTriggered: signalsDialog.open() }
-                        StitchMenuItem { iconName: "variable"; text: qsTr("Globals…"); onTriggered: globalPicker.openFor(null) }
-                        StitchMenuItem { iconName: "plus"; text: qsTr("New macro"); onTriggered: newMacroDialog.open() }
-                        StitchMenuItem { iconName: "sparkles"; text: qsTr("New from template..."); onTriggered: templateDialog.open() }
-                        StitchMenuItem { iconName: "copy"; text: qsTr("Duplicate macro"); enabled: !!root.macro; onTriggered: root.invoke("duplicate_macro", { id: root.macro.id }) }
-                        StitchMenuItem { iconName: "upload"; text: qsTr("Export..."); enabled: !!root.macro && !!root.macroFiles; onTriggered: root.macroFiles.exportMacro(root.macro.id) }
-                        StitchMenuItem { iconName: "play"; text: qsTr("Export as runnable…"); visible: Qt.platform.os !== "wasm" && Qt.platform.os !== "android"; height: visible ? implicitHeight : 0; enabled: !!root.macro && !!root.macroFiles; onTriggered: root.macroFiles.exportRunnable(root.macro.id) }
-                        StitchMenuItem { iconName: "crosshair"; text: qsTr("Inspector…"); visible: Qt.platform.os !== "wasm"; height: visible ? implicitHeight : 0; onTriggered: { inspector.show(); inspector.raise(); } }
-                        StitchMenuItem { iconName: "circle-dot"; text: qsTr("Clear breakpoints"); enabled: (appState.breakpoints || []).length > 0; onTriggered: root.invoke("clear_breakpoints") }
-                        StitchMenuItem { iconName: "octagon"; text: qsTr("Emergency stop"); danger: true; onTriggered: root.invoke("emergency_stop") }
-                        StitchMenuItem { iconName: "trash"; text: qsTr("Delete macro"); danger: true; enabled: !!root.macro; onTriggered: removeDialog.open() }
-                    }
+                HoverHandler { id: libraryHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: library.visible ? library.close() : library.open() }
+                ToolTip.visible: libraryHover.hovered && !library.visible; ToolTip.delay: 500; ToolTip.text: qsTr("Macro library")
+                LibraryPanel {
+                    id: library
+                    y: libraryButton.height + 4
+                    appState: root.appState; invoke: root.invoke
+                    runningIds: root.runningMacroIds
+                    onBrowseCommunityRequested: if (root.macroFiles) root.macroFiles.browseCommunity()
+                    onImportRequested: if (root.macroFiles) root.macroFiles.importMacro()
+                    onExportRequested: macroId => { if (root.macroFiles) root.macroFiles.exportMacro(macroId); }
+                    onBundleRequested: (macroIds, name) => { if (root.macroFiles) root.macroFiles.exportBundle(macroIds, name); }
+                    onNewRequested: newMacroDialog.open()
+                    onTemplateRequested: templateDialog.open()
+                    onDeleteRequested: (macroId, name) => { deleteMacroDialog.macroId = macroId; deleteMacroDialog.macroName = name; deleteMacroDialog.open(); }
                 }
-                Item { Layout.fillWidth: true }
-                StitchButton {
-                    id: runButton
-                    implicitHeight: 34; iconName: "play"; iconFilled: true; iconColor: Theme.accent; text: toolbar.tier < 2 ? qsTr("Run") : ""
-                    implicitWidth: toolbar.tier < 2 ? 76 : 34
-                    enabled: appState.macro_selected !== null; ToolTip.visible: hovered && toolbar.tier >= 2; ToolTip.text: qsTr("Run macro")
-                    onClicked: root.invoke("run_macro")
-                }
-                Row {
-                    id: recordControls
-                    spacing: -1
-                    StitchButton {
-                        id: recordButton
-                        implicitHeight: 34
-                        iconName: root.recording ? "square" : (root.recordingCountdown ? "x" : "circle")
-                        iconFilled: !root.recordingCountdown; iconColor: root.recordingCountdown ? Theme.text : Theme.danger
-                        text: toolbar.tier < 1 ? root.recordingLabel() : ""
-                        // Wide enough for its longest label, so the text never clips and
-                        // the toolbar doesn't shift as the countdown ticks.
-                        implicitWidth: toolbar.tier < 1 ? Math.ceil(Math.max(recordLabelWidth.width, stopLabelWidth.width, cancelLabelWidth.width)) + 16 + 8 + leftPadding + rightPadding : 34
-                        TextMetrics { id: recordLabelWidth; font: recordButton.font; text: qsTr("Record") }
-                        TextMetrics { id: stopLabelWidth; font: recordButton.font; text: qsTr("Stop") }
-                        TextMetrics { id: cancelLabelWidth; font: recordButton.font; text: qsTr("Cancel (%1)").arg(88) }
-                        enabled: appState.macro_selected !== null; ToolTip.visible: hovered; ToolTip.text: root.recordingTooltip()
-                        onClicked: root.invoke(root.recordingBusy ? "stop_recording" : "start_recording")
-                    }
-                    StitchButton {
-                        iconName: "chevron-down"; text: ""; implicitWidth: 26; implicitHeight: 34
-                        ToolTip.visible: hovered; ToolTip.text: qsTr("Recording settings"); onClicked: recordingSettings.open()
-                    }
-                }
-                Item { Layout.fillWidth: true }
-                StitchButton { id: undoButton; visible: toolbar.tier < 3; iconName: "undo"; text: ""; implicitWidth: 34; implicitHeight: 34; enabled: appState.can_undo; ToolTip.visible: hovered; ToolTip.text: qsTr("Undo"); onClicked: root.invoke("undo") }
-                StitchButton { id: redoButton; visible: toolbar.tier < 3; iconName: "redo"; text: ""; implicitWidth: 34; implicitHeight: 34; enabled: appState.can_redo; ToolTip.visible: hovered; ToolTip.text: qsTr("Redo"); onClicked: root.invoke("redo") }
-                StitchButton { id: saveButton; visible: toolbar.tier < 3; iconName: "save"; text: ""; implicitWidth: 34; implicitHeight: 34; enabled: !!root.macro; ToolTip.visible: hovered; ToolTip.text: qsTr("Save macro"); onClicked: root.invoke("save_macro") }
-                StitchButton {
-                    id: editMenuButton
-                    visible: toolbar.tier >= 3
-                    iconName: "ellipsis"; text: ""; implicitWidth: 34; implicitHeight: 34
-                    ToolTip.visible: hovered && !editMenu.visible; ToolTip.text: qsTr("Undo, redo and save")
-                    property double pressStamp: 0
-                    property double closeStamp: 0
-                    onPressed: pressStamp = Date.now()
-                    // The press that closes the menu also clicks the button; don't reopen on release.
-                    onClicked: if (Math.abs(closeStamp - pressStamp) > 100) editMenu.popup(editMenuButton, 0, editMenuButton.height + 4)
-                    StitchMenu {
-                        id: editMenu
-                        onAboutToHide: editMenuButton.closeStamp = Date.now()
-                        implicitWidth: 170
-                        StitchMenuItem { iconName: "undo"; text: qsTr("Undo"); enabled: appState.can_undo; onTriggered: root.invoke("undo") }
-                        StitchMenuItem { iconName: "redo"; text: qsTr("Redo"); enabled: appState.can_redo; onTriggered: root.invoke("redo") }
-                        StitchMenuItem { iconName: "save"; text: qsTr("Save macro"); enabled: !!root.macro; onTriggered: root.invoke("save_macro") }
-                    }
-                }
-                StitchButton { id: settingsButton; iconName: "settings"; text: ""; implicitWidth: 34; implicitHeight: 34; ToolTip.visible: hovered; ToolTip.text: qsTr("Settings"); onClicked: root.invoke("open_settings") }
-                WindowControls { id: titleButtons; visible: Qt.platform.os !== "osx" }
             }
+            StitchButton {
+                id: macroMenuButton
+                iconName: "ellipsis"; text: ""; implicitWidth: 34; implicitHeight: 34
+                ToolTip.visible: hovered && !macroMenu.visible; ToolTip.text: qsTr("Macro actions")
+                property double pressStamp: 0
+                property double closeStamp: 0
+                onPressed: pressStamp = Date.now()
+                // The press that closes the menu also clicks the button; don't reopen on release.
+                onClicked: if (Math.abs(closeStamp - pressStamp) > 100) macroMenu.popup(macroMenuButton, 0, macroMenuButton.height + 4)
+                StitchMenu {
+                    id: macroMenu
+                    onAboutToHide: macroMenuButton.closeStamp = Date.now()
+                    implicitWidth: 200
+                    StitchMenuItem {
+                        iconName: "crosshair"
+                        text: qsTr("Detector trainer…")
+                        visible: Qt.platform.os !== "wasm" && Qt.platform.os !== "android"
+                        height: visible ? implicitHeight : 0
+                        onTriggered: root.invoke("open_detector_trainer")
+                    }
+                    StitchMenuItem { iconName: "sliders"; text: qsTr("Macro settings"); enabled: !!root.macro; onTriggered: macroSettings.open() }
+                    StitchMenuItem { iconName: "navigation"; text: qsTr("Signals…"); enabled: !!root.macro; onTriggered: signalsDialog.open() }
+                    StitchMenuItem { iconName: "variable"; text: qsTr("Globals…"); onTriggered: globalPicker.openFor(null) }
+                    StitchMenuItem { iconName: "plus"; text: qsTr("New macro"); onTriggered: newMacroDialog.open() }
+                    StitchMenuItem { iconName: "sparkles"; text: qsTr("New from template..."); onTriggered: templateDialog.open() }
+                    StitchMenuItem { iconName: "copy"; text: qsTr("Duplicate macro"); enabled: !!root.macro; onTriggered: root.invoke("duplicate_macro", { id: root.macro.id }) }
+                    StitchMenuItem { iconName: "upload"; text: qsTr("Export..."); enabled: !!root.macro && !!root.macroFiles; onTriggered: root.macroFiles.exportMacro(root.macro.id) }
+                    StitchMenuItem { iconName: "play"; text: qsTr("Export as runnable…"); visible: Qt.platform.os !== "wasm" && Qt.platform.os !== "android"; height: visible ? implicitHeight : 0; enabled: !!root.macro && !!root.macroFiles; onTriggered: root.macroFiles.exportRunnable(root.macro.id) }
+                    StitchMenuItem { iconName: "crosshair"; text: qsTr("Inspector…"); visible: Qt.platform.os !== "wasm"; height: visible ? implicitHeight : 0; onTriggered: { inspector.show(); inspector.raise(); } }
+                    StitchMenuItem { iconName: "circle-dot"; text: qsTr("Clear breakpoints"); enabled: (appState.breakpoints || []).length > 0; onTriggered: root.invoke("clear_breakpoints") }
+                    StitchMenuItem { iconName: "octagon"; text: qsTr("Emergency stop"); danger: true; onTriggered: root.invoke("emergency_stop") }
+                    StitchMenuItem { iconName: "trash"; text: qsTr("Delete macro"); danger: true; enabled: !!root.macro; onTriggered: removeDialog.open() }
+                }
+            }
+            Item { Layout.fillWidth: true }
+            StitchButton {
+                id: runButton
+                implicitHeight: 34; iconName: "play"; iconFilled: true; iconColor: Theme.accent; text: toolbar.tier < 2 ? qsTr("Run") : ""
+                implicitWidth: toolbar.tier < 2 ? 76 : 34
+                enabled: appState.macro_selected !== null; ToolTip.visible: hovered && toolbar.tier >= 2; ToolTip.text: qsTr("Run macro")
+                onClicked: root.invoke("run_macro")
+            }
+            Row {
+                id: recordControls
+                spacing: -1
+                StitchButton {
+                    id: recordButton
+                    implicitHeight: 34
+                    iconName: root.recording ? "square" : (root.recordingCountdown ? "x" : "circle")
+                    iconFilled: !root.recordingCountdown; iconColor: root.recordingCountdown ? Theme.text : Theme.danger
+                    text: toolbar.tier < 1 ? root.recordingLabel() : ""
+                    // Wide enough for its longest label, so the text never clips and
+                    // the toolbar doesn't shift as the countdown ticks.
+                    implicitWidth: toolbar.tier < 1 ? Math.ceil(Math.max(recordLabelWidth.width, stopLabelWidth.width, cancelLabelWidth.width)) + 16 + 8 + leftPadding + rightPadding : 34
+                    TextMetrics { id: recordLabelWidth; font: recordButton.font; text: qsTr("Record") }
+                    TextMetrics { id: stopLabelWidth; font: recordButton.font; text: qsTr("Stop") }
+                    TextMetrics { id: cancelLabelWidth; font: recordButton.font; text: qsTr("Cancel (%1)").arg(88) }
+                    enabled: appState.macro_selected !== null; ToolTip.visible: hovered; ToolTip.text: root.recordingTooltip()
+                    onClicked: root.invoke(root.recordingBusy ? "stop_recording" : "start_recording")
+                }
+                StitchButton {
+                    iconName: "chevron-down"; text: ""; implicitWidth: 26; implicitHeight: 34
+                    ToolTip.visible: hovered; ToolTip.text: qsTr("Recording settings"); onClicked: recordingSettings.open()
+                }
+            }
+            Item { Layout.fillWidth: true }
+            StitchButton { id: undoButton; visible: toolbar.tier < 3; iconName: "undo"; text: ""; implicitWidth: 34; implicitHeight: 34; enabled: appState.can_undo; ToolTip.visible: hovered; ToolTip.text: qsTr("Undo"); onClicked: root.invoke("undo") }
+            StitchButton { id: redoButton; visible: toolbar.tier < 3; iconName: "redo"; text: ""; implicitWidth: 34; implicitHeight: 34; enabled: appState.can_redo; ToolTip.visible: hovered; ToolTip.text: qsTr("Redo"); onClicked: root.invoke("redo") }
+            StitchButton { id: saveButton; visible: toolbar.tier < 3; iconName: "save"; text: ""; implicitWidth: 34; implicitHeight: 34; enabled: !!root.macro; ToolTip.visible: hovered; ToolTip.text: qsTr("Save macro"); onClicked: root.invoke("save_macro") }
+            StitchButton {
+                id: editMenuButton
+                visible: toolbar.tier >= 3
+                iconName: "ellipsis"; text: ""; implicitWidth: 34; implicitHeight: 34
+                ToolTip.visible: hovered && !editMenu.visible; ToolTip.text: qsTr("Undo, redo and save")
+                property double pressStamp: 0
+                property double closeStamp: 0
+                onPressed: pressStamp = Date.now()
+                // The press that closes the menu also clicks the button; don't reopen on release.
+                onClicked: if (Math.abs(closeStamp - pressStamp) > 100) editMenu.popup(editMenuButton, 0, editMenuButton.height + 4)
+                StitchMenu {
+                    id: editMenu
+                    onAboutToHide: editMenuButton.closeStamp = Date.now()
+                    implicitWidth: 170
+                    StitchMenuItem { iconName: "undo"; text: qsTr("Undo"); enabled: appState.can_undo; onTriggered: root.invoke("undo") }
+                    StitchMenuItem { iconName: "redo"; text: qsTr("Redo"); enabled: appState.can_redo; onTriggered: root.invoke("redo") }
+                    StitchMenuItem { iconName: "save"; text: qsTr("Save macro"); enabled: !!root.macro; onTriggered: root.invoke("save_macro") }
+                }
+            }
+            StitchButton { id: settingsButton; iconName: "settings"; text: ""; implicitWidth: 34; implicitHeight: 34; ToolTip.visible: hovered; ToolTip.text: qsTr("Settings"); onClicked: root.invoke("open_settings") }
         }
         Rectangle {
             visible: !!appState.triggers_paused

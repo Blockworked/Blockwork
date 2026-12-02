@@ -43,3 +43,5 @@ blockwork-qt/qml/Lucide/
 
 *.log
 android-fixture/
+# Local side-by-side copy
+/Blockwork-land/

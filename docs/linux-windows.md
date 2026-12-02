@@ -21,7 +21,7 @@ block's background mode only works on KDE: see
 GNOME on Wayland gives other apps no way to see or move windows, so
 Blockwork ships a small Shell extension in
 `packaging/gnome-extension/blockwork-windows@blockworked.com`. Settings >
-Integrations > GNOME window extension copies it to
+Access > GNOME window extension copies it to
 `~/.local/share/gnome-shell/extensions/` and turns it on; GNOME starts it at
 the next login. It owns `com.blockworked.Windows` on the session bus with two
 methods: `List` (a JSON array of windows, front to back) and

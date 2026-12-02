@@ -1561,68 +1561,52 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        // Title bar
-        Rectangle {
+        PageHeader {
             Layout.fillWidth: true
-            Layout.preferredHeight: 52
-            color: Theme.field
-            border.color: Theme.borderSoft
-            TitleBarDrag {
-                anchors.fill: parent
-                nativeButtons: macButtons
-                interactiveItems: [backButton, projectMenuButton, testButton, exportButton]
-                windowButtons: titleButtons
+            interactiveItems: [backButton, projectMenuButton, testButton, exportButton]
+            StitchButton {
+                id: backButton
+                iconName: "arrow-left"
+                text: qsTr("Back")
+                onClicked: root.invoke("close_detector_trainer")
             }
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 8
-                Item { id: macButtons; visible: Qt.platform.os === "osx"; Layout.preferredWidth: 72 }
-                StitchButton {
-                    id: backButton
-                    iconName: "arrow-left"
-                    text: qsTr("Back")
-                    onClicked: root.invoke("close_detector_trainer")
+            Text { text: qsTr("Detector trainer"); color: Theme.text; font.pixelSize: 17; font.weight: Font.Bold }
+            Item { Layout.fillWidth: true }
+            StitchButton {
+                id: testButton
+                visible: !!root.project
+                iconName: "target"
+                text: qsTr("Test a model")
+                enabled: !root.trainer.busy
+                onClicked: root.openModelTest()
+            }
+            StitchButton {
+                id: exportButton
+                objectName: "trainerExport"
+                visible: !!root.project
+                iconName: "package"
+                text: qsTr("Export dataset")
+                enabled: !root.request && !root.trainer.busy && !root.trainingRunning
+                    && root.count("reviewed") >= 3
+                onClicked: root.call("detector_export_dataset", {})
+            }
+            StitchButton {
+                id: projectMenuButton
+                visible: !!root.project
+                iconName: "ellipsis"
+                Accessible.name: qsTr("Project")
+                enabled: !root.armed && !root.request
+                onClicked: projectMenu.popup(projectMenuButton, 0, projectMenuButton.height + 4)
+                StitchMenu {
+                    id: projectMenu
+                    implicitWidth: 200
+                    StitchMenuItem { iconName: "layout-grid"; text: qsTr("All projects"); onTriggered: root.call("detector_close_project") }
+                    StitchMenuItem { iconName: "folder"; text: qsTr("Show projects folder"); onTriggered: root.openProjectsFolder() }
+                    StitchMenuItem { iconName: "tag"; text: qsTr("Rename label..."); onTriggered: labelRename.openFor(root.project?.labels[root.labelIndex] || "") }
+                    MenuSeparator {}
+                    StitchMenuItem { iconName: "plus"; text: qsTr("New project..."); onTriggered: newProject.open() }
+                    StitchMenuItem { iconName: "folder-open"; text: qsTr("Open project..."); onTriggered: { folderPicker.labels = null; folderPicker.open(); } }
                 }
-                Text { text: qsTr("Detector trainer"); color: Theme.text; font.pixelSize: 17; font.weight: Font.Bold }
-                Item { Layout.fillWidth: true }
-                StitchButton {
-                    id: testButton
-                    visible: !!root.project
-                    iconName: "target"
-                    text: qsTr("Test a model")
-                    enabled: !root.trainer.busy
-                    onClicked: root.openModelTest()
-                }
-                StitchButton {
-                    id: exportButton
-                    objectName: "trainerExport"
-                    visible: !!root.project
-                    iconName: "package"
-                    text: qsTr("Export dataset")
-                    enabled: !root.request && !root.trainer.busy
-                    onClicked: exportPicker.open()
-                }
-                StitchButton {
-                    id: projectMenuButton
-                    visible: !!root.project
-                    iconName: "ellipsis"
-                    Accessible.name: qsTr("Project")
-                    enabled: !root.armed && !root.request
-                    onClicked: projectMenu.popup(projectMenuButton, 0, projectMenuButton.height + 4)
-                    StitchMenu {
-                        id: projectMenu
-                        implicitWidth: 200
-                        StitchMenuItem { iconName: "layout-grid"; text: qsTr("All projects"); onTriggered: root.call("detector_close_project") }
-                        StitchMenuItem { iconName: "folder"; text: qsTr("Show projects folder"); onTriggered: root.openProjectsFolder() }
-                        StitchMenuItem { iconName: "tag"; text: qsTr("Rename label..."); onTriggered: labelRename.openFor(root.project?.labels[root.labelIndex] || "") }
-                        MenuSeparator {}
-                        StitchMenuItem { iconName: "plus"; text: qsTr("New project..."); onTriggered: newProject.open() }
-                        StitchMenuItem { iconName: "folder-open"; text: qsTr("Open project..."); onTriggered: { folderPicker.labels = null; folderPicker.open(); } }
-                    }
-                }
-                WindowControls { id: titleButtons; visible: Qt.platform.os !== "osx" }
             }
         }
 

@@ -179,6 +179,13 @@ Item {
             verify(page.notice.startsWith("Installed as Front doors."));
         }
 
+        function test_header_shows_logo() {
+            const page = createTemporaryObject(component, scene);
+            const logo = findChild(page, "pageHeaderLogo");
+            verify(logo);
+            compare(logo.visible, Qt.platform.os !== "osx");
+        }
+
         function test_project_dashboard_lists_and_opens() {
             const saved = bridge.answers;
             bridge.answers = Object.assign({}, saved, {

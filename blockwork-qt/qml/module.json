@@ -5,6 +5,7 @@
   "singletons": ["Schedules.qml", "WindowSizing.qml"],
   "editor": [
     "EditorPage.qml",
+    "PageHeader.qml",
     "WindowDesigner.qml",
     "WindowDesignerOutline.qml",
     "WindowSizing.qml",

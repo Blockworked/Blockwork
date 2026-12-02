@@ -21,7 +21,7 @@ Item {
     property var hover: null
     property string message: ""
     property bool picking: false
-    // Settings > Integrations > Native UI automation is off; the bar offers to turn it on.
+    // Settings > Access > Native UI automation is off; the bar offers to turn it on.
     property bool automationOff: false
 
     signal picked(var pick)

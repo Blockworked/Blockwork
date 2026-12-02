@@ -183,12 +183,12 @@ pub(super) fn input_gate(state: &SharedState) -> Result<(), String> {
     let s = state.lock().map_err(|e| e.to_string())?;
     if !s.agent_enabled {
         return Err(forbidden(
-            "agent access is off: turn on Agent access in Settings > Integrations, or set BLOCKWORK_AGENT=1",
+            "agent access is off: turn on Agent access in Settings > Access, or set BLOCKWORK_AGENT=1",
         ));
     }
     if !s.agent_input_allowed {
         return Err(forbidden(
-            "agent input is off: turn on Agent input in Settings > Integrations",
+            "agent input is off: turn on Agent input in Settings > Access",
         ));
     }
     Ok(())
@@ -452,7 +452,7 @@ pub(crate) async fn dispatch_agent(
             // The agent may lower its own gates but never raise them.
             if enabled == Some(true) || input_allowed == Some(true) {
                 return Err(forbidden(
-                    "the agent can't turn on its own access: turn it on in Settings > Integrations",
+                    "the agent can't turn on its own access: turn it on in Settings > Access",
                 ));
             }
             let mut st = blockwork_core::config::load_settings();

@@ -381,7 +381,7 @@ fn script_text(root: &Path) -> String {
     let root = root.to_string_lossy().replace('"', "\\\"");
     format!(
         "# Added by Blockwork: lets KWin find Blockwork's background input plugin.\n\
-         # Remove it in Blockwork's Settings > Integrations, or delete this file.\n\
+         # Remove it in Blockwork's Settings > Access, or delete this file.\n\
          export QT_PLUGIN_PATH=\"{root}${{QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}}\"\n"
     )
 }
