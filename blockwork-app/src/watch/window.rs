@@ -42,8 +42,11 @@ fn run(shared_state: SharedState, app: AppHandle) {
             for mac in scheduled_run::live_macros(&s) {
                 let env = variable_env(mac);
                 for strand in &mac.strands {
-                    let Some(InstructionKind::WhenWindow { pattern, by, focused }) =
-                        strand.instructions.first().map(|i| &i.kind)
+                    let Some(InstructionKind::WhenWindow {
+                        pattern,
+                        by,
+                        focused,
+                    }) = strand.instructions.first().map(|i| &i.kind)
                     else {
                         continue;
                     };

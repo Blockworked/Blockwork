@@ -405,13 +405,20 @@ fn observation_failure_replaces_an_older_result_with_a_readable_status() {
             Arc::clone(&vars),
         );
         let vars = vars.lock().unwrap();
-        assert_eq!(vars.get("status"), Some(&Evaluated::Text("providerError".into())));
+        assert_eq!(
+            vars.get("status"),
+            Some(&Evaluated::Text("providerError".into()))
+        );
         let Some(Evaluated::Structured(blockstitch_core::value::StructuredValue::Record(record))) =
             vars.get("observation")
         else {
             panic!("expected a failure record");
         };
-        let expected = if side.is_some() { "Detector image side" } else { "Observation times" };
+        let expected = if side.is_some() {
+            "Detector image side"
+        } else {
+            "Observation times"
+        };
         assert!(record["reason"].as_str().unwrap().starts_with(expected));
     }
 }
