@@ -34,7 +34,7 @@ impl RunReport {
             && count_event("file_published") == 1
             && count_mark("request_commit") == 1
             && self.file.verified_content;
-        let mut require = |ok, message| {
+        let mut require = |ok: bool, message| {
             if !ok {
                 self.failures.push(message);
             }

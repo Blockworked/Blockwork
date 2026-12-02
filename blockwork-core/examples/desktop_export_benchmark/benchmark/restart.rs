@@ -517,7 +517,7 @@ fn exercise(binary: &Path, dir: &Path, case: Case) -> Result<Report> {
     let recovery: Recovery = serde_json::from_slice(&fs::read(dir.join(RECOVERY_REPORT))?)?;
     let final_checkpoint = load_checkpoint(dir)?;
     let mut failures = Vec::new();
-    let mut check = |condition, message| {
+    let mut check = |condition: bool, message| {
         if !condition {
             failures.push(message);
         }
