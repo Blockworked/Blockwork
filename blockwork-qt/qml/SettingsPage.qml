@@ -21,14 +21,14 @@ Item {
     AppDialog {
         id: nightlyConfirmation
         objectName: "nightlyConfirmation"
-        title: qsTr("Switch to Nightly?")
-        acceptText: qsTr("Switch to Nightly")
+        title: qsTr("Switch to Canary?")
+        acceptText: qsTr("Switch to Canary")
         standardButtons: Dialog.Ok | Dialog.Cancel
         Text {
             width: 380
             wrapMode: Text.WordWrap
             color: Theme.text
-            text: qsTr("When you open Nightly, it converts your macros to a newer format. Older Stable releases cannot load the converted macros. Back up your macros before switching.")
+            text: qsTr("When you open Canary, it converts your macros to a newer format. Older Stable releases cannot load the converted macros. Back up your macros before switching.")
         }
         onAccepted: root.invoke("set_update_channel", { channel: "nightly", confirmed: true })
     }
@@ -248,7 +248,7 @@ Item {
                                     id: updateChannel
                                     objectName: "updateChannel"
                                     readonly property int savedIndex: appState.update_channel === "nightly" ? 1 : 0
-                                    model: [qsTr("Stable"), qsTr("Nightly")]
+                                    model: [qsTr("Stable"), qsTr("Canary")]
                                     implicitWidth: 210
                                     Accessible.name: qsTr("Version channel")
                                     enabled: !root.updateBusy

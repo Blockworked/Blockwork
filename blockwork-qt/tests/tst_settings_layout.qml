@@ -64,11 +64,13 @@ Item {
             buttons.find(o => o.text === "Ctrl+Alt+O").clicked();
             compare(scene.calls.pop(), { command: "start_binding_combo_capture", args: { index: 2 } });
         }
-        function test_nightly_selection_requires_confirmation() {
+        function test_canary_selection_requires_confirmation() {
             const page = createTemporaryObject(settingsComponent, scene);
             const channel = findChild(page, "updateChannel");
             const confirmation = findChild(page, "nightlyConfirmation");
             compare(channel.currentIndex, 0);
+            compare(channel.model, ["Stable", "Canary"]);
+            compare(confirmation.title, "Switch to Canary?");
             channel.currentIndex = 1;
             channel.activated(1);
             tryCompare(confirmation, "visible", true);

@@ -57,7 +57,13 @@ Item {
         function test_open_reopen_review_and_disarm() {
             const page = createTemporaryObject(component, scene);
             tryCompare(page, "sampleId", "sample");
-            verify(!findChild(page, "trainerApprove").enabled);
+            const image = findChild(page, "trainerPicture");
+            tryCompare(image, "status", Image.Ready);
+            const approve = findChild(page, "trainerApprove");
+            verify(approve.enabled);
+            approve.clicked();
+            compare(page.sampleId, "sample");
+            compare(page.errorText, "Draw a box around the object before approving this example.");
 
             page.call("detector_windows");
             const arm = findChild(page, "trainerArm");
@@ -70,8 +76,6 @@ Item {
             arm.clicked();
             compare(scene.actions[scene.actions.length - 1].command, "detector_disarm");
 
-            const image = findChild(page, "trainerPicture");
-            tryCompare(image, "status", Image.Ready);
             const draw = findChild(page, "trainerDrawBoxes");
             tryVerify(() => draw.width >= 256 && draw.height >= 256);
             waitForRendering(image);
@@ -82,9 +86,17 @@ Item {
             verify(Math.abs(page.boxes[0].y - 128) <= 2);
             verify(Math.abs(page.boxes[0].width - 256) <= 3);
             verify(Math.abs(page.boxes[0].height - 256) <= 3);
-            const approve = findChild(page, "trainerApprove");
             verify(approve.enabled);
             const drawn = page.boxes;
+            bridge.failure = "Could not save the example.";
+            try {
+                approve.clicked();
+                compare(page.errorText, bridge.failure);
+                compare(page.sampleId, "sample");
+                compare(page.boxes, drawn);
+            } finally {
+                bridge.failure = "";
+            }
             approve.clicked();
             compare(bridge.calls[bridge.calls.length - 1], {
                 command: "detector_review_sample",
@@ -92,6 +104,29 @@ Item {
             });
             // The queue moves on; with nothing left it shows the empty state.
             compare(page.sampleId, "");
+        }
+
+        function test_default_folder_and_review_order() {
+            const page = createTemporaryObject(component, scene);
+            tryCompare(page, "sampleId", "sample");
+            const dialog = findChild(page, "trainerNewProject");
+            dialog.open();
+            findChild(dialog, "trainerProjectLabels").text = "door, sign";
+            dialog.accept();
+            compare(bridge.calls[bridge.calls.length - 1], {
+                command: "detector_open_project", args: { labels: ["door", "sign"] }
+            });
+
+            page.project = Object.assign({}, page.project, {
+                samples: [Object.assign({}, scene.example, { id: "negative", intended_negative: true }), scene.example]
+            });
+            const order = findChild(page, "trainerReviewOrder");
+            order.activated(1);
+            compare(page.sampleId, "sample");
+            order.activated(2);
+            compare(page.sampleId, "negative");
+            order.activated(0);
+            compare(page.shown.map(row => row.id), ["negative", "sample"]);
         }
 
         function test_export_reports_split_counts() {

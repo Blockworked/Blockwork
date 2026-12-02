@@ -161,6 +161,18 @@ fn valid_labels(labels: &[String]) -> bool {
 }
 
 impl Project {
+    pub(crate) fn create_in_default_folder(labels: Vec<String>) -> Result<Self, String> {
+        let parent = blockwork_core::config::config_root()?.join("detector-projects");
+        fs::create_dir_all(&parent)
+            .map_err(|e| format!("Couldn't create the detector projects folder. {e}"))?;
+        let path = parent.join(format!("project-{}", Uuid::new_v4()));
+        fs::create_dir(&path)
+            .map_err(|e| format!("Couldn't create the detector project folder. {e}"))?;
+        Self::create(&path, labels).inspect_err(|_| {
+            let _ = fs::remove_dir(&path);
+        })
+    }
+
     pub(crate) fn create(path: &Path, labels: Vec<String>) -> Result<Self, String> {
         let labels: Vec<_> = labels.into_iter().map(|s| s.trim().to_owned()).collect();
         if !valid_labels(&labels) {

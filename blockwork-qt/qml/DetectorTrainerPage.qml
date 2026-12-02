@@ -29,6 +29,7 @@ Item {
     property var replay: null
     readonly property var replayResult: replay?.samples.find(row => row.id === sampleId) || null
     property string request: ""
+    property var pendingReview: null
     property int loadedRevision: -1
     property bool ready: false
     readonly property int revision: trainer.revision ?? 0
@@ -36,7 +37,14 @@ Item {
     // "queued", "reviewed" or "discarded"
     property string filter: "queued"
     readonly property var allSamples: project?.samples || []
-    readonly property var shown: allSamples.filter(row => row.review === filter)
+    property int reviewOrder: 0
+    readonly property var shown: {
+        const rows = allSamples.filter(row => row.review === filter);
+        if (reviewOrder === 0) return rows;
+        const negativeFirst = reviewOrder === 2;
+        return rows.sort((a, b) => Number(b.intended_negative === negativeFirst)
+            - Number(a.intended_negative === negativeFirst));
+    }
     readonly property int shownIndex: shown.findIndex(row => row.id === sampleId)
     function count(review) { return allSamples.filter(row => row.review === review).length; }
 
@@ -58,6 +66,11 @@ Item {
         sampleId = row?.id || "";
         boxes = row?.boxes.slice() || [];
         selectedBox = -1;
+    }
+
+    function setReviewOrder(order) {
+        reviewOrder = order;
+        selectSample(shown[0]);
     }
 
     function step(delta) {
@@ -125,15 +138,15 @@ Item {
     }
 
     readonly property bool canApprove: !request && !!sample && picture.status === Image.Ready
-        && (!!sample.intended_negative || boxes.length > 0)
 
-    // Reviewing moves on to the next example still in the current list.
     function review(status) {
-        if (!sample) return;
-        const at = shownIndex;
-        const rest = shown.filter(row => row.id !== sampleId);
+        if (request || !sample) return;
+        if (status === "reviewed" && !sample.intended_negative && !boxes.length) {
+            errorText = qsTr("Draw a box around the object before approving this example.");
+            return;
+        }
+        pendingReview = { id: sampleId, status: status, index: shownIndex };
         call("detector_review_sample", { sampleId: sampleId, review: status, boxes: boxes });
-        if (status !== filter) selectSample(rest[Math.min(Math.max(at, 0), rest.length - 1)]);
     }
 
     function removeSelectedBox() {
@@ -152,6 +165,7 @@ Item {
         const right = Math.min(sample.width, Math.ceil(Math.max(x1, x2) * scaleX));
         const bottom = Math.min(sample.height, Math.ceil(Math.max(y1, y2) * scaleY));
         if (right <= left || bottom <= top) return;
+        errorText = "";
         boxes = boxes.concat([{ label: label, x: left, y: top, width: right - left, height: bottom - top }]);
         selectedBox = boxes.length - 1;
     }
@@ -175,6 +189,7 @@ Item {
             root.request = "";
             const error = root.appBridge.replyError;
             if (error) {
+                root.pendingReview = null;
                 root.errorText = error;
                 return;
             }
@@ -184,12 +199,22 @@ Item {
                 if (before !== reply?.path) root.replay = null;
                 root.project = reply;
                 if (root.labelIndex >= (reply?.labels.length || 0)) root.labelIndex = 0;
-                if (before !== reply?.path || !root.sample) {
-                    const queued = (reply?.samples || []).filter(row => row.review === "queued");
-                    root.filter = queued.length || !reply?.samples.length ? "queued" : "reviewed";
+                if (before !== reply?.path) {
+                    const queued = root.count("queued");
+                    root.filter = queued || !root.allSamples.length ? "queued"
+                        : root.count("reviewed") ? "reviewed" : "discarded";
+                    root.selectSample(root.shown[0]);
+                } else if (!root.sample && root.shown.length) {
                     root.selectSample(root.shown[0]);
                 }
                 if (reply && before !== reply.path) Qt.callLater(() => root.call("detector_windows"));
+            } else if (command === "detector_review_sample") {
+                const review = root.pendingReview;
+                root.pendingReview = null;
+                if (review && review.id === root.sampleId && review.status !== root.filter) {
+                    const rest = root.shown.filter(row => row.id !== review.id);
+                    root.selectSample(rest[Math.min(Math.max(review.index, 0), rest.length - 1)]);
+                }
             } else if (command === "detector_export_dataset") {
                 root.notice = qsTr("Exported %1 training, %2 validation and %3 test images to %4.")
                     .arg(reply.images[0]).arg(reply.images[1]).arg(reply.images[2]).arg(reply.folder);
@@ -236,7 +261,10 @@ Item {
         id: folderPicker
         property var labels: null
         title: labels ? qsTr("Choose where to create the detector project") : qsTr("Open detector project folder")
-        onAccepted: root.call("detector_open_project", { path: root.localPath(selectedFolder), labels: labels })
+        onAccepted: {
+            if (labels) newProject.close();
+            root.call("detector_open_project", { path: root.localPath(selectedFolder), labels: labels });
+        }
     }
 
     FolderDialog {
@@ -247,8 +275,10 @@ Item {
 
     AppDialog {
         id: newProject
+        objectName: "trainerNewProject"
+        readonly property var labels: labelsField.text.split(",").map(label => label.trim()).filter(label => label.length)
         title: qsTr("New detector project")
-        acceptText: qsTr("Choose folder...")
+        acceptText: qsTr("Create project")
         standardButtons: Dialog.Ok | Dialog.Cancel
         Column {
             width: 380
@@ -260,16 +290,35 @@ Item {
             }
             StitchTextField {
                 id: labelsField
+                objectName: "trainerProjectLabels"
                 width: parent.width
                 placeholderText: qsTr("Exit sign, door")
-                onAccepted: if (text.trim()) newProject.accept()
+                onAccepted: if (newProject.labels.length) newProject.accept()
+            }
+            RowLayout {
+                width: parent.width
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Save in Blockwork’s detector projects folder.")
+                    color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.WordWrap
+                }
+                StitchButton {
+                    iconName: "folder-open"
+                    text: qsTr("Choose folder...")
+                    enabled: newProject.labels.length > 0
+                    onClicked: {
+                        folderPicker.labels = newProject.labels;
+                        folderPicker.open();
+                    }
+                }
             }
         }
-        onOpened: { labelsField.text = ""; labelsField.forceActiveFocus(); }
-        onAccepted: {
-            folderPicker.labels = labelsField.text.split(",").map(label => label.trim()).filter(label => label.length);
-            if (folderPicker.labels.length) folderPicker.open();
+        onOpened: {
+            labelsField.text = "";
+            standardButton(Dialog.Ok).enabled = Qt.binding(() => labels.length > 0);
+            labelsField.forceActiveFocus();
         }
+        onAccepted: if (labels.length) root.call("detector_open_project", { labels: labels })
     }
 
     AppDialog {
@@ -634,6 +683,16 @@ Item {
                         }
                     }
 
+                    StitchComboBox {
+                        objectName: "trainerReviewOrder"
+                        Layout.fillWidth: true
+                        Accessible.name: qsTr("Review order")
+                        model: [qsTr("Newest first"), qsTr("Examples first"), qsTr("Negatives first")]
+                        currentIndex: root.reviewOrder
+                        enabled: !root.request
+                        onActivated: index => root.setReviewOrder(index)
+                    }
+
                     StitchListView {
                         id: examples
                         objectName: "trainerExamples"
@@ -900,8 +959,9 @@ Item {
                         Layout.fillWidth: true
                         text: root.sample?.intended_negative
                             ? qsTr("Negative example: approve it if the object isn't anywhere in the picture.")
+                            : !root.boxes.length ? qsTr("Draw a box around each object to approve this example.")
                             : root.selectedBox >= 0 ? qsTr("Backspace removes the selected box.")
-                            : qsTr("Drag over each object. Enter approves, X discards, arrow keys move between examples.")
+                            : qsTr("Enter approves, X discards, arrow keys move between examples.")
                         color: Theme.textDim
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12

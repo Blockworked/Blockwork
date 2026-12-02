@@ -102,11 +102,16 @@ impl Backend {
             }
             "detector_project" => detector_trainer::project(&self.state),
             "detector_open_project" => {
-                let path: std::path::PathBuf = arg(&args, "path")?;
+                let path: Option<std::path::PathBuf> = arg(&args, "path")?;
                 let labels = arg(&args, "labels")?;
                 let backend = self.clone();
                 tokio::task::spawn_blocking(move || {
-                    detector_trainer::open_project(&backend.state, &backend.app, &path, labels)
+                    detector_trainer::open_project(
+                        &backend.state,
+                        &backend.app,
+                        path.as_deref(),
+                        labels,
+                    )
                 })
                 .await
                 .map_err(|e| e.to_string())??;

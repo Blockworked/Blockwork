@@ -434,7 +434,7 @@ pub(crate) fn set_update_channel(
             return Ok(());
         }
         if channel == UpdateChannel::Nightly && !confirmed {
-            return Err("Confirm the macro format warning before switching to Nightly".into());
+            return Err("Confirm the macro format warning before switching to Canary".into());
         }
         if matches!(
             s.update_check_state,

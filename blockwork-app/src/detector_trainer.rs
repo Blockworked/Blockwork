@@ -225,12 +225,14 @@ pub(crate) fn project(state: &SharedState) -> Result<Value, String> {
 pub(crate) fn open_project(
     state: &SharedState,
     app: &AppHandle,
-    path: &Path,
+    path: Option<&Path>,
     labels: Option<Vec<String>>,
 ) -> Result<(), String> {
-    let project = match labels {
-        Some(labels) => Project::create(path, labels)?,
-        None => Project::open(path)?,
+    let project = match (path, labels) {
+        (Some(path), Some(labels)) => Project::create(path, labels)?,
+        (Some(path), None) => Project::open(path)?,
+        (None, Some(labels)) => Project::create_in_default_folder(labels)?,
+        (None, None) => return Err("Choose a detector project folder to open.".into()),
     };
     let mut s = state.lock().map_err(|e| e.to_string())?;
     s.trainer.set_project(project);
