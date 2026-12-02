@@ -103,6 +103,17 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Shorten the Windows nightly build path
+        if: runner.os == 'Windows' && inputs.nightly_sha
+        shell: pwsh
+        run: |
+          # MSVC resolves QWindowKit's generated relative includes from the build path.
+          $drive = Split-Path -Qualifier $env:GITHUB_WORKSPACE
+          $build = Join-Path $drive "bw-target"
+          New-Item -ItemType Directory -Path $build -Force | Out-Null
+          New-Item -ItemType Junction -Path target -Target $build | Out-Null
+          "CARGO_TARGET_DIR=$build" >> $env:GITHUB_ENV
+
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
         with:
@@ -310,8 +321,14 @@ jobs:
 
       - name: Install Linux system dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
+          for attempt in 1 2 3; do
+            if sudo apt-get update -qq -o Acquire::Languages=none -o APT::Update::Error-Mode=any; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 15
+          done
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
             pkg-config \
             build-essential \
             curl \
