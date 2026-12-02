@@ -15,6 +15,8 @@ Item {
     // Shared import/export flow (MacroFiles in Main.qml).
     property var macroFiles: null
     property var blockLibrary: null
+    // Completed trace supplied by the local preview harness.
+    property var completedTrace: null
     readonly property var macro: appState.current_macro
     // Preserve metadata identity so block moves do not refresh palette controls.
     readonly property string blockDefinitionsKey: JSON.stringify(root.macro && root.macro.block_defs ? root.macro.block_defs : [])
@@ -761,6 +763,16 @@ Item {
             Layout.fillWidth: true; Layout.preferredHeight: implicitHeight
             entries: root.runLog
             macroId: root.macro ? root.macro.id : ""
+            completedTrace: root.completedTrace
+            traceBlockLabel: id => {
+                const instruction = root.findInstruction(id);
+                if (!instruction) return "";
+                if (instruction.type === "CallBlock" || instruction.type === "BranchCallBlock") {
+                    const definition = root.blockDefById(instruction.block_id);
+                    if (definition) return BlockRegistry.definitionLabel(definition, true);
+                }
+                return root.catalog.help.title(instruction.type);
+            }
             onBlockRequested: blockId => canvas.revealInstruction(blockId)
             onClearRequested: root.invoke("clear_run_log")
         }

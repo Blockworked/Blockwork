@@ -9,6 +9,8 @@ Rectangle {
     id: root
     property var entries: []
     property string macroId: ""
+    property var completedTrace: null
+    property var traceBlockLabel: () => ""
     property bool expanded: false
     property bool allMacros: false
     property real panelHeight: 220
@@ -24,6 +26,10 @@ Rectangle {
     }
     // The log stays shown while the panel slides shut.
     readonly property bool open: expanded || height > stripHeight + 0.5
+    readonly property bool hasTrace: !!macroId && completedTrace?.documentId === macroId
+    property bool showingTrace: false
+    onHasTraceChanged: if (!hasTrace) showingTrace = false
+    onCompletedTraceChanged: showingTrace = false
     color: Theme.panel; border.color: Theme.borderSoft
     clip: true
 
@@ -53,6 +59,7 @@ Rectangle {
     Timer { id: focusClear; interval: 2000; onTriggered: root.focusSeq = -1 }
     function showBlockError(blockId) {
         allMacros = false;
+        showingTrace = false;
         expanded = true;
         for (let i = shown.length - 1; i >= 0; --i) {
             if (shown[i].block_id !== blockId) continue;
@@ -76,6 +83,7 @@ Rectangle {
         return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     }
     function statusText() {
+        if (showingTrace) return qsTr("Completed manual run");
         if (running) return qsTr("Running - %1").arg(elapsed(lastRunEvent.time_ms));
         if (!latest) return qsTr("No activity yet");
         const message = latest.message.split("\n")[0];
@@ -107,9 +115,9 @@ Rectangle {
                 anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8; spacing: 8
                 Rectangle {
                     width: 8; height: 8; radius: 4
-                    color: root.running ? Theme.accent : root.latest && root.latest.level === "Error" ? Theme.danger : Theme.textDim
+                    color: root.showingTrace ? Theme.textDim : root.running ? Theme.accent : root.latest && root.latest.level === "Error" ? Theme.danger : Theme.textDim
                     SequentialAnimation on opacity {
-                        running: root.running && Motion.enabled; loops: Animation.Infinite
+                        running: !root.showingTrace && root.running && Motion.enabled; loops: Animation.Infinite
                         onRunningChanged: if (!running) parent.opacity = 1
                         NumberAnimation { to: 0.3; duration: Motion.dur(600) }
                         NumberAnimation { to: 1; duration: Motion.dur(600) }
@@ -117,23 +125,30 @@ Rectangle {
                 }
                 Text {
                     Layout.fillWidth: true; text: root.statusText(); textFormat: Text.PlainText; elide: Text.ElideRight
-                    color: !root.running && root.latest && root.latest.level === "Error" ? Theme.danger : Theme.textDim; font.pixelSize: 12
+                    color: !root.showingTrace && !root.running && root.latest && root.latest.level === "Error" ? Theme.danger : Theme.textDim; font.pixelSize: 12
                 }
                 Text {
-                    visible: root.recentErrors > 0
+                    visible: !root.showingTrace && root.recentErrors > 0
                     text: qsTr("%n error(s)", "", root.recentErrors); color: Theme.danger; font.pixelSize: 12; font.weight: Font.DemiBold
                 }
                 Row {
                     visible: root.expanded; spacing: 4
                     StitchButton {
-                        text: qsTr("This macro"); implicitHeight: 22; font.pixelSize: 11; primary: !root.allMacros
-                        onClicked: root.allMacros = false
+                        text: qsTr("This macro"); implicitHeight: 22; font.pixelSize: 11; primary: !root.showingTrace && !root.allMacros
+                        onClicked: { root.showingTrace = false; root.allMacros = false; }
                     }
                     StitchButton {
-                        text: qsTr("All"); implicitHeight: 22; font.pixelSize: 11; primary: root.allMacros
-                        onClicked: root.allMacros = true
+                        text: qsTr("All"); implicitHeight: 22; font.pixelSize: 11; primary: !root.showingTrace && root.allMacros
+                        onClicked: { root.showingTrace = false; root.allMacros = true; }
                     }
                     StitchButton {
+                        objectName: "activityTraceTab"
+                        visible: root.hasTrace
+                        text: qsTr("Run trace"); implicitHeight: 22; font.pixelSize: 11; primary: root.showingTrace
+                        onClicked: root.showingTrace = true
+                    }
+                    StitchButton {
+                        visible: !root.showingTrace
                         iconName: "trash"; text: ""; implicitWidth: 22; implicitHeight: 22; enabled: root.entries.length > 0
                         ToolTip.visible: hovered; ToolTip.text: qsTr("Clear the log")
                         onClicked: root.clearRequested()
@@ -147,7 +162,7 @@ Rectangle {
         }
         Rectangle { visible: root.open; Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.borderSoft }
         Item {
-            visible: root.open
+            visible: root.open && !root.showingTrace
             Layout.fillWidth: true; Layout.fillHeight: true
             Text {
                 visible: root.shown.length === 0
@@ -191,6 +206,45 @@ Rectangle {
                             color: row.error ? Theme.danger : row.modelData.event ? Theme.textDim : Theme.text
                         }
                         LucideIcon { visible: row.linked; name: "crosshair"; color: Theme.danger; width: 14; height: 14; Layout.alignment: Qt.AlignTop }
+                    }
+                }
+            }
+        }
+        Item {
+            visible: root.open && root.showingTrace
+            Layout.fillWidth: true; Layout.fillHeight: true
+            Text {
+                visible: traceList.count === 0
+                anchors.centerIn: parent; color: Theme.textDim; font.pixelSize: 12
+                text: qsTr("No explicit errors in the retained trace.")
+            }
+            StitchListView {
+                id: traceList
+                objectName: "activityTraceList"
+                anchors.fill: parent; anchors.margins: 4
+                clip: true; spacing: 4
+                model: root.hasTrace ? root.completedTrace.failures : []
+                delegate: Column {
+                    id: failureGroup
+                    required property var modelData
+                    width: traceList.width
+                    spacing: 2
+                    Rectangle { width: parent.width; height: 1; color: Theme.borderSoft }
+                    Repeater {
+                        model: failureGroup.modelData.callers.concat([failureGroup.modelData.blockId])
+                        delegate: StitchButton {
+                            required property int index
+                            required property string modelData
+                            readonly property bool failure: index === failureGroup.modelData.callers.length
+                            readonly property string blockLabel: root.traceBlockLabel(modelData)
+                            objectName: "traceBlock-" + modelData
+                            iconName: "crosshair"; flat: true; danger: failure
+                            enabled: blockLabel.length > 0
+                            implicitHeight: 24; font.pixelSize: 12
+                            text: failure ? qsTr("Failed block - %1").arg(blockLabel || qsTr("Block removed"))
+                                          : qsTr("Caller %1 - %2").arg(index + 1).arg(blockLabel || qsTr("Block removed"))
+                            onClicked: root.blockRequested(modelData)
+                        }
                     }
                 }
             }
