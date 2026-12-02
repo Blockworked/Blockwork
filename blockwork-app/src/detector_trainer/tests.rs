@@ -867,3 +867,23 @@ fn project_summaries_list_the_folder_and_recent_projects() {
             .any(|row| row.path == fs::canonicalize(&outside).unwrap())
     );
 }
+
+#[test]
+fn project_rename_and_delete_keep_other_files() {
+    let root = TempProject::new();
+    let folder = root.0.join("project");
+    fs::create_dir(&folder).unwrap();
+    Project::create(&folder, vec!["door".into()]).unwrap();
+    fs::write(folder.join("notes.txt"), "keep me").unwrap();
+
+    Project::rename(&folder, "Front doors").unwrap();
+    let rows = Project::summaries_in(&root.0).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].title, "Front doors");
+    assert_eq!(rows[0].name, "project");
+
+    Project::delete(&folder).unwrap();
+    assert!(folder.join("notes.txt").is_file());
+    assert!(!folder.join("detector-project.json").exists());
+    assert!(!folder.join("detector-samples").exists());
+}

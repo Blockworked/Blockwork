@@ -22,6 +22,9 @@ const FORMAT_VERSION: u32 = 1;
 #[derive(Serialize, Deserialize)]
 struct Manifest {
     version: u32,
+    /// Shown in the project list; defaults to the labels for older projects.
+    #[serde(default)]
+    name: String,
     labels: Vec<String>,
     /// Each capture session's split, fixed once assigned so test sessions never move.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -132,6 +135,7 @@ struct SampleView<'a> {
 pub(crate) struct Summary {
     pub(crate) path: PathBuf,
     pub(crate) name: String,
+    pub(crate) title: String,
     pub(crate) labels: Vec<String>,
     pub(crate) samples: usize,
     pub(crate) reviewed: usize,
@@ -162,6 +166,7 @@ fn summarize(path: &Path) -> Summary {
     let invalid = |error: String| Summary {
         path: root.clone(),
         name: name.clone(),
+        title: name.clone(),
         labels: Vec::new(),
         samples: 0,
         reviewed: 0,
@@ -198,9 +203,17 @@ fn summarize(path: &Path) -> Summary {
             }
         }
     }
+    let title = if !manifest.name.trim().is_empty() {
+        manifest.name.trim().to_owned()
+    } else if !manifest.labels.is_empty() {
+        manifest.labels.join(", ")
+    } else {
+        name.clone()
+    };
     Summary {
         path: root,
         name,
+        title,
         labels: manifest.labels,
         samples,
         reviewed,
@@ -289,6 +302,53 @@ impl Project {
         write_json(&file, &recent)
     }
 
+    /// Renames a saved project. The folder keeps its name.
+    pub(crate) fn rename(path: &Path, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+            return Err("Enter a project name up to 80 characters.".into());
+        }
+        let root = fs::canonicalize(path).map_err(|e| format!("Couldn't open the folder. {e}"))?;
+        let manifest_path = root.join(MANIFEST);
+        let mut manifest: Manifest = read_json(&manifest_path)?;
+        manifest.name = name.to_owned();
+        write_json(&manifest_path, &manifest)
+    }
+
+    /// Deletes the project's own files and leaves anything else in the folder.
+    pub(crate) fn delete(path: &Path) -> Result<(), String> {
+        let root = fs::canonicalize(path).map_err(|e| format!("Couldn't open the folder. {e}"))?;
+        let manifest = root.join(MANIFEST);
+        if !manifest.is_file() {
+            return Err("That folder is not a detector project.".into());
+        }
+        let samples = root.join(SAMPLES);
+        if samples.is_dir() {
+            fs::remove_dir_all(&samples)
+                .map_err(|e| format!("Couldn't delete the examples. {e}"))?;
+        }
+        fs::remove_file(&manifest).map_err(|e| format!("Couldn't delete the project file. {e}"))?;
+        let _ = fs::remove_dir(&root);
+        Self::forget(&root);
+        Ok(())
+    }
+
+    fn forget(root: &Path) {
+        let _ = Self::forget_inner(root);
+    }
+
+    fn forget_inner(root: &Path) -> Result<(), String> {
+        let folder = Self::folder()?;
+        let file = folder.join(RECENT);
+        let Ok(bytes) = fs::read(&file) else {
+            return Ok(());
+        };
+        let mut recent: Recent = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let path = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        recent.paths.retain(|known| known != &path);
+        write_json(&file, &recent)
+    }
+
     /// Every saved project, newest first: the default folder plus projects
     /// opened from elsewhere.
     pub(crate) fn summaries() -> Result<Vec<Summary>, String> {
@@ -328,7 +388,7 @@ impl Project {
             }
         });
         let mut rows: Vec<Summary> = roots.iter().map(|path| summarize(path)).collect();
-        rows.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.name.cmp(&b.name)));
+        rows.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.title.cmp(&b.title)));
         Ok(rows)
     }
 
@@ -356,6 +416,7 @@ impl Project {
             .map_err(|e| format!("Couldn't create the samples folder. {e}"))?;
         let manifest = Manifest {
             version: FORMAT_VERSION,
+            name: labels.join(", "),
             labels,
             splits: BTreeMap::new(),
         };
@@ -471,6 +532,7 @@ impl Project {
         }
         let manifest = Manifest {
             version: FORMAT_VERSION,
+            name: self.manifest.name.clone(),
             labels: self.manifest.labels.clone(),
             splits,
         };

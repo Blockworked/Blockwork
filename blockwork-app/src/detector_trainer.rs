@@ -244,23 +244,40 @@ pub(crate) fn open_projects_folder() -> Result<(), String> {
     let folder = Project::folder()?;
     fs::create_dir_all(&folder)
         .map_err(|e| format!("Couldn't create the detector projects folder. {e}"))?;
+    open_in_file_manager(&folder)
+}
+
+/// Opens one project's folder in the system file manager.
+pub(crate) fn show_project_folder(path: &Path) -> Result<(), String> {
+    open_in_file_manager(path)
+}
+
+fn open_in_file_manager(folder: &Path) -> Result<(), String> {
     let mut command = if cfg!(target_os = "windows") {
         let mut command = std::process::Command::new("explorer");
-        command.arg(&folder);
+        command.arg(folder);
         command
     } else if cfg!(target_os = "macos") {
         let mut command = std::process::Command::new("open");
-        command.arg(&folder);
+        command.arg(folder);
         command
     } else {
         let mut command = std::process::Command::new("xdg-open");
-        command.arg(&folder);
+        command.arg(folder);
         command
     };
     command
         .spawn()
-        .map_err(|e| format!("Couldn't open the detector projects folder. {e}"))?;
+        .map_err(|e| format!("Couldn't open the folder. {e}"))?;
     Ok(())
+}
+
+pub(crate) fn rename_project(path: &Path, name: &str) -> Result<(), String> {
+    Project::rename(path, name)
+}
+
+pub(crate) fn delete_project(path: &Path) -> Result<(), String> {
+    Project::delete(path)
 }
 
 /// Returns to the project list without deleting anything.

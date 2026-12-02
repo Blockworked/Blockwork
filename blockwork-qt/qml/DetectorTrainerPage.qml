@@ -39,6 +39,15 @@ Item {
     property string projectsFolder: ""
     property bool projectsLoaded: false
     property bool projectsPending: false
+    property var projectMenuTarget: null
+
+    // Review history, cleared when another project opens.
+    property var undoStack: []
+    property var redoStack: []
+    property var pendingRestore: null
+    property string revealId: ""
+    readonly property bool canUndo: !request && undoStack.length > 0
+    readonly property bool canRedo: !request && redoStack.length > 0
 
     // "queued", "reviewed" or "discarded"
     property string filter: "queued"
@@ -88,7 +97,7 @@ Item {
     }
 
     function projectTitle(row) {
-        return row.labels?.length ? row.labels.join(", ") : row.name || qsTr("Detector project");
+        return row.title || row.name || qsTr("Detector project");
     }
 
     function projectStatus(row) {
@@ -195,8 +204,46 @@ Item {
             errorText = qsTr("Draw a box around the object before approving this example.");
             return;
         }
+        const entry = {
+            id: sampleId,
+            before: { review: sample.review, boxes: sample.boxes.slice() },
+            after: { review: status, boxes: boxes.slice() }
+        };
+        undoStack = undoStack.concat([entry]);
+        redoStack = [];
         pendingReview = { id: sampleId, status: status, index: shownIndex };
         call("detector_review_sample", { sampleId: sampleId, review: status, boxes: boxes });
+    }
+
+    function restoreReview(entry, state, direction) {
+        if (request) return;
+        pendingRestore = { entry: entry, direction: direction };
+        filter = state.review;
+        call("detector_review_sample", { sampleId: entry.id, review: state.review, boxes: state.boxes });
+    }
+
+    function undoReview() {
+        if (!canUndo) return;
+        const entry = undoStack[undoStack.length - 1];
+        restoreReview(entry, entry.before, "undo");
+    }
+
+    function redoReview() {
+        if (!canRedo) return;
+        const entry = redoStack[redoStack.length - 1];
+        restoreReview(entry, entry.after, "redo");
+    }
+
+    function askRename(row) {
+        if (!row) return;
+        renameProject.project = row;
+        renameProject.open();
+    }
+
+    function askDelete(row) {
+        if (!row) return;
+        deleteProject.project = row;
+        deleteProject.open();
     }
 
     function removeSelectedBox() {
@@ -239,14 +286,20 @@ Item {
             root.request = "";
             const error = root.appBridge.replyError;
             if (error) {
+                if (root.pendingReview) root.undoStack = root.undoStack.slice(0, -1);
                 root.pendingReview = null;
+                root.pendingRestore = null;
                 root.errorText = error;
                 return;
             }
             const reply = JSON.parse(root.appBridge.replyJson || "null");
             if (command === "detector_project") {
                 const before = root.project?.path;
-                if (before !== reply?.path) root.replay = null;
+                if (before !== reply?.path) {
+                    root.replay = null;
+                    root.undoStack = [];
+                    root.redoStack = [];
+                }
                 root.project = reply;
                 if (root.labelIndex >= (reply?.labels.length || 0)) root.labelIndex = 0;
                 if (before !== reply?.path) {
@@ -257,6 +310,14 @@ Item {
                 } else if (!root.sample && root.shown.length) {
                     root.selectSample(root.shown[0]);
                 }
+                if (root.revealId) {
+                    const row = root.allSamples.find(sample => sample.id === root.revealId);
+                    if (row) {
+                        root.filter = row.review;
+                        root.selectSample(row);
+                    }
+                    root.revealId = "";
+                }
                 if (reply && before !== reply.path) Qt.callLater(() => root.call("detector_windows"));
                 root.loadProjects();
             } else if (command === "detector_projects") {
@@ -264,11 +325,26 @@ Item {
                 root.projectEntries = reply?.projects || [];
                 root.projectsLoaded = true;
             } else if (command === "detector_review_sample") {
-                const review = root.pendingReview;
-                root.pendingReview = null;
-                if (review && review.id === root.sampleId && review.status !== root.filter) {
-                    const rest = root.shown.filter(row => row.id !== review.id);
-                    root.selectSample(rest[Math.min(Math.max(review.index, 0), rest.length - 1)]);
+                if (root.pendingRestore) {
+                    const restore = root.pendingRestore;
+                    root.pendingRestore = null;
+                    if (restore.direction === "undo") {
+                        root.undoStack = root.undoStack.slice(0, -1);
+                        root.redoStack = root.redoStack.concat([restore.entry]);
+                        root.filter = restore.entry.before.review;
+                    } else {
+                        root.redoStack = root.redoStack.slice(0, -1);
+                        root.undoStack = root.undoStack.concat([restore.entry]);
+                        root.filter = restore.entry.after.review;
+                    }
+                    root.revealId = restore.entry.id;
+                } else {
+                    const review = root.pendingReview;
+                    root.pendingReview = null;
+                    if (review && review.id === root.sampleId && review.status !== root.filter) {
+                        const rest = root.shown.filter(row => row.id !== review.id);
+                        root.selectSample(rest[Math.min(Math.max(review.index, 0), rest.length - 1)]);
+                    }
                 }
             } else if (command === "detector_export_dataset") {
                 root.notice = qsTr("Exported %1 training, %2 validation and %3 test images to %4.")
@@ -280,6 +356,8 @@ Item {
             } else if (command === "detector_install_model") {
                 root.notice = qsTr("Installed as %1. Pick it in the Observe window block's model list.").arg(reply);
                 root.installedModels = (root.installedModels || []).concat([reply]).sort();
+            } else if (command === "detector_rename_project" || command === "detector_delete_project") {
+                root.loadProjects();
             } else if (command === "detector_windows") {
                 root.windows = reply;
                 windowPicker.currentIndex = reply.length ? 0 : -1;
@@ -290,9 +368,19 @@ Item {
         }
     }
 
+    readonly property bool typing: Window.activeFocusItem && Window.activeFocusItem.hasOwnProperty("cursorPosition")
     // Review keys, off while typing in a field or while a dialog is open.
-    readonly property bool keysEnabled: visible && !!sample && !newProject.opened && !modelTest.opened
-        && !(Window.activeFocusItem && Window.activeFocusItem.hasOwnProperty("cursorPosition"))
+    readonly property bool keysEnabled: visible && !!sample && !newProject.opened && !modelTest.opened && !root.typing
+    Shortcut {
+        sequences: [StandardKey.Undo]
+        enabled: root.visible && !root.typing && !renameProject.opened && !deleteProject.opened && root.canUndo
+        onActivated: root.undoReview()
+    }
+    Shortcut {
+        sequences: [StandardKey.Redo]
+        enabled: root.visible && !root.typing && !renameProject.opened && !deleteProject.opened && root.canRedo
+        onActivated: root.redoReview()
+    }
     Shortcut { sequences: ["Return", "Enter", "A"]; enabled: root.keysEnabled && root.canApprove; onActivated: root.review("reviewed") }
     Shortcut { sequences: ["X", "Delete"]; enabled: root.keysEnabled && !root.request; onActivated: root.review("discarded") }
     Shortcut { sequence: "Backspace"; enabled: root.keysEnabled; onActivated: root.removeSelectedBox() }
@@ -327,6 +415,82 @@ Item {
         id: exportPicker
         title: qsTr("Choose an empty folder for the dataset")
         onAccepted: root.call("detector_export_dataset", { path: root.localPath(selectedFolder) })
+    }
+
+    StitchMenu {
+        id: projectActions
+        implicitWidth: 220
+        StitchMenuItem {
+            objectName: "trainerProjectRename"
+            iconName: "pencil"
+            text: qsTr("Rename...")
+            onTriggered: root.askRename(root.projectMenuTarget)
+        }
+        StitchMenuItem {
+            objectName: "trainerProjectReveal"
+            iconName: "folder"
+            text: qsTr("Open file location")
+            onTriggered: if (root.projectMenuTarget) root.call("detector_show_project_folder", { path: root.projectMenuTarget.path })
+        }
+        MenuSeparator {}
+        StitchMenuItem {
+            objectName: "trainerProjectDelete"
+            iconName: "trash"
+            text: qsTr("Delete...")
+            onTriggered: root.askDelete(root.projectMenuTarget)
+        }
+    }
+
+    AppDialog {
+        id: renameProject
+        objectName: "trainerRenameProject"
+        property var project: null
+        title: qsTr("Rename detector project")
+        acceptText: qsTr("Rename")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Column {
+            width: 380
+            spacing: 8
+            Text {
+                width: parent.width
+                text: qsTr("Pick a short name so the project is easy to spot in the list.")
+                color: Theme.textDim
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+            }
+            StitchTextField {
+                id: renameField
+                objectName: "trainerRenameField"
+                width: parent.width
+                placeholderText: qsTr("Exit signs")
+                onAccepted: if (text.trim()) renameProject.accept()
+            }
+        }
+        onOpened: {
+            renameField.text = renameProject.project ? root.projectTitle(renameProject.project) : "";
+            standardButton(Dialog.Ok).enabled = Qt.binding(() => renameField.text.trim().length > 0);
+            renameField.forceActiveFocus();
+        }
+        onAccepted: if (project) root.call("detector_rename_project", { path: project.path, name: renameField.text.trim() })
+    }
+
+    AppDialog {
+        id: deleteProject
+        objectName: "trainerDeleteProject"
+        property var project: null
+        title: qsTr("Delete detector project?")
+        acceptText: qsTr("Delete")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Text {
+            width: 380
+            color: Theme.text
+            font.pixelSize: 14
+            wrapMode: Text.WordWrap
+            text: deleteProject.project
+                ? qsTr("Delete %1 and its examples? This cannot be undone, but other files in the folder stay.").arg(root.projectTitle(deleteProject.project))
+                : ""
+        }
+        onAccepted: if (project) root.call("detector_delete_project", { path: project.path })
     }
 
     AppDialog {
@@ -706,6 +870,19 @@ Item {
                                 enabled: !projectRow.modelData.error && !root.request
                                 onClicked: root.openProject(projectRow.modelData)
                             }
+                            StitchButton {
+                                id: rowMenuButton
+                                objectName: "trainerProjectMenu"
+                                implicitWidth: 32
+                                iconName: "ellipsis"
+                                Accessible.name: qsTr("Project actions")
+                                Layout.alignment: Qt.AlignVCenter
+                                enabled: !root.request
+                                onClicked: {
+                                    root.projectMenuTarget = projectRow.modelData;
+                                    projectActions.popup(rowMenuButton, 0, rowMenuButton.height + 4);
+                                }
+                            }
                         }
                         HoverHandler {
                             id: projectHover
@@ -863,14 +1040,40 @@ Item {
                         }
                     }
 
-                    StitchComboBox {
-                        objectName: "trainerReviewOrder"
+                    RowLayout {
                         Layout.fillWidth: true
-                        Accessible.name: qsTr("Review order")
-                        model: [qsTr("Newest first"), qsTr("Examples first"), qsTr("Negatives first")]
-                        currentIndex: root.reviewOrder
-                        enabled: !root.request
-                        onActivated: index => root.setReviewOrder(index)
+                        spacing: 6
+                        StitchComboBox {
+                            objectName: "trainerReviewOrder"
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Review order")
+                            model: [qsTr("Newest first"), qsTr("Examples first"), qsTr("Negatives first")]
+                            currentIndex: root.reviewOrder
+                            enabled: !root.request
+                            onActivated: index => root.setReviewOrder(index)
+                        }
+                        StitchButton {
+                            objectName: "trainerUndo"
+                            implicitWidth: 32
+                            implicitHeight: 32
+                            iconName: "undo-2"
+                            Accessible.name: qsTr("Undo review")
+                            enabled: root.canUndo
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Undo the last review")
+                            onClicked: root.undoReview()
+                        }
+                        StitchButton {
+                            objectName: "trainerRedo"
+                            implicitWidth: 32
+                            implicitHeight: 32
+                            iconName: "redo-2"
+                            Accessible.name: qsTr("Redo review")
+                            enabled: root.canRedo
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Redo the last review")
+                            onClicked: root.redoReview()
+                        }
                     }
 
                     StitchListView {
@@ -1154,6 +1357,7 @@ Item {
                         onClicked: root.removeSelectedBox()
                     }
                     StitchButton {
+                        objectName: "trainerDiscard"
                         iconName: "x"
                         text: qsTr("Discard")
                         enabled: !root.request && root.sample?.review !== "discarded"

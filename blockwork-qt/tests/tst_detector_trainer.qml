@@ -208,5 +208,63 @@ Item {
                 bridge.answers = saved;
             }
         }
+
+        function test_project_actions_rename_and_delete() {
+            const saved = bridge.answers;
+            bridge.answers = Object.assign({}, saved, {
+                detector_project: null,
+                detector_projects: {
+                    folder: "/home/fixture/.config/Blockwork/detector-projects",
+                    projects: [{
+                        path: "/fixtures/saved-project", name: "project-1234", title: "Exit signs",
+                        labels: ["exit sign"], samples: 3, reviewed: 1, modified: 1700000000000, error: null
+                    }]
+                }
+            });
+            try {
+                const page = createTemporaryObject(component, scene);
+                tryCompare(page, "projectsLoaded", true);
+                const rename = findChild(page, "trainerRenameProject");
+                rename.project = page.projectEntries[0];
+                rename.open();
+                const field = findChild(rename, "trainerRenameField");
+                tryCompare(field, "text", "Exit signs");
+                field.text = "Doors";
+                rename.accept();
+                const renamed = bridge.calls.filter(call => call.command === "detector_rename_project").pop();
+                compare(renamed.args.name, "Doors");
+                compare(renamed.args.path, "/fixtures/saved-project");
+                const remove = findChild(page, "trainerDeleteProject");
+                remove.project = page.projectEntries[0];
+                remove.open();
+                remove.accept();
+                const removed = bridge.calls.filter(call => call.command === "detector_delete_project").pop();
+                compare(removed.args.path, "/fixtures/saved-project");
+            } finally {
+                bridge.answers = saved;
+            }
+        }
+
+        function test_undo_and_redo_reviews() {
+            const page = createTemporaryObject(component, scene);
+            tryCompare(page, "sampleId", "sample");
+            findChild(page, "trainerDiscard").clicked();
+            compare(bridge.calls[bridge.calls.length - 1].args.review, "discarded");
+            tryCompare(page, "canUndo", true);
+            findChild(page, "trainerUndo").clicked();
+            compare(bridge.calls[bridge.calls.length - 1], {
+                command: "detector_review_sample",
+                args: { sampleId: "sample", review: "queued", boxes: [] }
+            });
+            tryCompare(page, "canRedo", true);
+            tryCompare(page, "canUndo", false);
+            findChild(page, "trainerRedo").clicked();
+            compare(bridge.calls[bridge.calls.length - 1], {
+                command: "detector_review_sample",
+                args: { sampleId: "sample", review: "discarded", boxes: [] }
+            });
+            tryCompare(page, "canUndo", true);
+            tryCompare(page, "canRedo", false);
+        }
     }
 }

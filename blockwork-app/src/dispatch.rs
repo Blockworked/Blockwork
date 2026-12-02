@@ -110,6 +110,28 @@ impl Backend {
                     .map_err(|e| e.to_string())??;
                 Ok(Value::Null)
             }
+            "detector_rename_project" => {
+                let path: std::path::PathBuf = arg(&args, "path")?;
+                let name: String = arg(&args, "name")?;
+                tokio::task::spawn_blocking(move || detector_trainer::rename_project(&path, &name))
+                    .await
+                    .map_err(|e| e.to_string())??;
+                Ok(Value::Null)
+            }
+            "detector_show_project_folder" => {
+                let path: std::path::PathBuf = arg(&args, "path")?;
+                tokio::task::spawn_blocking(move || detector_trainer::show_project_folder(&path))
+                    .await
+                    .map_err(|e| e.to_string())??;
+                Ok(Value::Null)
+            }
+            "detector_delete_project" => {
+                let path: std::path::PathBuf = arg(&args, "path")?;
+                tokio::task::spawn_blocking(move || detector_trainer::delete_project(&path))
+                    .await
+                    .map_err(|e| e.to_string())??;
+                Ok(Value::Null)
+            }
             "detector_close_project" => {
                 detector_trainer::close_project(&self.state, &self.app)?;
                 Ok(Value::Null)
