@@ -392,7 +392,7 @@ fn tree(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
 }
 
 #[tokio::test]
-async fn export_keeps_each_session_in_one_split_and_repeats_exactly() {
+async fn export_splits_examples_by_time_and_repeats_exactly() {
     let root = TempProject::new();
     let folder = root.0.join("project");
     fs::create_dir(&folder).unwrap();
@@ -426,22 +426,24 @@ async fn export_keeps_each_session_in_one_split_and_repeats_exactly() {
     let out = root.0.join("dataset");
     fs::create_dir(&out).unwrap();
     let summary = call(&backend, "detector_export_dataset", json!({ "path": out })).await;
-    assert_eq!(summary["images"], json!([6, 2, 2]));
-    assert_eq!(summary["sessions"], json!([3, 1, 1]));
+    // Ten reviewed examples: the newest one is test, the one before it val.
+    assert_eq!(summary["images"], json!([8, 1, 1]));
     assert_eq!(
         (summary["negatives"].clone(), summary["boxes"].clone()),
         (json!(5), json!(5))
     );
 
     let data = call(&backend, "detector_project", json!({})).await;
-    let splits = &data["splits"];
+    let splits = data["splits"].as_object().unwrap();
+    assert_eq!(splits.len(), 10);
     assert_eq!(
-        *splits,
-        json!({
-            "session-0": "test", "session-1": "val", "session-2": "train",
-            "session-3": "train", "session-4": "train"
-        })
+        splits.values().filter(|split| **split == "train").count(),
+        8
     );
+    assert_eq!(splits.values().filter(|split| **split == "val").count(), 1);
+    assert_eq!(splits.values().filter(|split| **split == "test").count(), 1);
+    assert!(splits.get(&queued).is_none());
+    assert!(splits.get(&discarded).is_none());
 
     let first = tree(&out);
     assert_eq!(first.len(), 10 * 2 + 2);
@@ -449,14 +451,15 @@ async fn export_keeps_each_session_in_one_split_and_repeats_exactly() {
     for record in manifest["samples"].as_array().unwrap() {
         let id = record["id"].as_str().unwrap();
         let split = record["split"].as_str().unwrap();
-        assert_eq!(splits[record["session"].as_str().unwrap()], split);
+        assert_eq!(splits[id], split);
         assert!(first.contains_key(&PathBuf::from(format!("images/{split}/{id}.png"))));
         assert_ne!(id, queued);
         assert_ne!(id, discarded);
     }
-    let positive = &positives[4];
+    let positive = &positives[0];
+    let positive_split = splits[positive.as_str()].as_str().unwrap();
     assert_eq!(
-        first[&PathBuf::from(format!("labels/test/{positive}.txt"))],
+        first[&PathBuf::from(format!("labels/{positive_split}/{positive}.txt"))],
         b"1 0.500000 0.500000 0.500000 0.500000\n"
     );
     let negatives = manifest["samples"]
@@ -481,7 +484,7 @@ async fn export_keeps_each_session_in_one_split_and_repeats_exactly() {
         .find(|s| s["id"] == positive.as_str())
         .unwrap();
     assert_eq!(
-        first[&PathBuf::from(format!("images/test/{positive}.png"))],
+        first[&PathBuf::from(format!("images/{positive_split}/{positive}.png"))],
         fs::read(saved["image_path"].as_str().unwrap()).unwrap()
     );
     let yaml = String::from_utf8(first[Path::new("data.yaml")].clone()).unwrap();
@@ -504,9 +507,9 @@ async fn export_keeps_each_session_in_one_split_and_repeats_exactly() {
     call(&backend, "detector_export_dataset", json!({ "path": out })).await;
     assert_eq!(tree(&out), first);
 
-    // A new session gets its own split and the old assignments stay.
+    // The newest example becomes test; splits are keyed by example, not session.
     let mut reopened = Project::open(&folder).unwrap();
-    add(
+    let newest = add(
         &mut reopened,
         &session(5),
         5,
@@ -524,14 +527,21 @@ async fn export_keeps_each_session_in_one_split_and_repeats_exactly() {
     )
     .await;
     let data = call(&backend, "detector_project", json!({})).await;
-    assert_eq!(data["splits"]["session-0"], "test");
-    assert_eq!(data["splits"]["session-1"], "val");
-    assert_eq!(data["splits"]["session-5"], "train");
-    assert!(data["splits"].get("session-9").is_none());
+    let splits = data["splits"].as_object().unwrap();
+    let sample_ids: Vec<&str> = data["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|sample| sample["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(splits.len(), 11);
+    assert!(splits.keys().all(|id| sample_ids.contains(&id.as_str())));
+    assert!(splits.get("session-0").is_none());
+    assert_eq!(splits[&newest], "test");
 }
 
 #[tokio::test]
-async fn export_needs_a_session_for_every_split() {
+async fn export_needs_three_reviewed_examples() {
     let root = TempProject::new();
     let mut project = Project::create(&root.0, vec!["door".into()]).unwrap();
     add(
@@ -558,7 +568,7 @@ async fn export_needs_a_session_for_every_split() {
         .dispatch("detector_export_dataset", json!({ "path": out }))
         .await
         .unwrap_err();
-    assert!(error.contains("three capture sessions"), "{error}");
+    assert!(error.contains("at least three examples"), "{error}");
     assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
     assert!(!backend.state.lock().unwrap().trainer.busy);
 }
@@ -624,9 +634,22 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
     fs::create_dir_all(&folder).unwrap();
     fs::create_dir_all(&models).unwrap();
     let mut project = Project::create(&folder, vec!["target".into(), "door".into()]).unwrap();
+    // Thirty reviewed examples make the newest three the test split.
+    for index in 0..9 {
+        for offset in 0..3 {
+            add(
+                &mut project,
+                &session(index),
+                30 + offset,
+                false,
+                Review::Reviewed,
+                vec![door()],
+            );
+        }
+    }
     let test_positive = add(
         &mut project,
-        &session(0),
+        &session(9),
         10,
         false,
         Review::Reviewed,
@@ -634,7 +657,7 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
     );
     add(
         &mut project,
-        &session(0),
+        &session(9),
         11,
         false,
         Review::Reviewed,
@@ -642,23 +665,13 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
     );
     add(
         &mut project,
-        &session(0),
+        &session(9),
         100,
         true,
         Review::Reviewed,
         vec![],
     );
-    add(&mut project, &session(0), 12, false, Review::Queued, vec![]);
-    for index in 1..3 {
-        add(
-            &mut project,
-            &session(index),
-            30,
-            false,
-            Review::Reviewed,
-            vec![door()],
-        );
-    }
+    add(&mut project, &session(9), 12, false, Review::Queued, vec![]);
     let backend = Backend::for_tests(root.0.join("config"));
     {
         let mut s = backend.state.lock().unwrap();
@@ -813,14 +826,16 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
 async fn replay_refuses_models_without_the_project_labels() {
     let root = TempProject::new();
     let mut project = Project::create(&root.0, vec!["exit sign".into()]).unwrap();
-    add(
-        &mut project,
-        &session(0),
-        10,
-        true,
-        Review::Reviewed,
-        vec![],
-    );
+    for index in 0..3 {
+        add(
+            &mut project,
+            &session(index),
+            10,
+            true,
+            Review::Reviewed,
+            vec![],
+        );
+    }
     let backend = Backend::for_tests(root.0.join("config"));
     {
         let mut s = backend.state.lock().unwrap();

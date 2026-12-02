@@ -74,21 +74,13 @@ Item {
     readonly property int shownIndex: shown.findIndex(row => row.id === sampleId)
     function count(review) { return allSamples.filter(row => row.review === review).length; }
 
-    // Examples share a split per capture session, so count the sessions.
-    readonly property int reviewedSessions: {
-        const ids = [];
-        for (const row of allSamples) {
-            if (row.review === "reviewed" && !ids.includes(row.session.id)) ids.push(row.session.id);
-        }
-        return ids.length;
-    }
-
     function nextStepText() {
         const queued = root.count("queued");
         if (queued === 1) return qsTr("1 example left to review. Approve it with the object boxed, or discard it.");
         if (queued > 1) return qsTr("%1 examples left to review. Approve the ones with the object boxed, discard the rest.").arg(queued);
         if (!root.count("reviewed")) return qsTr("Approve examples with a box around each object, or negatives without boxes, to build the dataset.");
-        if (root.reviewedSessions < 3) return qsTr("Approve examples from at least three capture sessions so each split gets one. You have %1.").arg(root.reviewedSessions);
+        const reviewed = root.count("reviewed");
+        if (reviewed < 3) return qsTr("Approve at least three examples so the dataset can have training, validation and test images. You have %1.").arg(reviewed);
         if (!root.exported) return qsTr("Every example is reviewed. Train a detector and Blockwork exports the dataset for you, then test the model here.");
         return qsTr("Dataset exported. Train and export an ONNX model, then test it here before installing.");
     }
@@ -196,16 +188,9 @@ Item {
             + encodeURI(path.replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\?/g, "%3F");
     }
 
-    function splitName(split) {
-        return split === "train" ? qsTr("training split") : split === "val" ? qsTr("validation split")
-            : split === "test" ? qsTr("test split") : "";
-    }
-
     function sampleStatus(row) {
-        const status = row.review === "reviewed" ? qsTr("Reviewed") : row.review === "discarded"
+        return row.review === "reviewed" ? qsTr("Reviewed") : row.review === "discarded"
             ? qsTr("Discarded") : row.intended_negative ? qsTr("Queued negative") : qsTr("Queued example");
-        const split = row.review === "reviewed" ? splitName(project?.splits?.[row.session.id]) : "";
-        return split ? qsTr("%1, %2").arg(status).arg(split) : status;
     }
 
     function sampleTitle(row) {
@@ -605,7 +590,7 @@ Item {
             spacing: 8
             Text {
                 width: parent.width
-                text: qsTr("Boxes using this label change too. The project keeps its examples and splits.")
+                text: qsTr("Boxes using this label change too. The project keeps its examples.")
                 color: Theme.textDim
                 font.pixelSize: 13
                 wrapMode: Text.WordWrap
@@ -1186,12 +1171,15 @@ Item {
                         primary: true
                         iconName: "play"
                         text: qsTr("Start training")
-                        enabled: epochsField.acceptableInput && !root.request && !root.trainingPolling && !trainModel.working
+                        enabled: root.count("reviewed") >= 3 && epochsField.acceptableInput
+                            && !root.request && !root.trainingPolling && !trainModel.working
                         onClicked: root.startTraining()
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: qsTr("Blockwork exports the reviewed examples for you. 320 px and 50 epochs is a good first run.")
+                        text: root.count("reviewed") < 3
+                            ? qsTr("Approve at least three examples before training.")
+                            : qsTr("Blockwork exports the reviewed examples for you. 320 px and 50 epochs is a good first run.")
                         color: Theme.textDim
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
@@ -1823,6 +1811,7 @@ Item {
                         iconName: "package"
                         text: qsTr("Export dataset")
                         enabled: !root.request && !root.trainer.busy && !root.trainingRunning
+                            && root.count("reviewed") >= 3
                         onClicked: root.call("detector_export_dataset", {})
                     }
                     StitchButton {

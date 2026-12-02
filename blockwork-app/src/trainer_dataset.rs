@@ -1,4 +1,4 @@
-//! Exports reviewed examples as a YOLO dataset, split by capture session.
+//! Exports reviewed examples as a YOLO dataset, split by capture time.
 
 use crate::trainer_project::{Project, Review, Split};
 use serde::Serialize;
@@ -21,7 +21,6 @@ struct Entry {
 pub(crate) struct Plan {
     labels: Vec<String>,
     entries: Vec<Entry>,
-    sessions: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -29,7 +28,6 @@ pub(crate) struct Summary {
     pub(crate) folder: PathBuf,
     /// Images per split, in train, val, test order.
     pub(crate) images: [usize; 3],
-    pub(crate) sessions: [usize; 3],
     pub(crate) negatives: usize,
     pub(crate) boxes: usize,
 }
@@ -37,16 +35,19 @@ pub(crate) struct Summary {
 /// Reviewed examples only. Call [`Project::assign_splits`] first.
 pub(crate) fn plan(project: &Project) -> Result<Plan, String> {
     let labels = project.labels();
-    let mut entries = Vec::new();
-    let mut sessions = Vec::new();
-    for sample in project
+    let reviewed = project
         .samples()
         .iter()
-        .filter(|s| s.review == Review::Reviewed)
-    {
+        .filter(|sample| sample.review == Review::Reviewed)
+        .collect::<Vec<_>>();
+    if reviewed.len() < 3 {
+        return Err("Approve at least three examples so the dataset can have training, validation and test images.".into());
+    }
+    let mut entries = Vec::new();
+    for sample in reviewed {
         let split = project
-            .split_of(&sample.session.id)
-            .ok_or("Some sessions have no split yet. Export again.")?;
+            .split_of(sample)
+            .ok_or("Some examples have no split yet. Export again.")?;
         let (w, h) = (f64::from(sample.width), f64::from(sample.height));
         let mut lines = String::new();
         for b in &sample.boxes {
@@ -61,17 +62,6 @@ pub(crate) fn plan(project: &Project) -> Result<Plan, String> {
                 f64::from(b.width) / w,
                 f64::from(b.height) / h,
             );
-        }
-        if !sessions
-            .iter()
-            .any(|s: &serde_json::Value| s["id"] == sample.session.id)
-        {
-            sessions.push(json!({
-                "id": sample.session.id,
-                "split": split,
-                "app": sample.session.window.app,
-                "armed_at": sample.session.armed_at,
-            }));
         }
         entries.push(Entry {
             id: sample.id.clone(),
@@ -93,16 +83,10 @@ pub(crate) fn plan(project: &Project) -> Result<Plan, String> {
         });
     }
     entries.sort_by(|a, b| a.split.cmp(&b.split).then(a.id.cmp(&b.id)));
-    sessions.sort_by(|a, b| {
-        a["split"]
-            .as_str()
-            .cmp(&b["split"].as_str())
-            .then(a["id"].as_str().cmp(&b["id"].as_str()))
-    });
     for split in Split::ALL {
-        if !entries.iter().any(|e| e.split == split) {
+        if !entries.iter().any(|entry| entry.split == split) {
             return Err(format!(
-                "The {} split has no reviewed examples: review examples from at least three capture sessions (disarm and arm again to start a new session).",
+                "The {} split has no reviewed examples. Approve at least three examples before training.",
                 split.name()
             ));
         }
@@ -110,7 +94,6 @@ pub(crate) fn plan(project: &Project) -> Result<Plan, String> {
     Ok(Plan {
         labels: labels.to_vec(),
         entries,
-        sessions,
     })
 }
 
@@ -161,7 +144,6 @@ fn write_into(plan: &Plan, folder: &Path) -> Result<Summary, String> {
     let mut summary = Summary {
         folder: folder.to_path_buf(),
         images: [0; 3],
-        sessions: [0; 3],
         negatives: 0,
         boxes: 0,
     };
@@ -182,14 +164,6 @@ fn write_into(plan: &Plan, folder: &Path) -> Result<Summary, String> {
         summary.boxes += entry.labels.lines().count();
         summary.negatives += usize::from(entry.labels.is_empty());
     }
-    for session in &plan.sessions {
-        if let Some(split) = Split::ALL
-            .into_iter()
-            .find(|s| session["split"] == s.name())
-        {
-            summary.sessions[split as usize] += 1;
-        }
-    }
     let quote = |text: &str| serde_json::to_string(text).unwrap_or_default();
     let mut yaml = format!(
         "# Exported by Blockwork's detector trainer. Each capture session is in one split only.\n\
@@ -206,7 +180,11 @@ fn write_into(plan: &Plan, folder: &Path) -> Result<Summary, String> {
     let manifest = json!({
         "format": 1,
         "labels": plan.labels,
-        "sessions": plan.sessions,
+        "splits": {
+            "train": summary.images[Split::Train as usize],
+            "val": summary.images[Split::Val as usize],
+            "test": summary.images[Split::Test as usize],
+        },
         "samples": records,
     });
     let bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;

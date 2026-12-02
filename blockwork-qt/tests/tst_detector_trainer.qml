@@ -132,16 +132,15 @@ Item {
         function test_export_reports_split_counts() {
             const page = createTemporaryObject(component, scene);
             tryCompare(page, "sampleId", "sample");
+            page.project = Object.assign({}, page.project, {
+                samples: ["a", "b", "c"].map(id => Object.assign({}, scene.example, { id: id, review: "reviewed" }))
+            });
             const exportButton = findChild(page, "trainerExport");
             verify(exportButton.visible && exportButton.enabled);
             page.call("detector_export_dataset", { path: "/fixtures/dataset" });
             compare(bridge.calls[bridge.calls.length - 1].command, "detector_export_dataset");
             compare(page.notice, "Exported 6 training, 2 validation and 2 test images to /fixtures/dataset.");
-            page.project = Object.assign({}, page.project, {
-                splits: { first: "test" },
-                samples: [Object.assign({}, scene.example, { review: "reviewed" })]
-            });
-            compare(page.sampleStatus(page.project.samples[0]), "Reviewed, test split");
+            compare(page.sampleStatus(page.project.samples[0]), "Reviewed");
             page.appState = { detector_trainer: { busy: true, revision: 1 }, hotkey_bindings: [] };
             verify(!exportButton.enabled);
         }
@@ -297,6 +296,9 @@ Item {
                 verify(!!bridge.calls.find(call => call.command === "detector_training_setup"));
                 dialog.close();
 
+                page.project = Object.assign({}, page.project, {
+                    samples: ["a", "b", "c"].map(id => Object.assign({}, scene.example, { id: id, review: "reviewed" }))
+                });
                 bridge.answers = Object.assign({}, saved, {
                     detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: null },
                     detector_training_remove: 123456789

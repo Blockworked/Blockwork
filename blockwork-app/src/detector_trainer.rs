@@ -556,9 +556,7 @@ pub(crate) fn replay(
         let cases: Vec<Case> = project
             .samples()
             .iter()
-            .filter(|s| {
-                s.review == Review::Reviewed && project.split_of(&s.session.id) == Some(Split::Test)
-            })
+            .filter(|s| s.review == Review::Reviewed && project.split_of(s) == Some(Split::Test))
             .map(|s| Case {
                 id: s.id.clone(),
                 image: project.image_path(s),

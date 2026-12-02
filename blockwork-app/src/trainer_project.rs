@@ -26,7 +26,7 @@ struct Manifest {
     #[serde(default)]
     name: String,
     labels: Vec<String>,
-    /// Each capture session's split, fixed once assigned so test sessions never move.
+    /// Each reviewed example's split, from the last export.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     splits: BTreeMap<String, Split>,
 }
@@ -50,24 +50,16 @@ impl Split {
         }
     }
 
-    /// The first three sessions seed test, val and train; later ones go
-    /// where the 60/20/20 share is furthest behind.
-    fn next(counts: [usize; 3]) -> Split {
-        for split in [Split::Test, Split::Val, Split::Train] {
-            if counts[split as usize] == 0 {
-                return split;
-            }
+    /// The newest examples become test, the ones before them validation.
+    /// Returns counts for train and val; the rest go to test.
+    fn counts(total: usize) -> (usize, usize) {
+        if total < 3 {
+            return (total, 0);
         }
-        let total = counts.iter().sum::<usize>() as f64 + 1.0;
-        let shares = [0.6, 0.2, 0.2];
-        let deficit = |s: Split| shares[s as usize] * total - counts[s as usize] as f64;
-        Split::ALL.into_iter().fold(Split::Train, |best, s| {
-            if deficit(s) > deficit(best) + 1e-9 {
-                s
-            } else {
-                best
-            }
-        })
+        let tenth = ((total as f64 * 0.1).round() as usize).max(1);
+        let test = tenth.min(total - 2);
+        let val = tenth.min(total - test - 1);
+        (total - test - val, val)
     }
 }
 
@@ -566,32 +558,33 @@ impl Project {
         self.root.join(SAMPLES).join(&sample.id).join(IMAGE)
     }
 
-    pub(crate) fn split_of(&self, session: &str) -> Option<Split> {
-        self.manifest.splits.get(session).copied()
+    pub(crate) fn split_of(&self, sample: &Sample) -> Option<Split> {
+        self.manifest.splits.get(&sample.id).copied()
     }
 
-    /// Gives every session with reviewed examples a split, in capture order,
-    /// and saves new assignments. Earlier assignments never change.
+    /// Splits reviewed examples by capture time: the newest tenth is test,
+    /// the tenth before it validation, and the rest train.
     pub(crate) fn assign_splits(&mut self) -> Result<(), String> {
-        let mut sessions: Vec<&Session> = self
+        let mut reviewed: Vec<&Sample> = self
             .samples
             .iter()
-            .filter(|s| s.review == Review::Reviewed)
-            .map(|s| &s.session)
-            .filter(|s| !self.manifest.splits.contains_key(&s.id))
+            .filter(|sample| sample.review == Review::Reviewed)
             .collect();
-        sessions.sort_by(|a, b| a.armed_at.cmp(&b.armed_at).then(a.id.cmp(&b.id)));
-        sessions.dedup_by(|a, b| a.id == b.id);
-        if sessions.is_empty() {
-            return Ok(());
+        reviewed.sort_by(|a, b| a.captured_at.cmp(&b.captured_at).then(a.id.cmp(&b.id)));
+        let (train, val) = Split::counts(reviewed.len());
+        let mut splits = BTreeMap::new();
+        for (index, sample) in reviewed.into_iter().enumerate() {
+            let split = if index < train {
+                Split::Train
+            } else if index < train + val {
+                Split::Val
+            } else {
+                Split::Test
+            };
+            splits.insert(sample.id.clone(), split);
         }
-        let mut splits = self.manifest.splits.clone();
-        for session in sessions {
-            let mut counts = [0; 3];
-            for split in splits.values() {
-                counts[*split as usize] += 1;
-            }
-            splits.insert(session.id.clone(), Split::next(counts));
+        if splits == self.manifest.splits {
+            return Ok(());
         }
         let manifest = Manifest {
             version: FORMAT_VERSION,
