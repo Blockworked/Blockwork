@@ -505,15 +505,7 @@ Item {
                     onClicked: root.invoke("close_detector_trainer")
                 }
                 Text { text: qsTr("Detector trainer"); color: Theme.text; font.pixelSize: 17; font.weight: Font.Bold }
-                Text {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 4
-                    text: root.project ? root.project.path.split(/[\\/]/).filter(p => p).pop() : ""
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    color: Theme.textDim
-                    font.pixelSize: 14
-                }
+                Item { Layout.fillWidth: true }
                 StitchButton {
                     id: testButton
                     visible: !!root.project
@@ -583,6 +575,12 @@ Item {
                         }
                     }
                     StitchButton {
+                        iconName: "folder-open"
+                        text: qsTr("Open project...")
+                        enabled: !root.request
+                        onClicked: { folderPicker.labels = null; folderPicker.open(); }
+                    }
+                    StitchButton {
                         objectName: "trainerNewProjectButton"
                         primary: true
                         iconName: "plus"
@@ -619,11 +617,25 @@ Item {
                             ToolTip.text: root.projectsFolder
                         }
                         StitchButton {
-                            text: qsTr("Open folder")
+                            implicitWidth: 32
+                            iconName: "folder-open"
+                            Accessible.name: qsTr("Open projects folder")
                             enabled: !!root.projectsFolder && !root.request
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Open the projects folder")
                             onClicked: root.openProjectsFolder()
                         }
                     }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: !!root.errorText
+                    text: root.errorText
+                    color: Theme.danger
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
                 }
 
                 StitchListView {
@@ -639,22 +651,25 @@ Item {
                         id: projectRow
                         required property var modelData
                         width: ListView.view.width
-                        height: 64
-                        radius: Theme.radius
-                        color: projectHover.hovered && !modelData.error ? Theme.hover : Theme.panel
-                        border.color: Theme.borderSoft
+                        implicitHeight: rowContent.implicitHeight + 24
+                        radius: 8
+                        color: projectHover.hovered && !modelData.error ? Theme.hover : Theme.panelRaised
+                        border.color: projectHover.hovered && !modelData.error ? Theme.border : Theme.borderSoft
                         RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 10
+                            id: rowContent
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 12
                             spacing: 10
                             Column {
                                 Layout.fillWidth: true
-                                spacing: 2
+                                spacing: 3
                                 Text {
                                     width: parent.width
                                     text: root.projectTitle(projectRow.modelData)
                                     color: projectRow.modelData.error ? Theme.danger : Theme.text
-                                    font.pixelSize: 14; font.weight: Font.DemiBold
+                                    font.pixelSize: 15; font.weight: Font.DemiBold
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                 }
@@ -669,7 +684,7 @@ Item {
                                     width: parent.width
                                     visible: text.length > 0
                                     text: [root.projectWhen(projectRow.modelData), projectRow.modelData.path]
-                                        .filter(part => part).join("  ")
+                                        .filter(part => part).join("   ")
                                     color: Theme.textDim; font.pixelSize: 11
                                     textFormat: Text.PlainText
                                     elide: Text.ElideMiddle
@@ -678,6 +693,7 @@ Item {
                             StitchButton {
                                 objectName: "trainerProjectOpen"
                                 text: qsTr("Open")
+                                Layout.alignment: Qt.AlignVCenter
                                 enabled: !projectRow.modelData.error && !root.request
                                 onClicked: root.openProject(projectRow.modelData)
                             }
@@ -709,27 +725,6 @@ Item {
                             text: qsTr("A new project collects screenshots here. Draw a box around the object in each one, approve it, then export the dataset to train a model.")
                             color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.WordWrap
                         }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    StitchButton {
-                        iconName: "folder-open"
-                        text: qsTr("Open project folder...")
-                        enabled: !root.request
-                        onClicked: { folderPicker.labels = null; folderPicker.open(); }
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        visible: !!root.errorText
-                        text: root.errorText
-                        color: Theme.danger
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
-                        horizontalAlignment: Text.AlignRight
                     }
                 }
             }
