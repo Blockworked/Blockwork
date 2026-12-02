@@ -74,8 +74,11 @@ fn shortcut_target(bytes: &[u8]) -> Option<String> {
         let start = info.checked_add(offset)?;
         let units: Vec<u16> = bytes
             .get(start..)?
-            .chunks_exact(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
             .take_while(|&u| u != 0)
             .collect();
         Some(String::from_utf16_lossy(&units))

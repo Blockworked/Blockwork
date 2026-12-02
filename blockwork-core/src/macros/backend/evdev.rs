@@ -317,20 +317,12 @@ fn key_click_events(key: KeyCode, needs_shift: bool, was_held: bool) -> Vec<Inpu
     events
 }
 
+#[derive(Default)]
 pub struct EvdevBackend {
     /// Names of the keys and buttons this backend pressed and hasn't released,
     /// so a stuck input is visible instead of guessed at.
     held_keys: Vec<String>,
     held_buttons: Vec<String>,
-}
-
-impl Default for EvdevBackend {
-    fn default() -> Self {
-        EvdevBackend {
-            held_keys: Vec::new(),
-            held_buttons: Vec::new(),
-        }
-    }
 }
 
 impl EvdevBackend {

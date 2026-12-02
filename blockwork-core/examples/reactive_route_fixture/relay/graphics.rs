@@ -139,7 +139,7 @@ impl View {
                 let color = if y < 58 {
                     PANEL
                 } else if in_carriage {
-                    if x < 72 || x > 90 {
+                    if !(72..=90).contains(&x) {
                         [187, 97, 53, 255]
                     } else {
                         [216, 151, 80, 255]

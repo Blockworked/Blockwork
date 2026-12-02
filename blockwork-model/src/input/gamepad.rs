@@ -85,6 +85,30 @@ pub fn above_threshold(previous: bool, value: f64, threshold: f64) -> bool {
         magnitude >= threshold
     }
 }
+
+/// A full logical virtual-controller state. Y is positive upward; triggers are 0..1023.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct GamepadState {
+    pub buttons: std::collections::BTreeSet<GamepadButton>,
+    pub left_x: i16,
+    pub left_y: i16,
+    pub right_x: i16,
+    pub right_y: i16,
+    pub left_trigger: u16,
+    pub right_trigger: u16,
+}
+impl GamepadState {
+    pub fn validate(&self) -> Result<(), String> {
+        if [self.left_x, self.left_y, self.right_x, self.right_y].contains(&i16::MIN)
+            || self.left_trigger > 1023
+            || self.right_trigger > 1023
+        {
+            return Err("Virtual controller state is outside its normalized range".into());
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,28 +135,5 @@ mod tests {
         assert!(deadzone(0.1201, 0.12) < 0.001);
         assert_eq!(deadzone(2.0, 0.12), 1.0);
         assert_eq!(deadzone(0.5, 5.0), deadzone(0.5, 0.95));
-    }
-}
-
-/// A full logical virtual-controller state. Y is positive upward; triggers are 0..1023.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-pub struct GamepadState {
-    pub buttons: std::collections::BTreeSet<GamepadButton>,
-    pub left_x: i16,
-    pub left_y: i16,
-    pub right_x: i16,
-    pub right_y: i16,
-    pub left_trigger: u16,
-    pub right_trigger: u16,
-}
-impl GamepadState {
-    pub fn validate(&self) -> Result<(), String> {
-        if [self.left_x, self.left_y, self.right_x, self.right_y].contains(&i16::MIN)
-            || self.left_trigger > 1023
-            || self.right_trigger > 1023
-        {
-            return Err("Virtual controller state is outside its normalized range".into());
-        }
-        Ok(())
     }
 }

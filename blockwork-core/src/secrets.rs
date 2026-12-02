@@ -589,7 +589,7 @@ mod tests {
                 .contains("no secret named")
         );
         set("api token", "tok-12345").unwrap();
-        assert!(names().contains(&"api token".to_string()));
+        assert!(names().iter().any(|name| name == "api token"));
         assert_eq!(get("api token").unwrap(), "tok-12345");
         assert_eq!(
             redact("Authorization: tok-12345!"),
@@ -598,7 +598,7 @@ mod tests {
         assert!(contains_secret("x tok-12345"));
         assert!(!contains_secret("nothing here"));
         delete("api token").unwrap();
-        assert!(!names().contains(&"api token".to_string()));
+        assert!(!names().iter().any(|name| name == "api token"));
         assert!(get("api token").is_err());
     }
 }

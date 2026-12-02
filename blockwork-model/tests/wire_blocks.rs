@@ -103,7 +103,7 @@ fn variable_dropdowns_match_the_backend_refs() {
         for field in fields {
             if let Some(name) = block[field].as_str() {
                 assert!(
-                    refs.contains(&name.to_string()),
+                    refs.iter().any(|reference| reference == name),
                     "{ty}.{field} is not a variable the backend renames"
                 );
             }

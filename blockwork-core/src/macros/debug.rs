@@ -198,29 +198,8 @@ fn snapshot(
     }
 }
 
-/// Called before each block. Waits while the macro is paused or the block
-/// has a breakpoint, until resumed, stepped or `stopped`. Returns how long
-/// it waited, so the strand's wait pacing can skip the pause.
-pub(crate) fn checkpoint(
-    macro_id: &str,
-    block_id: &str,
-    stopped: &dyn Fn() -> bool,
-    variables: &VariableStore,
-    lists: &ListStore,
-    params: &HashMap<String, Evaluated>,
-) -> Duration {
-    checkpoint_held(
-        macro_id,
-        block_id,
-        stopped,
-        variables,
-        lists,
-        params,
-        &|_| {},
-    )
-}
-
-/// [`checkpoint`], telling `held` when the strand starts and stops waiting.
+/// Wait for a paused macro or breakpoint, reporting when the strand starts and
+/// stops waiting. Returns the pause length so runner pacing can skip it.
 pub(crate) fn checkpoint_held(
     macro_id: &str,
     block_id: &str,
@@ -302,6 +281,25 @@ mod tests {
             assert!(Instant::now() < deadline, "timed out");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    fn checkpoint(
+        macro_id: &str,
+        block_id: &str,
+        stopped: &dyn Fn() -> bool,
+        variables: &VariableStore,
+        lists: &ListStore,
+        params: &HashMap<String, Evaluated>,
+    ) -> Duration {
+        checkpoint_held(
+            macro_id,
+            block_id,
+            stopped,
+            variables,
+            lists,
+            params,
+            &|_| {},
+        )
     }
 
     // One test: the state is process-wide.

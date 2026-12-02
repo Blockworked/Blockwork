@@ -251,19 +251,23 @@ fn timed_pulses_observe_then_apply_and_release_each_control() {
         guard_observation: true,
     };
 
-    assert!(run(
-        pad(),
-        vec![
-            observation(),
-            button(50.0),
-            observation(),
-            trigger(50.0),
-            observation(),
-            stick,
-        ],
-        Some(1500.0),
-        None,
-    ));
+    assert!(
+        run(
+            pad(),
+            vec![
+                observation(),
+                button(50.0),
+                observation(),
+                trigger(50.0),
+                observation(),
+                stick,
+            ],
+            Some(1500.0),
+            None,
+        ),
+        "{:#?}",
+        blockwork_core::run_log::snapshot(),
+    );
     assert_eq!(
         *states.lock().unwrap(),
         [
@@ -367,7 +371,10 @@ fn timed_pulses_observe_then_apply_and_release_each_control() {
         Some(1500.0),
         None,
     ));
-    assert_eq!(*states.lock().unwrap(), [neutral.clone()]);
+    assert_eq!(
+        states.lock().unwrap().as_slice(),
+        std::slice::from_ref(&neutral)
+    );
 
     // The keep-held blocks still combine states in their strand's lease.
     states.lock().unwrap().clear();

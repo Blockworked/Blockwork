@@ -158,6 +158,8 @@ fn focus_of<'a>(events: &'a [TargetEvent], title: &str) -> Option<&'a WindowFocu
         .find(|focus| focus.title == title)
 }
 
+// The field widths vary by platform.
+#[allow(clippy::unnecessary_cast)]
 fn clock_us(clock: libc::clockid_t) -> i64 {
     let mut time = libc::timespec {
         tv_sec: 0,
@@ -190,7 +192,7 @@ impl ClockAnchor {
         }
     }
 
-    fn from_unix_ms(self, time: i64) -> i64 {
+    fn unix_ms_to_monotonic_us(self, time: i64) -> i64 {
         self.mono_us + time * 1000 - self.unix_us
     }
 

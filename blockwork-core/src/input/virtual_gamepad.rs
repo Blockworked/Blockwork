@@ -795,7 +795,10 @@ mod tests {
             ..GamepadState::default()
         };
         lease.set_until(held.clone(), command_end).unwrap();
-        assert_eq!(states.lock().unwrap().as_slice(), &[held.clone()]);
+        assert_eq!(
+            states.lock().unwrap().as_slice(),
+            std::slice::from_ref(&held)
+        );
         while lease.neutral_status() != NeutralStatus::Acknowledged {
             assert!(Instant::now() < deadline + Duration::from_millis(100));
             std::thread::sleep(Duration::from_millis(2));
@@ -913,7 +916,10 @@ mod tests {
         );
         drop(lease);
         assert!(Lease::acquire(backend.clone(), Arc::new(|| false)).is_err());
-        assert_eq!(states.lock().unwrap().as_slice(), &[held.clone()]);
+        assert_eq!(
+            states.lock().unwrap().as_slice(),
+            std::slice::from_ref(&held)
+        );
         fail_reset.store(false, Ordering::Relaxed);
         assert_eq!(Lease::recover_faulted(), Some(NeutralStatus::Acknowledged));
         assert_eq!(

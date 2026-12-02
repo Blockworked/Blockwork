@@ -358,11 +358,12 @@ impl RunReport {
             self.macro_log
                 .iter()
                 .find(|entry| entry.message == name)
-                .map(|entry| self.start.from_unix_ms(entry.time_ms))
+                .map(|entry| self.start.unix_ms_to_monotonic_us(entry.time_ms))
         };
         let target = |name| event_time(&self.events, name);
         let focused = |title| {
-            focus_of(&self.events, title).map(|focus| self.start.from_unix_ms(focus.kwin_unix_ms))
+            focus_of(&self.events, title)
+                .map(|focus| self.start.unix_ms_to_monotonic_us(focus.kwin_unix_ms))
         };
         let mut duration = |name, start: Option<i64>, end: Option<i64>| {
             if let Some((start, end)) = start.zip(end) {
@@ -385,7 +386,7 @@ impl RunReport {
                         .message
                         .starts_with("Handled error: Expected foreground window")
                 })
-                .map(|entry| self.start.from_unix_ms(entry.time_ms)),
+                .map(|entry| self.start.unix_ms_to_monotonic_us(entry.time_ms)),
         );
         let guard_start = self
             .guarded

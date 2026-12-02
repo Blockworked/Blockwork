@@ -48,7 +48,7 @@ impl GuardReport {
                     entry
                         .message
                         .strip_prefix(prefix)
-                        .map(|detail| (detail, clock.from_unix_ms(entry.time_ms)))
+                        .map(|detail| (detail, clock.unix_ms_to_monotonic_us(entry.time_ms)))
                 })
         };
         let (identity, bound_mono_us) = match sample("Native button bound: ") {

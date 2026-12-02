@@ -140,12 +140,14 @@ fn receipt(pad: &GamepadState) -> Value {
     })
 }
 
+type RestoreGamepadState = Box<dyn FnOnce(&mut GamepadState) + Send + 'static>;
+
 /// Sets a control, then (for a hold) sleeps and undoes it.
 async fn change_and_maybe_restore(
     state: &SharedState,
     hold: u64,
     set: impl FnOnce(&mut GamepadState) + Send + 'static,
-    restore: Option<Box<dyn FnOnce(&mut GamepadState) + Send + 'static>>,
+    restore: Option<RestoreGamepadState>,
 ) -> Result<Value, String> {
     let shared = state.clone();
     let (mut pad, generation) = blocking(move || apply(&shared, None, set)).await?;
@@ -226,7 +228,7 @@ pub(crate) async fn dispatch(state: &SharedState, cmd: &str, args: Value) -> Res
                 GamepadStick::Left => (p.left_x, p.left_y) = (x, y),
                 GamepadStick::Right => (p.right_x, p.right_y) = (x, y),
             };
-            let restore: Option<Box<dyn FnOnce(&mut GamepadState) + Send>> =
+            let restore: Option<RestoreGamepadState> =
                 (hold > 0).then(|| Box::new(move |p: &mut GamepadState| set_stick(p, 0, 0)) as _);
             change_and_maybe_restore(state, hold, move |p| set_stick(p, x, y), restore).await
         }
@@ -242,7 +244,7 @@ pub(crate) async fn dispatch(state: &SharedState, cmd: &str, args: Value) -> Res
                     p.right_trigger = v;
                 }
             };
-            let restore: Option<Box<dyn FnOnce(&mut GamepadState) + Send>> =
+            let restore: Option<RestoreGamepadState> =
                 (hold > 0).then(|| Box::new(move |p: &mut GamepadState| set_trigger(p, 0)) as _);
             change_and_maybe_restore(state, hold, move |p| set_trigger(p, amount), restore).await
         }

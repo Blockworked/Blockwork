@@ -471,7 +471,7 @@ fn canvas_marks_show_a_strand_the_debugger_holds() {
         worker.join().unwrap();
         paused
     });
-    assert_eq!(paused.paused_ids, [held_id.clone()]);
+    assert_eq!(paused.paused_ids.as_slice(), std::slice::from_ref(&held_id));
     assert_eq!(paused.running_ids, [held_id]);
     assert_eq!(marks(), Default::default(), "the strand ran on and ended");
 }
