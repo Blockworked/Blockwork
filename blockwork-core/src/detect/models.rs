@@ -84,9 +84,10 @@ fn catalog_in(dir: &Path) -> Vec<ModelEntry> {
         .collect();
     for id in have {
         if !KNOWN.iter().any(|k| k.id == id) {
+            let about = about_in(dir, &id).unwrap_or_else(|| "A model file you added".into());
             rows.push(ModelEntry {
                 id,
-                about: "A model file you added".into(),
+                about,
                 installed: true,
                 downloadable: false,
                 megabytes: None,
@@ -94,6 +95,22 @@ fn catalog_in(dir: &Path) -> Vec<ModelEntry> {
         }
     }
     rows
+}
+
+/// The description an installed model's `<id>.json` gives, if any.
+fn about_in(dir: &Path, id: &str) -> Option<String> {
+    let text = std::fs::read(dir.join(format!("{id}.json"))).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&text).ok()?;
+    if let Some(about) = value.get("about").and_then(|a| a.as_str()) {
+        return Some(about.to_string());
+    }
+    let labels: Vec<&str> = value
+        .get("labels")?
+        .as_array()?
+        .iter()
+        .filter_map(|l| l.as_str())
+        .collect();
+    (!labels.is_empty()).then(|| format!("Finds {}", labels.join(", ")))
 }
 
 /// Downloads a known model (the caller has the user's consent) and returns its id.

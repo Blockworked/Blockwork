@@ -38,9 +38,17 @@ trait Source: Send + Sync {
 
 struct DesktopSource;
 
+fn is_blockwork(app: &str) -> bool {
+    let app = app.to_ascii_lowercase();
+    app == "blockwork" || app.starts_with("com.blockworked.blockwork")
+}
+
 impl Source for DesktopSource {
     fn list(&self) -> Result<Vec<CaptureWindow>, String> {
-        window::list_capture_windows()
+        // Capturing Blockwork itself just records the trainer.
+        let mut windows = window::list_capture_windows()?;
+        windows.retain(|w| !is_blockwork(&w.app));
+        Ok(windows)
     }
 
     fn state(&self, window: &WindowRef) -> Result<CaptureWindowState, String> {

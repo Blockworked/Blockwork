@@ -181,17 +181,18 @@ Popup {
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
-        StitchButton {
-            objectName: "browseCommunityMacros"
-            Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10; Layout.topMargin: 6
-            iconName: "globe"; text: qsTr("Browse Community")
-            onClicked: { root.close(); root.browseCommunityRequested(); }
-        }
         RowLayout {
             Layout.fillWidth: true; Layout.margins: 10; spacing: 6
             StitchButton { iconName: "plus"; text: qsTr("New"); implicitHeight: 32; onClicked: { root.newRequested(); root.close(); } }
             StitchButton { iconName: "sparkles"; text: qsTr("Template"); implicitHeight: 32; onClicked: { root.close(); root.templateRequested(); } }
             Item { Layout.fillWidth: true }
+            StitchButton {
+                objectName: "browseCommunityMacros"
+                iconName: "globe"; implicitHeight: 32; implicitWidth: 32
+                Accessible.name: qsTr("Browse Community macros")
+                ToolTip.visible: hovered; ToolTip.delay: 400; ToolTip.text: qsTr("Browse Community macros")
+                onClicked: { root.close(); root.browseCommunityRequested(); }
+            }
             StitchButton { iconName: "download"; text: qsTr("Import..."); implicitHeight: 32; onClicked: { root.close(); root.importRequested(); } }
         }
     }

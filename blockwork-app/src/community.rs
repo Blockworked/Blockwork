@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 /// Where the token is kept, in the keyring or, failing that, a file.
 const TOKEN_NAME: &str = "community-library-token";
 const TOKEN_FILE: &str = "community-account.json";
+const CANARY_SITE: &str = "https://community.canary.blockworked.com";
 /// How long the browser has to come back with a sign-in.
 const SIGN_IN_WAIT: Duration = Duration::from_secs(10 * 60);
 const MAX_RESPONSE: u64 = 8 * 1024 * 1024;
@@ -33,9 +34,38 @@ pub(crate) fn site() -> String {
             return url.to_string();
         }
     }
+    if canary() {
+        return CANARY_SITE.to_string();
+    }
     blockwork_core::block_packs::DEFAULT_INDEX
         .trim_end_matches("/index.json")
         .to_string()
+}
+
+/// Whether Settings points the app at the canary site.
+pub(crate) fn canary() -> bool {
+    !cfg!(test) && blockwork_core::config::load_settings().community_canary == Some(true)
+}
+
+/// The sign-in is kept per site, so canary never signs the real account out.
+fn token_name() -> String {
+    if canary() {
+        format!("{TOKEN_NAME}-canary")
+    } else {
+        TOKEN_NAME.into()
+    }
+}
+
+/// Switches between the real and canary sites, then reloads what each keeps.
+pub(crate) fn set_canary(
+    state: &SharedState,
+    app: &AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    blockwork_core::config::update_settings(|s| s.community_canary = Some(enabled));
+    with(|c| *c = Cache::default());
+    changed(state, app);
+    crate::block_library::refresh(state, app).map(|_| ())
 }
 
 /// The built-in library's index: the community site's.
@@ -80,6 +110,7 @@ pub(crate) struct TaskDto {
 #[derive(Serialize, Clone, Default)]
 pub(crate) struct CommunityDto {
     pub(crate) site: String,
+    pub(crate) canary: bool,
     pub(crate) signed_in: bool,
     pub(crate) user: UserDto,
     /// The page the browser was sent to, while a sign-in waits.
@@ -133,6 +164,7 @@ pub(crate) fn changed(state: &SharedState, app: &AppHandle) {
 pub(crate) fn dto() -> CommunityDto {
     with(|c| CommunityDto {
         site: site(),
+        canary: canary(),
         signed_in: c.account.is_some(),
         user: c
             .account
@@ -155,9 +187,13 @@ fn account_file() -> Option<std::path::PathBuf> {
     if cfg!(test) {
         return None;
     }
-    blockwork_core::config::config_root()
-        .ok()
-        .map(|root| root.join(TOKEN_FILE))
+    blockwork_core::config::config_root().ok().map(|root| {
+        root.join(if canary() {
+            "community-account-canary.json"
+        } else {
+            TOKEN_FILE
+        })
+    })
 }
 
 /// The name and picture are kept in a file; the token in the keyring when
@@ -166,7 +202,7 @@ fn load_account() -> Option<Account> {
     let text = std::fs::read_to_string(account_file()?).ok()?;
     let mut account: Account = serde_json::from_str(&text).ok()?;
     if account.token.is_empty() {
-        account.token = blockwork_core::secrets::load_private(TOKEN_NAME)
+        account.token = blockwork_core::secrets::load_private(&token_name())
             .ok()
             .flatten()?;
     }
@@ -176,12 +212,12 @@ fn load_account() -> Option<Account> {
 fn save_account(account: Option<&Account>) {
     let Some(path) = account_file() else { return };
     let Some(account) = account else {
-        let _ = blockwork_core::secrets::remove_private(TOKEN_NAME);
+        let _ = blockwork_core::secrets::remove_private(&token_name());
         let _ = std::fs::remove_file(path);
         return;
     };
     let mut saved = account.clone();
-    if blockwork_core::secrets::store_private(TOKEN_NAME, &account.token).is_ok() {
+    if blockwork_core::secrets::store_private(&token_name(), &account.token).is_ok() {
         saved.token.clear();
     }
     let Ok(text) = serde_json::to_string_pretty(&saved) else {
@@ -244,6 +280,12 @@ pub(crate) fn call(
         with(|c| c.account = None);
         save_account(None);
         return Err("You've been signed out of the community library. Sign in again".into());
+    }
+    if status == 401 && !signed {
+        // Older sites answer unknown API paths with a sign-in request.
+        return Err(
+            "The Community site doesn't offer this yet: try again after the site updates".into(),
+        );
     }
     if status >= 400 {
         return Err(value

@@ -50,12 +50,26 @@ AppDialog {
             }
         }
         Text { visible: modelDialog.busy; text: qsTr("Downloading..."); color: Theme.textDim; font.pixelSize: 12 }
-        StitchButton { text: qsTr("Add a .onnx file..."); iconName: "folder-open"; enabled: !modelDialog.busy; onClicked: modelFile.open() }
+        Row {
+            spacing: 8
+            StitchButton {
+                objectName: "browseCommunityModels"
+                text: qsTr("Browse Community models"); iconName: "globe"; enabled: !modelDialog.busy
+                onClicked: communityModels.openBrowser()
+            }
+            StitchButton { text: qsTr("Add a .onnx file..."); iconName: "folder-open"; enabled: !modelDialog.busy; onClicked: modelFile.open() }
+        }
         Text { text: qsTr("Or a detector on this computer"); color: Theme.text; font.pixelSize: 12 }
         RowLayout { width: parent.width; spacing: 8
             StitchTextField { id: localUrl; Layout.fillWidth: true; placeholderText: modelDialog.page.catalog.defaultDetector; onAccepted: useUrl.clicked() }
             StitchButton { id: useUrl; text: qsTr("Use"); enabled: localUrl.text.trim().length > 0; onClicked: modelDialog.use(localUrl.text.trim()) }
         }
+    }
+    CommunityCatalogDialog {
+        id: communityModels
+        kind: "model"
+        daemonCall: (command, args, done, fail) => modelDialog.page.daemonCall(command, args, (result, error) => error ? fail(error) : done(result))
+        onInstalled: id => modelDialog.use(id)
     }
     FileDialog {
         id: modelFile; title: qsTr("Add a detection model"); fileMode: FileDialog.OpenFile

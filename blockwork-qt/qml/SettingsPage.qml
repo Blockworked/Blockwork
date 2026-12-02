@@ -328,6 +328,15 @@ Item {
                         }
                         SettingsSection {
                             SettingsRow { first: true; title: qsTr("Block library") }
+                            SettingsRow {
+                                title: qsTr("Use the canary Community site")
+                                detail: qsTr("Try in-development Community features from community.canary.blockworked.com. It has its own accounts and listings.")
+                                StitchSwitch {
+                                    objectName: "communityCanary"
+                                    checked: appState.community ? appState.community.canary === true : false
+                                    onToggled: checked => root.invoke("set_community_canary", { enabled: checked })
+                                }
+                            }
                             Repeater {
                                 model: appState.block_library ? appState.block_library.sources : []
                                 delegate: RowLayout {

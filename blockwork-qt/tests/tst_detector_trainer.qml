@@ -66,7 +66,7 @@ Item {
             compare(bridge.calls[bridge.calls.length - 1], { command: "detector_arm", args: { windowId: "fixture" } });
 
             page.appState = { detector_trainer: { armed: scene.windowData, revision: 1 }, hotkey_bindings: [] };
-            compare(arm.text, "Disarm");
+            compare(arm.text, "Stop capturing");
             arm.clicked();
             compare(scene.actions[scene.actions.length - 1].command, "detector_disarm");
 
@@ -84,11 +84,14 @@ Item {
             verify(Math.abs(page.boxes[0].height - 256) <= 3);
             const approve = findChild(page, "trainerApprove");
             verify(approve.enabled);
+            const drawn = page.boxes;
             approve.clicked();
             compare(bridge.calls[bridge.calls.length - 1], {
                 command: "detector_review_sample",
-                args: { sampleId: "sample", review: "reviewed", boxes: page.boxes }
+                args: { sampleId: "sample", review: "reviewed", boxes: drawn }
             });
+            // The queue moves on; with nothing left it shows the empty state.
+            compare(page.sampleId, "");
         }
 
         function test_export_reports_split_counts() {
@@ -111,6 +114,8 @@ Item {
         function test_replay_shows_results_and_installs_a_passing_model() {
             const page = createTemporaryObject(component, scene);
             tryCompare(page, "sampleId", "sample");
+            tryCompare(page, "request", "");
+            page.openModelTest();
             tryVerify(() => !!page.installedModels);
             compare(page.installedModels, ["doors"]);
             const replay = findChild(page, "trainerReplay");

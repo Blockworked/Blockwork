@@ -566,61 +566,7 @@ async fn export_needs_a_session_for_every_split() {
 /// A tiny YOLO-shaped ONNX file: a constant `[1, 5, 2]` output for a 32 px
 /// input labelled `door`. On a 40x20 frame anchor 0 lands exactly on [`door`].
 fn fixture_onnx(path: &Path) {
-    use prost::Message;
-    use tract_onnx::pb::{self, tensor_shape_proto::dimension::Value as Dim, type_proto};
-    let tensor = |dims: &[i64]| pb::TypeProto {
-        value: Some(type_proto::Value::TensorType(type_proto::Tensor {
-            elem_type: 1,
-            shape: Some(pb::TensorShapeProto {
-                dim: dims
-                    .iter()
-                    .map(|d| pb::tensor_shape_proto::Dimension {
-                        value: Some(Dim::DimValue(*d)),
-                        ..Default::default()
-                    })
-                    .collect(),
-            }),
-        })),
-        ..Default::default()
-    };
-    let value = |name: &str, dims: &[i64]| pb::ValueInfoProto {
-        name: name.into(),
-        r#type: Some(tensor(dims)),
-        ..Default::default()
-    };
-    let model = pb::ModelProto {
-        ir_version: 8,
-        opset_import: vec![pb::OperatorSetIdProto {
-            domain: String::new(),
-            version: 13,
-        }],
-        metadata_props: vec![pb::StringStringEntryProto {
-            key: "names".into(),
-            value: "{0: 'door'}".into(),
-        }],
-        graph: Some(pb::GraphProto {
-            name: "fixture".into(),
-            node: vec![pb::NodeProto {
-                input: vec!["boxes".into()],
-                output: vec!["output0".into()],
-                op_type: "Identity".into(),
-                ..Default::default()
-            }],
-            // Channels first: cx, cy, w, h, door score for two anchors.
-            initializer: vec![pb::TensorProto {
-                name: "boxes".into(),
-                dims: vec![1, 5, 2],
-                data_type: 1,
-                float_data: vec![16.0, 4.0, 16.0, 12.0, 16.0, 4.0, 8.0, 4.0, 0.9, 0.3],
-                ..Default::default()
-            }],
-            input: vec![value("images", &[1, 3, 32, 32])],
-            output: vec![value("output0", &[1, 5, 2])],
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    fs::write(path, model.encode_to_vec()).unwrap();
+    fs::write(path, crate::test_models::yolo_onnx(&["door"])).unwrap();
 }
 
 struct Stub;

@@ -49,6 +49,14 @@ impl OnnxDetector {
         Ok(OnnxDetector { plan, size, labels })
     }
 
+    /// Drops a cached model so a file replaced at `path` loads fresh.
+    pub fn forget(path: &Path) {
+        let mut cache = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(cache) = cache.as_mut() {
+            cache.remove(path);
+        }
+    }
+
     /// Class names from the model's metadata, in class order.
     pub fn labels(&self) -> &[String] {
         &self.labels

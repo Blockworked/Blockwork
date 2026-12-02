@@ -89,7 +89,7 @@ Item {
         }
     }
 
-    CommunityMacrosDialog {
+    CommunityCatalogDialog {
         id: communityMacros
         daemonCall: root.daemonCall
     }

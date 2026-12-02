@@ -11,6 +11,7 @@ pub(crate) mod browser_bridge;
 pub(crate) mod commands;
 pub(crate) mod community;
 mod community_macros;
+mod community_models;
 mod detector_trainer;
 pub(crate) mod diagnostics;
 mod dispatch;
@@ -22,6 +23,8 @@ pub(crate) mod scheduled_run;
 pub(crate) mod screen_pick;
 pub(crate) mod state;
 pub(crate) mod templates;
+#[cfg(test)]
+mod test_models;
 mod trainer_dataset;
 mod trainer_project;
 mod trainer_replay;

@@ -5,6 +5,8 @@ import QtQuick.Layouts
 import com.blockworked.Blockstitch 1.0
 import com.blockworked.Blockwork 1.0
 
+// Collects screenshots of a window, labels them in a review queue, then
+// exports a dataset and tests trained models on the held-out split.
 Item {
     id: root
     required property var appState
@@ -19,6 +21,7 @@ Item {
     readonly property var sample: project?.samples.find(row => row.id === sampleId) || null
     property var boxes: []
     property int selectedBox: -1
+    property int labelIndex: 0
     property string errorText: ""
     property string notice: ""
     property var installedModels: null
@@ -29,6 +32,13 @@ Item {
     property int loadedRevision: -1
     property bool ready: false
     readonly property int revision: trainer.revision ?? 0
+
+    // "queued", "reviewed" or "discarded"
+    property string filter: "queued"
+    readonly property var allSamples: project?.samples || []
+    readonly property var shown: allSamples.filter(row => row.review === filter)
+    readonly property int shownIndex: shown.findIndex(row => row.id === sampleId)
+    function count(review) { return allSamples.filter(row => row.review === review).length; }
 
     function call(command, args) {
         if (request) return;
@@ -50,6 +60,17 @@ Item {
         selectedBox = -1;
     }
 
+    function step(delta) {
+        if (!shown.length) return;
+        const at = shownIndex < 0 ? 0 : Math.max(0, Math.min(shown.length - 1, shownIndex + delta));
+        selectSample(shown[at]);
+    }
+
+    function showFilter(review) {
+        filter = review;
+        if (!sample || sample.review !== review) selectSample(shown[0]);
+    }
+
     function shortcut(type) {
         return (appState.hotkey_bindings || []).find(binding => binding.action.type === type)?.combo_display || "";
     }
@@ -59,8 +80,8 @@ Item {
     }
 
     function windowLabel(window) {
-        return qsTr("%1 (%2) at %3, %4").arg(window.title || qsTr("Untitled")).arg(window.app)
-            .arg(Math.round(window.x)).arg(Math.round(window.y));
+        const title = window.title || qsTr("Untitled");
+        return window.app && window.app !== title ? qsTr("%1 - %2").arg(title).arg(window.app) : title;
     }
 
     function localPath(url) {
@@ -85,6 +106,13 @@ Item {
         return split ? qsTr("%1, %2").arg(status).arg(split) : status;
     }
 
+    function sampleTitle(row) {
+        const kind = row.intended_negative ? qsTr("Negative") : row.boxes.length
+            ? (row.boxes.length === 1 ? qsTr("1 box") : qsTr("%1 boxes").arg(row.boxes.length)) : qsTr("Example");
+        const time = row.captured_at ? Qt.formatTime(new Date(row.captured_at), Locale.ShortFormat) : "";
+        return time ? qsTr("%1, %2").arg(kind).arg(time) : kind;
+    }
+
     function percent(share) {
         return share === null || share === undefined ? qsTr("none") : qsTr("%1%").arg(Math.round(share * 100));
     }
@@ -96,12 +124,27 @@ Item {
             .arg(Math.round(report.median_ms)).arg(Math.round(report.slowest_ms));
     }
 
+    readonly property bool canApprove: !request && !!sample && picture.status === Image.Ready
+        && (!!sample.intended_negative || boxes.length > 0)
+
+    // Reviewing moves on to the next example still in the current list.
     function review(status) {
+        if (!sample) return;
+        const at = shownIndex;
+        const rest = shown.filter(row => row.id !== sampleId);
         call("detector_review_sample", { sampleId: sampleId, review: status, boxes: boxes });
+        if (status !== filter) selectSample(rest[Math.min(Math.max(at, 0), rest.length - 1)]);
+    }
+
+    function removeSelectedBox() {
+        if (selectedBox < 0) return;
+        boxes = boxes.filter((_, i) => i !== selectedBox);
+        selectedBox = -1;
     }
 
     function addBox(x1, y1, x2, y2) {
-        if (!sample || !project?.labels[labelPicker.currentIndex] || picture.status !== Image.Ready) return;
+        const label = project?.labels[labelIndex];
+        if (!sample || !label || picture.status !== Image.Ready) return;
         const scaleX = sample.width / imageArea.width;
         const scaleY = sample.height / imageArea.height;
         const left = Math.max(0, Math.floor(Math.min(x1, x2) * scaleX));
@@ -109,11 +152,13 @@ Item {
         const right = Math.min(sample.width, Math.ceil(Math.max(x1, x2) * scaleX));
         const bottom = Math.min(sample.height, Math.ceil(Math.max(y1, y2) * scaleY));
         if (right <= left || bottom <= top) return;
-        boxes = boxes.concat([{
-            label: project.labels[labelPicker.currentIndex],
-            x: left, y: top, width: right - left, height: bottom - top
-        }]);
+        boxes = boxes.concat([{ label: label, x: left, y: top, width: right - left, height: bottom - top }]);
         selectedBox = boxes.length - 1;
+    }
+
+    function openModelTest() {
+        if (!installedModels) call("list_models");
+        modelTest.open();
     }
 
     Component.onCompleted: {
@@ -138,9 +183,13 @@ Item {
                 const before = root.project?.path;
                 if (before !== reply?.path) root.replay = null;
                 root.project = reply;
-                const rows = reply?.samples || [];
-                if (before !== reply?.path || !root.sample)
-                    root.selectSample(rows[0]);
+                if (root.labelIndex >= (reply?.labels.length || 0)) root.labelIndex = 0;
+                if (before !== reply?.path || !root.sample) {
+                    const queued = (reply?.samples || []).filter(row => row.review === "queued");
+                    root.filter = queued.length || !reply?.samples.length ? "queued" : "reviewed";
+                    root.selectSample(root.shown[0]);
+                }
+                if (reply && before !== reply.path) Qt.callLater(() => root.call("detector_windows"));
             } else if (command === "detector_export_dataset") {
                 root.notice = qsTr("Exported %1 training, %2 validation and %3 test images to %4.")
                     .arg(reply.images[0]).arg(reply.images[1]).arg(reply.images[2]).arg(reply.folder);
@@ -148,20 +197,31 @@ Item {
                 root.installedModels = reply.filter(row => row.installed).map(row => row.id);
             } else if (command === "detector_replay") {
                 root.replay = reply;
-                const first = reply.samples.find(row => row.misses.length || row.false_detections.length) || reply.samples[0];
-                const row = root.project?.samples.find(sample => sample.id === first?.id);
-                if (row) root.selectSample(row);
             } else if (command === "detector_install_model") {
                 root.notice = qsTr("Installed as %1. Pick it in the Observe window block's model list.").arg(reply);
                 root.installedModels = (root.installedModels || []).concat([reply]).sort();
             } else if (command === "detector_windows") {
                 root.windows = reply;
                 windowPicker.currentIndex = reply.length ? 0 : -1;
-                if (!reply.length) root.errorText = qsTr("No windows available. Open the target app and refresh.");
+                if (!reply.length) root.errorText = qsTr("No other windows are open. Open the app you want to capture, then refresh.");
             }
-            if (root.project && !root.installedModels && !root.request)
-                root.call("list_models");
             root.loadProject();
+        }
+    }
+
+    // Review keys, off while typing in a field or while a dialog is open.
+    readonly property bool keysEnabled: visible && !!sample && !newProject.opened && !modelTest.opened
+        && !(Window.activeFocusItem && Window.activeFocusItem.hasOwnProperty("cursorPosition"))
+    Shortcut { sequences: ["Return", "Enter", "A"]; enabled: root.keysEnabled && root.canApprove; onActivated: root.review("reviewed") }
+    Shortcut { sequences: ["X", "Delete"]; enabled: root.keysEnabled && !root.request; onActivated: root.review("discarded") }
+    Shortcut { sequence: "Backspace"; enabled: root.keysEnabled; onActivated: root.removeSelectedBox() }
+    Shortcut { sequences: ["Right", "D"]; enabled: root.keysEnabled; onActivated: root.step(1) }
+    Shortcut { sequences: ["Left", "S"]; enabled: root.keysEnabled; onActivated: root.step(-1) }
+    Repeater {
+        model: Math.min(9, root.project?.labels.length || 0)
+        delegate: Item {
+            required property int index
+            Shortcut { sequence: String(index + 1); enabled: root.keysEnabled; onActivated: root.labelIndex = index }
         }
     }
 
@@ -188,26 +248,142 @@ Item {
     AppDialog {
         id: newProject
         title: qsTr("New detector project")
+        acceptText: qsTr("Choose folder...")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        ColumnLayout {
-            width: 360
-            Text { text: qsTr("Labels, separated by commas"); color: Theme.text }
+        Column {
+            width: 380
+            spacing: 8
+            Text {
+                width: parent.width
+                text: qsTr("What should the detector find? Name each kind of object, separated by commas.")
+                color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.WordWrap
+            }
             StitchTextField {
                 id: labelsField
-                Layout.fillWidth: true
+                width: parent.width
                 placeholderText: qsTr("Exit sign, door")
+                onAccepted: if (text.trim()) newProject.accept()
             }
         }
-        onOpened: labelsField.forceActiveFocus()
+        onOpened: { labelsField.text = ""; labelsField.forceActiveFocus(); }
         onAccepted: {
             folderPicker.labels = labelsField.text.split(",").map(label => label.trim()).filter(label => label.length);
-            folderPicker.open();
+            if (folderPicker.labels.length) folderPicker.open();
         }
     }
+
+    AppDialog {
+        id: modelTest
+        title: qsTr("Test a model")
+        standardButtons: Dialog.Close
+        Column {
+            width: 520
+            spacing: 10
+            Text {
+                width: parent.width
+                text: qsTr("Runs a model over the approved examples in the test split and counts what it finds, misses and gets wrong.")
+                color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                width: parent.width
+                StitchComboBox {
+                    objectName: "trainerModelPicker"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 100
+                    enabled: !root.request && !root.trainer.busy && (root.installedModels || []).length > 0
+                    model: root.installedModels || []
+                    displayText: root.model ? root.model.split(/[\\/]/).pop() : qsTr("Choose a model")
+                    onActivated: index => root.model = root.installedModels[index]
+                }
+                StitchButton {
+                    iconName: "folder-open"
+                    text: qsTr("File...")
+                    enabled: !root.request && !root.trainer.busy
+                    onClicked: modelFile.open()
+                }
+            }
+            RowLayout {
+                width: parent.width
+                Text { text: qsTr("Minimum score"); color: Theme.text; font.pixelSize: 13 }
+                StitchTextField {
+                    id: minScore
+                    objectName: "trainerMinScore"
+                    Layout.preferredWidth: 72
+                    text: "0.25"
+                    validator: DoubleValidator { bottom: 0; top: 1; decimals: 2; notation: DoubleValidator.StandardNotation }
+                }
+                Item { Layout.fillWidth: true }
+                StitchButton {
+                    objectName: "trainerReplay"
+                    iconName: "play"
+                    primary: true
+                    text: root.trainer.busy && root.request === "detector_replay" ? qsTr("Testing...") : qsTr("Run test")
+                    enabled: !!root.model && minScore.acceptableInput && !root.request && !root.trainer.busy
+                    onClicked: root.call("detector_replay", { model: root.model, minScore: Number(minScore.text) })
+                }
+            }
+            Text {
+                objectName: "trainerReplaySummary"
+                width: parent.width
+                visible: !!root.replay
+                text: root.replay ? root.replaySummary(root.replay) : ""
+                color: Theme.text; textFormat: Text.PlainText; wrapMode: Text.WordWrap; font.pixelSize: 13
+            }
+            Text {
+                width: parent.width
+                visible: !!root.replay
+                text: root.replay?.passed
+                    ? qsTr("Passes: at least 80% recall and precision on the test split.")
+                    : qsTr("Doesn't pass yet: it needs at least 80% recall and precision on the test split to be installed.")
+                color: root.replay?.passed ? Theme.running : Theme.textDim
+                wrapMode: Text.WordWrap; font.pixelSize: 13
+            }
+            RowLayout {
+                width: parent.width
+                visible: !!root.replay?.passed
+                StitchTextField {
+                    id: modelName
+                    objectName: "trainerModelName"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Model name")
+                }
+                StitchButton {
+                    objectName: "trainerInstall"
+                    iconName: "download"
+                    text: qsTr("Install model")
+                    enabled: modelName.text.trim().length > 0 && !root.request && !root.trainer.busy
+                    onClicked: root.call("detector_install_model", { name: modelName.text.trim() })
+                }
+            }
+            StitchButton {
+                visible: !!root.replay
+                iconName: "eye"
+                text: qsTr("Show results on the examples")
+                onClicked: {
+                    const first = root.replay.samples.find(row => row.misses.length || row.false_detections.length) || root.replay.samples[0];
+                    root.filter = "reviewed";
+                    const row = root.allSamples.find(s => s.id === first?.id);
+                    if (row) root.selectSample(row);
+                    modelTest.close();
+                }
+            }
+            Text {
+                width: parent.width
+                visible: modelTest.opened && (!!root.errorText || !!root.notice)
+                text: root.errorText || root.notice
+                color: root.errorText ? Theme.danger : Theme.running
+                textFormat: Text.PlainText; wrapMode: Text.WordWrap; font.pixelSize: 13
+            }
+        }
+    }
+
+    Rectangle { anchors.fill: parent; color: Theme.window }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        // Title bar
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 52
@@ -216,13 +392,14 @@ Item {
             TitleBarDrag {
                 anchors.fill: parent
                 nativeButtons: macButtons
-                interactiveItems: [backButton]
+                interactiveItems: [backButton, projectMenuButton, testButton, exportButton]
                 windowButtons: titleButtons
             }
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
+                spacing: 8
                 Item { id: macButtons; visible: Qt.platform.os === "osx"; Layout.preferredWidth: 72 }
                 StitchButton {
                     id: backButton
@@ -231,30 +408,25 @@ Item {
                     onClicked: root.invoke("close_detector_trainer")
                 }
                 Text { text: qsTr("Detector trainer"); color: Theme.text; font.pixelSize: 17; font.weight: Font.Bold }
-                Item { Layout.fillWidth: true }
-                WindowControls { id: titleButtons; visible: Qt.platform.os !== "osx" }
-            }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.margins: 12
-            spacing: 8
-
-            RowLayout {
-                Layout.fillWidth: true
-                StitchButton {
-                    text: qsTr("New project")
-                    enabled: !root.armed && !root.request
-                    onClicked: newProject.open()
+                Text {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 4
+                    text: root.project ? root.project.path.split(/[\\/]/).filter(p => p).pop() : ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Theme.textDim
+                    font.pixelSize: 14
                 }
                 StitchButton {
-                    text: qsTr("Open project")
-                    enabled: !root.armed && !root.request
-                    onClicked: { folderPicker.labels = null; folderPicker.open(); }
+                    id: testButton
+                    visible: !!root.project
+                    iconName: "target"
+                    text: qsTr("Test a model")
+                    enabled: !root.trainer.busy
+                    onClicked: root.openModelTest()
                 }
                 StitchButton {
+                    id: exportButton
                     objectName: "trainerExport"
                     visible: !!root.project
                     iconName: "package"
@@ -262,353 +434,498 @@ Item {
                     enabled: !root.request && !root.trainer.busy
                     onClicked: exportPicker.open()
                 }
-                Text {
-                    Layout.fillWidth: true
-                    text: root.project?.path || ""
-                    textFormat: Text.PlainText
-                    elide: Text.ElideLeft
-                    color: Theme.textDim
-                    font.pixelSize: 13
+                StitchButton {
+                    id: projectMenuButton
+                    visible: !!root.project
+                    iconName: "ellipsis"
+                    Accessible.name: qsTr("Project")
+                    enabled: !root.armed && !root.request
+                    onClicked: projectMenu.popup(projectMenuButton, 0, projectMenuButton.height + 4)
+                    StitchMenu {
+                        id: projectMenu
+                        implicitWidth: 200
+                        StitchMenuItem { iconName: "plus"; text: qsTr("New project..."); onTriggered: newProject.open() }
+                        StitchMenuItem { iconName: "folder-open"; text: qsTr("Open project..."); onTriggered: { folderPicker.labels = null; folderPicker.open(); } }
+                    }
                 }
+                WindowControls { id: titleButtons; visible: Qt.platform.os !== "osx" }
             }
+        }
 
-            RowLayout {
-                Layout.fillWidth: true
-                visible: !!root.project
+        // No project yet
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !root.project
+            Column {
+                anchors.centerIn: parent
+                width: Math.min(460, parent.width - 48)
+                spacing: 14
+                Text {
+                    text: qsTr("Train a detector")
+                    color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold
+                }
+                Text {
+                    width: parent.width
+                    text: qsTr("Teach Blockwork to spot something on screen, like a door or a button, so macros can find it.")
+                    color: Theme.textDim; font.pixelSize: 14; wrapMode: Text.WordWrap
+                }
                 Repeater {
                     model: [
-                        { type: "CaptureExample", title: qsTr("Capture example") },
-                        { type: "CaptureNegative", title: qsTr("Capture negative") }
+                        qsTr("Pick a window and press a shortcut whenever the object is on screen."),
+                        qsTr("Draw a box around the object in each capture, then approve it."),
+                        qsTr("Export the dataset to train a model, then test it here before using it.")
                     ]
-                    delegate: StitchButton {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        enabled: !root.armed && !root.request
-                        text: qsTr("%1 (%2)").arg(modelData.title).arg(root.isBinding(modelData.type)
-                            ? qsTr("Press shortcut…") : root.shortcut(modelData.type) || qsTr("Set shortcut"))
-                        onClicked: root.invoke("start_combo_capture", { action: { type: modelData.type } })
+                    delegate: Row {
+                        required property int index
+                        required property string modelData
+                        width: parent.width
+                        spacing: 10
+                        Text { width: 18; text: String(index + 1); color: Theme.textDim; font.pixelSize: 14 }
+                        Text { width: parent.width - 28; text: modelData; color: Theme.text; font.pixelSize: 14; wrapMode: Text.WordWrap }
                     }
                 }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                visible: !!root.project
-                StitchComboBox {
-                    id: windowPicker
-                    objectName: "trainerWindowPicker"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 100
-                    enabled: !root.armed && root.windows.length > 0 && !root.request
-                    model: root.windows.map(window => root.windowLabel(window))
-                    displayText: root.armed
-                        ? root.windowLabel(root.armed)
-                        : currentIndex >= 0 ? currentText : qsTr("Choose a window")
-                }
-                StitchButton {
-                    text: qsTr("Refresh windows")
-                    enabled: !root.armed && !root.request
-                    onClicked: root.call("detector_windows")
-                }
-                StitchButton {
-                    objectName: "trainerArm"
-                    text: root.armed ? qsTr("Disarm") : qsTr("Arm capture")
-                    primary: !root.armed
-                    enabled: !!root.armed || (!root.request && windowPicker.currentIndex >= 0
-                        && !!root.shortcut("CaptureExample") && !root.appState.triggers_paused)
-                    onClicked: {
-                        if (root.armed)
-                            root.invoke("detector_disarm");
-                        else
-                            root.call("detector_arm", { windowId: root.windows[windowPicker.currentIndex].id });
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                visible: !!root.project
-                StitchComboBox {
-                    objectName: "trainerModelPicker"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 100
-                    enabled: !root.request && !root.trainer.busy && (root.installedModels || []).length > 0
-                    model: root.installedModels || []
-                    displayText: root.model ? root.model.split(/[\\/]/).pop() : qsTr("Choose a model to test")
-                    onActivated: index => root.model = root.installedModels[index]
-                }
-                StitchButton {
-                    text: qsTr("Choose file")
-                    enabled: !root.request && !root.trainer.busy
-                    onClicked: modelFile.open()
-                }
-                Text { text: qsTr("Minimum score"); color: Theme.textDim; font.pixelSize: 13 }
-                StitchTextField {
-                    id: minScore
-                    objectName: "trainerMinScore"
-                    Layout.preferredWidth: 64
-                    text: "0.25"
-                    validator: DoubleValidator { bottom: 0; top: 1; decimals: 2; notation: DoubleValidator.StandardNotation }
-                }
-                StitchButton {
-                    objectName: "trainerReplay"
-                    iconName: "play"
-                    text: root.trainer.busy && root.request === "detector_replay" ? qsTr("Replaying…") : qsTr("Replay test split")
-                    enabled: !!root.model && minScore.acceptableInput && !root.request && !root.trainer.busy
-                    onClicked: root.call("detector_replay", { model: root.model, minScore: Number(minScore.text) })
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: !!root.replay
-                spacing: 4
-                Text {
-                    objectName: "trainerReplaySummary"
-                    Layout.fillWidth: true
-                    text: root.replay ? root.replaySummary(root.replay) : ""
-                    color: Theme.text
-                    textFormat: Text.PlainText
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 13
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        Layout.fillWidth: true
-                        text: root.replay?.passed
-                            ? qsTr("Passes: at least 80% recall and precision on the test split.")
-                            : qsTr("Doesn't pass yet: it needs at least 80% recall and precision on the test split to be installed.")
-                        color: root.replay?.passed ? Theme.running : Theme.textDim
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 13
-                    }
-                    StitchTextField {
-                        id: modelName
-                        objectName: "trainerModelName"
-                        visible: !!root.replay?.passed
-                        Layout.preferredWidth: 180
-                        placeholderText: qsTr("Model name")
+                Row {
+                    spacing: 8
+                    StitchButton {
+                        primary: true
+                        iconName: "plus"
+                        text: qsTr("New project")
+                        enabled: !root.request
+                        onClicked: newProject.open()
                     }
                     StitchButton {
-                        objectName: "trainerInstall"
-                        visible: !!root.replay?.passed
-                        iconName: "download"
-                        text: qsTr("Install model")
-                        enabled: modelName.text.trim().length > 0 && !root.request && !root.trainer.busy
-                        onClicked: root.call("detector_install_model", { name: modelName.text.trim() })
+                        iconName: "folder-open"
+                        text: qsTr("Open project")
+                        enabled: !root.request
+                        onClicked: { folderPicker.labels = null; folderPicker.open(); }
                     }
                 }
+                Text {
+                    width: parent.width
+                    visible: !!root.errorText
+                    text: root.errorText
+                    color: Theme.danger; textFormat: Text.PlainText; wrapMode: Text.WordWrap; font.pixelSize: 13
+                }
             }
+        }
 
-            Text {
-                Layout.fillWidth: true
-                visible: text.length > 0
-                text: root.errorText || root.notice || (root.trainer.pending ? qsTr("Capturing…")
-                    : root.trainer.feedback?.message || (root.armed
-                        ? qsTr("Focus the armed window, then press a capture shortcut.")
-                        : !root.project ? qsTr("Create or open a local project to collect and review examples.") : ""))
-                color: root.errorText || root.trainer.feedback?.ok === false ? Theme.danger : Theme.textDim
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                font.pixelSize: 13
-            }
+        // Project
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !!root.project
+            spacing: 0
 
-            RowLayout {
-                visible: !!root.project
+            // Sidebar: capture setup and the example list
+            Rectangle {
+                Layout.preferredWidth: 300
                 Layout.fillHeight: true
-                Layout.fillWidth: true
-                spacing: 8
-                ListView {
-                    id: examples
-                    objectName: "trainerExamples"
-                    Layout.preferredWidth: 190
-                    Layout.fillHeight: true
-                    clip: true
-                    spacing: 4
-                    model: root.project?.samples || []
-                    ScrollBar.vertical: ScrollBar {}
-                    delegate: ItemDelegate {
-                        required property var modelData
-                        width: ListView.view.width
-                        highlighted: modelData.id === root.sampleId
-                        contentItem: Column {
-                            Text {
-                                width: parent.width
-                                text: modelData.session.window.title || modelData.session.window.app
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                color: Theme.text
-                            }
-                            Text {
-                                width: parent.width
-                                text: root.sampleStatus(modelData)
-                                elide: Text.ElideRight
-                                color: Theme.textDim
-                                font.pixelSize: 12
+                color: Theme.panel
+                border.color: Theme.borderSoft
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
+
+                    Text { text: qsTr("Capture"); color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        StitchComboBox {
+                            id: windowPicker
+                            objectName: "trainerWindowPicker"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 80
+                            enabled: !root.armed && root.windows.length > 0 && !root.request
+                            model: root.windows.map(window => root.windowLabel(window))
+                            displayText: root.armed ? root.windowLabel(root.armed)
+                                : currentIndex >= 0 ? currentText : qsTr("Choose a window")
+                        }
+                        StitchButton {
+                            iconName: "refresh-cw"
+                            Accessible.name: qsTr("Refresh windows")
+                            ToolTip.visible: hovered; ToolTip.text: qsTr("Refresh windows")
+                            enabled: !root.armed && !root.request
+                            onClicked: root.call("detector_windows")
+                        }
+                    }
+                    Repeater {
+                        model: [
+                            { type: "CaptureExample", title: qsTr("Capture example") },
+                            { type: "CaptureNegative", title: qsTr("Capture negative") }
+                        ]
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Text { Layout.fillWidth: true; text: modelData.title; color: Theme.text; font.pixelSize: 13 }
+                            StitchButton {
+                                implicitHeight: 30
+                                iconName: root.shortcut(modelData.type) ? "" : "keyboard"
+                                text: root.isBinding(modelData.type) ? qsTr("Press keys...")
+                                    : root.shortcut(modelData.type) || qsTr("Set shortcut")
+                                ToolTip.visible: hovered; ToolTip.text: qsTr("Change shortcut")
+                                enabled: !root.armed && !root.request
+                                onClicked: root.invoke("start_combo_capture", { action: { type: modelData.type } })
                             }
                         }
-                        onClicked: root.selectSample(modelData)
+                    }
+                    StitchButton {
+                        objectName: "trainerArm"
+                        Layout.fillWidth: true
+                        iconName: root.armed ? "square" : "circle-dot"
+                        text: root.armed ? qsTr("Stop capturing") : qsTr("Start capturing")
+                        primary: !root.armed
+                        enabled: !!root.armed || (!root.request && windowPicker.currentIndex >= 0
+                            && !!root.shortcut("CaptureExample") && !root.appState.triggers_paused)
+                        onClicked: {
+                            if (root.armed)
+                                root.invoke("detector_disarm");
+                            else
+                                root.call("detector_arm", { windowId: root.windows[windowPicker.currentIndex].id });
+                        }
                     }
                     Text {
-                        visible: examples.count === 0
-                        text: qsTr("No captured examples")
-                        color: Theme.textDim
-                        font.pixelSize: 13
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: root.trainer.pending ? qsTr("Capturing...")
+                            : root.trainer.feedback?.message || (root.armed
+                                ? qsTr("Switch to %1 and press %2 when the object is on screen.")
+                                    .arg(root.armed.title || root.armed.app).arg(root.shortcut("CaptureExample"))
+                                : !root.shortcut("CaptureExample") ? qsTr("Set a Capture example shortcut to start.") : "")
+                        color: root.trainer.feedback?.ok === false ? Theme.danger : Theme.textDim
+                        textFormat: Text.PlainText; wrapMode: Text.WordWrap; font.pixelSize: 12
                     }
-                }
 
-                ColumnLayout {
-                    visible: !!root.sample
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Item {
+                    Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: Theme.borderSoft }
+
+                    // Which examples the list shows
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Repeater {
+                            model: [
+                                { review: "queued", title: qsTr("To review") },
+                                { review: "reviewed", title: qsTr("Approved") },
+                                { review: "discarded", title: qsTr("Discarded") }
+                            ]
+                            delegate: Item {
+                                id: tab
+                                required property var modelData
+                                readonly property bool current: root.filter === modelData.review
+                                objectName: "trainerFilter_" + modelData.review
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: qsTr("%1 %2").arg(tab.modelData.title).arg(root.count(tab.modelData.review))
+                                    color: tab.current ? Theme.text : Theme.textDim
+                                    font.pixelSize: 13
+                                    font.weight: tab.current ? Font.DemiBold : Font.Normal
+                                }
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width; height: 2
+                                    color: tab.current ? Theme.accent : Theme.borderSoft
+                                }
+                                TapHandler { onTapped: root.showFilter(tab.modelData.review) }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            }
+                        }
+                    }
+
+                    StitchListView {
+                        id: examples
+                        objectName: "trainerExamples"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
-                        Rectangle { anchors.fill: parent; color: Theme.canvas; border.color: Theme.borderSoft }
-                        Image {
-                            id: picture
-                            objectName: "trainerPicture"
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                            cache: false
-                            source: root.sample ? root.imageUrl(root.sample.image_path) : ""
+                        spacing: 2
+                        model: root.shown
+                        currentIndex: root.shownIndex
+                        delegate: Rectangle {
+                            id: row
+                            required property var modelData
+                            width: ListView.view.width
+                            height: 60
+                            radius: Theme.radius
+                            color: modelData.id === root.sampleId ? Theme.selection : rowHover.hovered ? Theme.hover : "transparent"
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 6
+                                spacing: 10
+                                Rectangle {
+                                    Layout.preferredWidth: 76
+                                    Layout.fillHeight: true
+                                    color: Theme.canvas
+                                    radius: 3
+                                    clip: true
+                                    Image {
+                                        anchors.fill: parent
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        sourceSize.width: 152
+                                        source: root.imageUrl(row.modelData.image_path)
+                                    }
+                                }
+                                Column {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
+                                        width: parent.width
+                                        text: root.sampleTitle(row.modelData)
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        color: Theme.text
+                                        font.pixelSize: 13
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        text: root.sampleStatus(row.modelData)
+                                        elide: Text.ElideRight
+                                        color: Theme.textDim
+                                        font.pixelSize: 12
+                                    }
+                                }
+                            }
+                            HoverHandler { id: rowHover }
+                            TapHandler { onTapped: root.selectSample(row.modelData) }
                         }
                         Text {
                             anchors.centerIn: parent
-                            visible: picture.status === Image.Error
-                            text: qsTr("The example image could not be opened.")
-                            color: Theme.danger
+                            width: parent.width - 24
+                            horizontalAlignment: Text.AlignHCenter
+                            visible: examples.count === 0
+                            text: root.filter === "queued"
+                                ? (root.allSamples.length ? qsTr("All caught up.") : qsTr("No captures yet. Start capturing, then press your shortcut."))
+                                : root.filter === "reviewed" ? qsTr("Nothing approved yet.") : qsTr("Nothing discarded.")
+                            color: Theme.textDim
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 13
                         }
-                        Item {
-                            id: imageArea
-                            anchors.centerIn: picture
-                            width: picture.paintedWidth
-                            height: picture.paintedHeight
-                            visible: picture.status === Image.Ready && !!root.sample
-                            Repeater {
-                                model: imageArea.visible ? root.boxes : []
-                                delegate: Rectangle {
-                                    id: box
-                                    required property int index
-                                    required property var modelData
-                                    x: modelData.x * imageArea.width / root.sample.width
-                                    y: modelData.y * imageArea.height / root.sample.height
-                                    width: modelData.width * imageArea.width / root.sample.width
-                                    height: modelData.height * imageArea.height / root.sample.height
-                                    color: "transparent"
-                                    border.color: index === root.selectedBox ? Theme.accent : Theme.text
-                                    border.width: 2
+                    }
+                }
+            }
+
+            // The selected example
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.margins: 12
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.sample ? qsTr("%1 of %2").arg(root.shownIndex + 1).arg(root.shown.length) : ""
+                        color: Theme.textDim; font.pixelSize: 13
+                    }
+                    StitchButton {
+                        iconName: "chevron-left"
+                        Accessible.name: qsTr("Previous")
+                        enabled: root.shownIndex > 0
+                        onClicked: root.step(-1)
+                    }
+                    StitchButton {
+                        iconName: "chevron-right"
+                        Accessible.name: qsTr("Next")
+                        enabled: root.shownIndex >= 0 && root.shownIndex < root.shown.length - 1
+                        onClicked: root.step(1)
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: text.length > 0 && !modelTest.opened
+                    text: root.errorText || root.notice
+                    color: root.errorText ? Theme.danger : Theme.textDim
+                    textFormat: Text.PlainText; wrapMode: Text.WordWrap; font.pixelSize: 13
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    Rectangle { anchors.fill: parent; color: Theme.canvas; border.color: Theme.borderSoft; radius: Theme.radius }
+                    Text {
+                        anchors.centerIn: parent
+                        visible: !root.sample
+                        text: qsTr("Pick an example from the list.")
+                        color: Theme.textDim; font.pixelSize: 13
+                    }
+                    Image {
+                        id: picture
+                        objectName: "trainerPicture"
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        source: root.sample ? root.imageUrl(root.sample.image_path) : ""
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        visible: picture.status === Image.Error
+                        text: qsTr("The example image could not be opened.")
+                        color: Theme.danger
+                    }
+                    Item {
+                        id: imageArea
+                        anchors.centerIn: picture
+                        width: picture.paintedWidth
+                        height: picture.paintedHeight
+                        visible: picture.status === Image.Ready && !!root.sample
+                        Repeater {
+                            model: imageArea.visible ? root.boxes : []
+                            delegate: Rectangle {
+                                id: box
+                                required property int index
+                                required property var modelData
+                                x: modelData.x * imageArea.width / root.sample.width
+                                y: modelData.y * imageArea.height / root.sample.height
+                                width: modelData.width * imageArea.width / root.sample.width
+                                height: modelData.height * imageArea.height / root.sample.height
+                                color: index === root.selectedBox ? Qt.alpha(Theme.accent, 0.15) : "transparent"
+                                border.color: index === root.selectedBox ? Theme.accent : "white"
+                                border.width: 2
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.bottom: parent.top
+                                    width: boxLabel.implicitWidth + 8
+                                    height: boxLabel.implicitHeight + 2
+                                    color: box.index === root.selectedBox ? Theme.accent : "#c0000000"
                                     Text {
-                                        anchors.left: parent.left
-                                        anchors.bottom: parent.top
-                                        color: Theme.text
-                                        style: Text.Outline
-                                        styleColor: Theme.window
+                                        id: boxLabel
+                                        anchors.centerIn: parent
+                                        color: "white"
+                                        font.pixelSize: 12
                                         textFormat: Text.PlainText
                                         text: box.modelData.label
                                     }
                                 }
                             }
-                            Repeater {
-                                model: imageArea.visible && root.replayResult ? [].concat(
-                                    root.replayResult.hits.map(box => ({ box, color: Theme.running })),
-                                    root.replayResult.false_detections.map(box => ({ box, color: Theme.danger })),
-                                    root.replayResult.misses.map(box => ({ box, color: Theme.warning }))) : []
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    x: modelData.box.x * imageArea.width / root.sample.width
-                                    y: modelData.box.y * imageArea.height / root.sample.height
-                                    width: modelData.box.width * imageArea.width / root.sample.width
-                                    height: modelData.box.height * imageArea.height / root.sample.height
-                                    color: "transparent"
-                                    border.color: modelData.color
-                                    border.width: 1
-                                }
+                        }
+                        Repeater {
+                            model: imageArea.visible && root.replayResult ? [].concat(
+                                root.replayResult.hits.map(box => ({ box, color: Theme.running })),
+                                root.replayResult.false_detections.map(box => ({ box, color: Theme.danger })),
+                                root.replayResult.misses.map(box => ({ box, color: Theme.warning }))) : []
+                            delegate: Rectangle {
+                                required property var modelData
+                                x: modelData.box.x * imageArea.width / root.sample.width
+                                y: modelData.box.y * imageArea.height / root.sample.height
+                                width: modelData.box.width * imageArea.width / root.sample.width
+                                height: modelData.box.height * imageArea.height / root.sample.height
+                                color: "transparent"
+                                border.color: modelData.color
+                                border.width: 1
                             }
-                            MouseArea {
-                                id: draw
-                                objectName: "trainerDrawBoxes"
-                                enabled: root.request !== "detector_review_sample"
-                                anchors.fill: parent
-                                cursorShape: Qt.CrossCursor
-                                property real startX
-                                property real startY
-                                onPressed: mouse => { startX = mouse.x; startY = mouse.y; }
-                                onReleased: mouse => {
-                                    if (Math.abs(mouse.x - startX) >= 3 && Math.abs(mouse.y - startY) >= 3) {
-                                        root.addBox(startX, startY, mouse.x, mouse.y);
-                                    } else {
-                                        const x = mouse.x * root.sample.width / width;
-                                        const y = mouse.y * root.sample.height / height;
-                                        root.selectedBox = -1;
-                                        for (let i = root.boxes.length - 1; i >= 0; --i) {
-                                            const box = root.boxes[i];
-                                            if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) {
-                                                root.selectedBox = i;
-                                                break;
-                                            }
+                        }
+                        MouseArea {
+                            id: draw
+                            objectName: "trainerDrawBoxes"
+                            enabled: root.request !== "detector_review_sample"
+                            anchors.fill: parent
+                            cursorShape: Qt.CrossCursor
+                            property real startX
+                            property real startY
+                            onPressed: mouse => { root.forceActiveFocus(); startX = mouse.x; startY = mouse.y; }
+                            onReleased: mouse => {
+                                if (Math.abs(mouse.x - startX) >= 3 && Math.abs(mouse.y - startY) >= 3) {
+                                    root.addBox(startX, startY, mouse.x, mouse.y);
+                                } else {
+                                    const x = mouse.x * root.sample.width / width;
+                                    const y = mouse.y * root.sample.height / height;
+                                    root.selectedBox = -1;
+                                    for (let i = root.boxes.length - 1; i >= 0; --i) {
+                                        const box = root.boxes[i];
+                                        if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) {
+                                            root.selectedBox = i;
+                                            break;
                                         }
                                     }
                                 }
-                                Rectangle {
-                                    visible: draw.pressed
-                                    x: Math.max(0, Math.min(draw.startX, draw.mouseX))
-                                    y: Math.max(0, Math.min(draw.startY, draw.mouseY))
-                                    width: Math.min(draw.width, Math.max(draw.startX, draw.mouseX)) - x
-                                    height: Math.min(draw.height, Math.max(draw.startY, draw.mouseY)) - y
-                                    color: "transparent"
-                                    border.color: Theme.accent
-                                }
+                            }
+                            Rectangle {
+                                visible: draw.pressed
+                                x: Math.max(0, Math.min(draw.startX, draw.mouseX))
+                                y: Math.max(0, Math.min(draw.startY, draw.mouseY))
+                                width: Math.min(draw.width, Math.max(draw.startX, draw.mouseX)) - x
+                                height: Math.min(draw.height, Math.max(draw.startY, draw.mouseY)) - y
+                                color: "transparent"
+                                border.color: Theme.accent
+                                border.width: 2
                             }
                         }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        StitchComboBox {
-                            id: labelPicker
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 50
-                            model: root.project?.labels || []
-                        }
-                        StitchButton {
-                            text: qsTr("Remove box")
-                            enabled: root.selectedBox >= 0 && root.request !== "detector_review_sample"
-                            onClicked: {
-                                root.boxes = root.boxes.filter((_, i) => i !== root.selectedBox);
-                                root.selectedBox = -1;
-                            }
-                        }
-                        StitchButton { text: qsTr("Discard"); enabled: !root.request; onClicked: root.review("discarded") }
-                        StitchButton {
-                            objectName: "trainerApprove"
-                            text: qsTr("Approve")
-                            primary: true
-                            enabled: !root.request && picture.status === Image.Ready
-                                && (!!root.sample?.intended_negative || root.boxes.length > 0)
-                            onClicked: root.review("reviewed")
+                }
+
+                Text {
+                    objectName: "trainerSampleReplay"
+                    Layout.fillWidth: true
+                    visible: !!root.replayResult
+                    text: root.replayResult ? qsTr("Replay: %1 hits (green), %2 misses (yellow), %3 false detections (red), %4 ms.")
+                        .arg(root.replayResult.hits.length).arg(root.replayResult.misses.length)
+                        .arg(root.replayResult.false_detections.length).arg(Math.round(root.replayResult.latency_ms)) : ""
+                    color: Theme.textDim
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                }
+
+                // Labels: pick one, then drag over the object.
+                Flow {
+                    Layout.fillWidth: true
+                    visible: !!root.sample && !root.sample.intended_negative
+                    spacing: 6
+                    Repeater {
+                        model: root.project?.labels || []
+                        delegate: StitchButton {
+                            required property int index
+                            required property string modelData
+                            objectName: "trainerLabel_" + index
+                            implicitHeight: 30
+                            primary: index === root.labelIndex
+                            text: index < 9 ? qsTr("%1  %2").arg(index + 1).arg(modelData) : modelData
+                            onClicked: root.labelIndex = index
                         }
                     }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !!root.sample
+                    spacing: 8
                     Text {
-                        objectName: "trainerSampleReplay"
                         Layout.fillWidth: true
-                        visible: !!root.replayResult
-                        text: root.replayResult ? qsTr("Replay: %1 hits (green), %2 misses (yellow), %3 false detections (red), %4 ms.")
-                            .arg(root.replayResult.hits.length).arg(root.replayResult.misses.length)
-                            .arg(root.replayResult.false_detections.length).arg(Math.round(root.replayResult.latency_ms)) : ""
+                        text: root.sample?.intended_negative
+                            ? qsTr("Negative example: approve it if the object isn't anywhere in the picture.")
+                            : root.selectedBox >= 0 ? qsTr("Backspace removes the selected box.")
+                            : qsTr("Drag over each object. Enter approves, X discards, arrow keys move between examples.")
                         color: Theme.textDim
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
                     }
-                    Text {
-                        Layout.fillWidth: true
-                        text: qsTr("Choose a label, then drag over the object. Click a box to select it.")
-                        color: Theme.textDim
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
+                    StitchButton {
+                        iconName: "trash"
+                        text: qsTr("Remove box")
+                        visible: root.selectedBox >= 0
+                        enabled: root.request !== "detector_review_sample"
+                        onClicked: root.removeSelectedBox()
+                    }
+                    StitchButton {
+                        iconName: "x"
+                        text: qsTr("Discard")
+                        enabled: !root.request && root.sample?.review !== "discarded"
+                        onClicked: root.review("discarded")
+                    }
+                    StitchButton {
+                        objectName: "trainerApprove"
+                        iconName: "check"
+                        text: root.sample?.review === "reviewed" ? qsTr("Save") : qsTr("Approve")
+                        primary: true
+                        enabled: root.canApprove
+                        onClicked: root.review("reviewed")
                     }
                 }
             }

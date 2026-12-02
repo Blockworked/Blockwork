@@ -3,6 +3,8 @@ import QtQuick.Controls
 import QtQuick.Effects
 import com.blockworked.Blockstitch 1.0
 import com.blockworked.Blockwork 1.0
+import com.blockworked.Blockstitch 1.0 as Stitch
+import com.blockworked.Blockwork 1.0 as Bw
 
 ApplicationWindow {
     id: root
@@ -153,7 +155,12 @@ ApplicationWindow {
         onShouldQuitChanged: if (shouldQuit) Qt.quit()
         onFocusSerialChanged: { root.show(); root.raise(); root.requestActivate(); }
     }
-    Component.onCompleted: { bridge.start(); bridge.setWindowFrameMargin(shadowMargin); }
+    Component.onCompleted: {
+        // Before any page draws: icons resolve once, so the shared set needs Blockwork's first.
+        Stitch.Icons.add(Bw.Icons.paths);
+        bridge.start();
+        bridge.setWindowFrameMargin(shadowMargin);
+    }
     // Offers a plugin update after Blockwork or Plasma updates.
     KwinPluginDialog { id: kwinPlugin; appBridge: bridge }
     // Compositor treats the shadow as outside the window, so it can reach the screen edges.

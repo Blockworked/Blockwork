@@ -296,6 +296,16 @@ impl Backend {
                     port,
                 )?)
             }
+            "set_community_canary" => {
+                let enabled: bool = arg(&args, "enabled")?;
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    crate::community::set_canary(&backend.state, &backend.app, enabled)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                Ok(Value::Null)
+            }
             "refresh_block_library" => {
                 to_json(crate::block_library::refresh(&self.state, &self.app)?)
             }
@@ -418,6 +428,34 @@ impl Backend {
                 })
                 .await
                 .map_err(|e| e.to_string())?
+            }
+            "community_models" => {
+                let query = arg(&args, "query")?;
+                let page = arg(&args, "page")?;
+                tokio::task::spawn_blocking(move || crate::community_models::browse(query, page))
+                    .await
+                    .map_err(|e| e.to_string())?
+            }
+            "community_model_detail" => {
+                let slug: String = arg(&args, "slug")?;
+                tokio::task::spawn_blocking(move || crate::community_models::detail(&slug))
+                    .await
+                    .map_err(|e| e.to_string())?
+            }
+            "community_model_version" => {
+                let slug: String = arg(&args, "slug")?;
+                let version: String = arg(&args, "version")?;
+                tokio::task::spawn_blocking(move || {
+                    crate::community_models::version(&slug, &version)
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            "community_model_install" => {
+                let release = arg(&args, "release")?;
+                tokio::task::spawn_blocking(move || crate::community_models::install(release))
+                    .await
+                    .map_err(|e| e.to_string())?
             }
             "community_macro_review" => {
                 let release = arg(&args, "release")?;
