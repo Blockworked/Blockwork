@@ -238,6 +238,14 @@ pub(crate) fn import_macro(
     path: String,
 ) -> Result<(), String> {
     let file = config::persistence::read_import_file(std::path::Path::new(&path))?;
+    stage_import_file(state, app, file)
+}
+
+pub(crate) fn stage_import_file(
+    state: &SharedState,
+    app: &AppHandle,
+    file: config::persistence::ImportFile,
+) -> Result<(), String> {
     let mut capabilities: Vec<crate::state::CapabilityDto> = Vec::new();
     let mut custom_settings: Vec<crate::state::CustomMacroSettingDto> = Vec::new();
     for mac in &file.macros {
@@ -265,6 +273,9 @@ pub(crate) fn import_macro(
         custom_settings,
     };
     let mut s = state.lock().map_err(|e| e.to_string())?;
+    if s.pending_import.is_some() {
+        return Err("Another macro import is waiting for review: finish or cancel it first".into());
+    }
     s.pending_import = Some((file.macros, review));
     emit_state_updated(app, &s);
     Ok(())

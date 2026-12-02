@@ -24,6 +24,7 @@ Popup {
     // Ids of macros with a run in flight.
     property var runningIds: []
     signal importRequested()
+    signal browseCommunityRequested()
     signal exportRequested(string macroId)
     signal bundleRequested(var macroIds, string name)
     signal templateRequested()
@@ -180,6 +181,12 @@ Popup {
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
+        StitchButton {
+            objectName: "browseCommunityMacros"
+            Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10; Layout.topMargin: 6
+            iconName: "globe"; text: qsTr("Browse Community")
+            onClicked: { root.close(); root.browseCommunityRequested(); }
+        }
         RowLayout {
             Layout.fillWidth: true; Layout.margins: 10; spacing: 6
             StitchButton { iconName: "plus"; text: qsTr("New"); implicitHeight: 32; onClicked: { root.newRequested(); root.close(); } }

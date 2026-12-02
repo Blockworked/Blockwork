@@ -415,11 +415,15 @@ pub struct ImportFile {
 pub fn read_import_file(path: &Path) -> Result<ImportFile, String> {
     let text =
         fs::read_to_string(path).map_err(|e| format!("Couldn't read '{}': {e}", path.display()))?;
-    let value: serde_json::Value = serde_json::from_str(&text)
+    let value = serde_json::from_str(&text)
         .map_err(|e| format!("'{}' isn't a macro file: {e}", path.display()))?;
+    parse_import_value(value).map_err(|e| format!("Couldn't import '{}': {e}", path.display()))
+}
+
+/// Loads an import, including when the document has been verified in memory.
+pub fn parse_import_value(value: serde_json::Value) -> Result<ImportFile, String> {
     let Some(version) = value.get(BUNDLE_KEY) else {
-        let (mut mac, upgrade) = migrate::from_value(value)
-            .map_err(|e| format!("Couldn't import '{}': {e}", path.display()))?;
+        let (mut mac, upgrade) = migrate::from_value(value)?;
         mac.ensure_id();
         return Ok(ImportFile {
             name: mac.name.clone(),

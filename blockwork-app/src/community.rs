@@ -206,7 +206,7 @@ fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
 // Talking to the site
 
 /// Calls the site's API. A refusal comes back as the site's own words.
-fn call(
+pub(crate) fn call(
     method: &str,
     path: &str,
     body: Option<(&str, Vec<u8>)>,

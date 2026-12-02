@@ -397,6 +397,37 @@ impl Backend {
                 arg(&args, "key")?,
                 arg::<Option<String>>(&args, "sha256")?.unwrap_or_default(),
             )?),
+            "community_macros" => {
+                let query = arg(&args, "query")?;
+                let page = arg(&args, "page")?;
+                tokio::task::spawn_blocking(move || crate::community_macros::browse(query, page))
+                    .await
+                    .map_err(|e| e.to_string())?
+            }
+            "community_macro_detail" => {
+                let slug: String = arg(&args, "slug")?;
+                tokio::task::spawn_blocking(move || crate::community_macros::detail(&slug))
+                    .await
+                    .map_err(|e| e.to_string())?
+            }
+            "community_macro_version" => {
+                let slug: String = arg(&args, "slug")?;
+                let version: String = arg(&args, "version")?;
+                tokio::task::spawn_blocking(move || {
+                    crate::community_macros::version(&slug, &version)
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            "community_macro_review" => {
+                let release = arg(&args, "release")?;
+                let file = tokio::task::spawn_blocking(move || {
+                    crate::community_macros::fetch_import(release)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                commands::stage_import_file(&self.state, &self.app, file).map(|_| Value::Null)
+            }
             "community_pack" => to_json(crate::community::pack_detail(
                 &self.state,
                 &self.app,

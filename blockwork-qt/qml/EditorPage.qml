@@ -412,6 +412,7 @@ Item {
                         y: libraryButton.height + 4
                         appState: root.appState; invoke: root.invoke
                         runningIds: root.runningMacroIds
+                        onBrowseCommunityRequested: if (root.macroFiles) root.macroFiles.browseCommunity()
                         onImportRequested: if (root.macroFiles) root.macroFiles.importMacro()
                         onExportRequested: macroId => { if (root.macroFiles) root.macroFiles.exportMacro(macroId); }
                         onBundleRequested: (macroIds, name) => { if (root.macroFiles) root.macroFiles.exportBundle(macroIds, name); }

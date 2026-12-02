@@ -53,6 +53,7 @@
     "KwinPluginDialog.qml",
     "OnboardingPage.qml",
     "MacroFiles.qml",
+    "CommunityMacrosDialog.qml",
     "PromptWindow.qml",
     "BlockLibrary.qml",
     "BlockLibraryBrowser.qml",

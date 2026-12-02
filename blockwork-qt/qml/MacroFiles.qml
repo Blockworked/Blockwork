@@ -13,6 +13,7 @@ Item {
     required property var invoke
     required property var appBridge
 
+    function browseCommunity() { communityMacros.openBrowser(); }
     function importMacro() { importDialog.open(); }
     // What a macro can do, by the daemon's key, in the UI language.
     function capabilityLabel(cap) {
@@ -70,20 +71,27 @@ Item {
 
     property int callSeq: 0
     property var callbacks: ({})
-    function daemonCall(command, args, done) {
+    function daemonCall(command, args, done, onError) {
         const key = "files" + (++callSeq);
-        callbacks[key] = done;
+        callbacks[key] = { done: done, onError: onError };
         root.appBridge.callCommand(key, command, JSON.stringify(args || {}));
     }
     Connections {
         target: root.appBridge
         function onReplySerialChanged() {
-            const key = root.appBridge.replyKey, done = root.callbacks[key];
-            if (!done) return;
+            const key = root.appBridge.replyKey, callback = root.callbacks[key];
+            if (!callback) return;
             delete root.callbacks[key];
-            if (root.appBridge.replyError) failed.show(root.appBridge.replyError);
-            else done(JSON.parse(root.appBridge.replyJson || "null"));
+            if (root.appBridge.replyError) {
+                if (callback.onError) callback.onError(root.appBridge.replyError);
+                else failed.show(root.appBridge.replyError);
+            } else callback.done(JSON.parse(root.appBridge.replyJson || "null"));
         }
+    }
+
+    CommunityMacrosDialog {
+        id: communityMacros
+        daemonCall: root.daemonCall
     }
 
     FileDialog {
@@ -215,6 +223,7 @@ Item {
     property var allowed: ({})
     onImportReviewKeyChanged: {
         if (importReview) {
+            if (communityMacros.visible) communityMacros.close();
             keepSettings = ({});
             allowed = ({});
             reviewDialog.open();
@@ -284,7 +293,7 @@ Item {
                 delegate: Text {
                     required property string modelData
                     width: 460; wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 12
-                    text: "• " + modelData
+                    textFormat: Text.PlainText; text: "• " + modelData
                 }
             }
             Text {

@@ -10,6 +10,7 @@ pub(crate) mod block_library;
 pub(crate) mod browser_bridge;
 pub(crate) mod commands;
 pub(crate) mod community;
+mod community_macros;
 mod detector_trainer;
 pub(crate) mod diagnostics;
 mod dispatch;
