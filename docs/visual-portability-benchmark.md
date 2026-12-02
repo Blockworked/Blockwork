@@ -175,6 +175,45 @@ taken every five seconds, with a separate sample after runner cleanup.
 Process samples cover the fixture runner and its workers and the fixture
 renderer. They exclude the compositor and Xwayland.
 
+#### Native release results
+
+Two 640×480 private KWin sessions with Mesa `f7dd61f78f` completed all 90
+deliveries. The production capture region was 256×144. Each session
+accepted observations from a single capture generation and stopped on
+the 46th leg once the trolley had started moving.
+
+| Measurement | First run | Second run |
+| --- | ---: | ---: |
+| Run time | 130.453 s | 130.586 s |
+| Accepted observations | 1,276 | 1,277 |
+| Skipped published frame IDs | 29 | 29 |
+| Stale-frame results | 0 | 0 |
+| Oldest accepted frame | 33.76 ms | 27.62 ms |
+| Cancellation to independent neutral event | 0.986 ms | 1.022 ms |
+| Evdev watch after cancellation | 322.97 ms | 321.73 ms |
+| Runner RSS, early to late | 21,472 to 21,660 KiB | 21,380 to 21,588 KiB |
+| Renderer RSS, early to late | 10,980 to 11,020 KiB | 10,944 to 10,984 KiB |
+| Runner CPU time through cleanup | 5.40 s | 6.04 s |
+| Renderer CPU time through cleanup | 2.16 s | 2.23 s |
+
+Each run recorded 28 resource samples. The early and late samples came
+from around 5 and 130 seconds. The runner had 14 threads at both points
+and six after cleanup. The renderer retained two threads. Each JSON
+report was under 120,000 bytes. There were zero omitted run-log entries,
+zero omitted changed controller frames, and zero new active evdev
+reports on the monitored controls after cancellation. The final query
+found the full gamepad neutral in both trials.
+
+Three 1440×960 private sessions with the same renderer version stopped
+after 56.069 to 101.869 seconds, with 19 to 34 complete deliveries. The
+production focus watchdog revoked output when a focus sample aged out.
+All three runs acknowledged neutral and independently checked full
+kernel neutrality. Those runs ended before the planned cancellation.
+Focus freshness and stale observation results use separate checks.
+The successful trials qualify the compact private setup. The difference
+between the two output configurations does not establish the cause of the
+focus delays.
+
 ## Portable dock check
 
 This fixture packages the relay's dock-sign observation as **Check relay
