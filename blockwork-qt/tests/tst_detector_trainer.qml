@@ -279,5 +279,42 @@ Item {
             const rename = bridge.calls.filter(call => call.command === "detector_rename_label").pop();
             compare(rename.args, { from: "target", to: "door" });
         }
+
+        function test_native_training_dialog() {
+            const saved = bridge.answers;
+            try {
+                bridge.answers = Object.assign({}, saved, {
+                    detector_training_status: { ready: false, venv: "/fixtures/venv", job: null }
+                });
+                const page = createTemporaryObject(component, scene);
+                tryCompare(page, "sampleId", "sample");
+                page.openTraining();
+                const dialog = findChild(page, "trainerTrainModel");
+                tryCompare(dialog, "opened", true);
+                const setup = findChild(dialog, "trainerTrainingSetup");
+                tryCompare(setup, "visible", true);
+                setup.clicked();
+                verify(!!bridge.calls.find(call => call.command === "detector_training_setup"));
+                dialog.close();
+
+                bridge.answers = Object.assign({}, saved, {
+                    detector_training_status: { ready: true, venv: "/fixtures/venv", job: null }
+                });
+                page.openTraining();
+                tryCompare(dialog, "opened", true);
+                tryVerify(() => !!page.training && page.training.ready);
+                page.trainDataset = "/fixtures/dataset";
+                findChild(dialog, "trainerTrainEpochs").text = "10";
+                const start = findChild(dialog, "trainerTrainStart");
+                tryVerify(() => start.enabled);
+                start.clicked();
+                const train = bridge.calls.filter(call => call.command === "detector_train_model").pop();
+                compare(train.args, {
+                    dataset: "/fixtures/dataset", base: "yolov8n.pt", epochs: 10, imageSize: 320
+                });
+            } finally {
+                bridge.answers = saved;
+            }
+        }
     }
 }

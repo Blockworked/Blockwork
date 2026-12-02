@@ -28,6 +28,7 @@ mod test_models;
 mod trainer_dataset;
 mod trainer_project;
 mod trainer_replay;
+mod trainer_training;
 pub(crate) mod watch;
 #[cfg(test)]
 mod web_parity;

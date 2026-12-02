@@ -4,7 +4,7 @@
 
 use crate::Backend;
 use crate::state::{HotkeyActionDto, PathStep, ValueLocation};
-use crate::{commands, detector_trainer};
+use crate::{commands, detector_trainer, trainer_training};
 use blockwork_core::input::value::Value as BlockValue;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -205,6 +205,23 @@ impl Backend {
                     &arg::<String>(&args, "from")?,
                     &arg::<String>(&args, "to")?,
                 )?;
+                Ok(Value::Null)
+            }
+            "detector_training_status" => trainer_training::status(),
+            "detector_training_setup" => {
+                trainer_training::setup()?;
+                Ok(Value::Null)
+            }
+            "detector_training_cancel" => {
+                trainer_training::cancel();
+                Ok(Value::Null)
+            }
+            "detector_train_model" => {
+                let dataset: std::path::PathBuf = arg(&args, "dataset")?;
+                let base: String = arg(&args, "base")?;
+                let epochs: u32 = arg(&args, "epochs")?;
+                let image_size: u32 = arg(&args, "imageSize")?;
+                trainer_training::train(&dataset, &base, epochs, image_size)?;
                 Ok(Value::Null)
             }
             "detector_review_sample" => {
