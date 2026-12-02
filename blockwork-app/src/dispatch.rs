@@ -132,6 +132,15 @@ impl Backend {
                 self.disarm_detector_capture();
                 Ok(Value::Null)
             }
+            "detector_export_dataset" => {
+                let path: std::path::PathBuf = arg(&args, "path")?;
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::export_dataset(&backend.state, &backend.app, &path)
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
             "detector_review_sample" => {
                 detector_trainer::review_sample(
                     &self.state,

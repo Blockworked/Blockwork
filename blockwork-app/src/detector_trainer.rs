@@ -3,6 +3,7 @@
 use crate::{
     AppHandle,
     state::{AppState, Page, SharedState, emit_state_updated},
+    trainer_dataset,
     trainer_project::{BoxLabel, Project, Review, Sample, Session},
 };
 use blockwork_core::{
@@ -70,8 +71,12 @@ pub(crate) struct Trainer {
     source: Arc<dyn Source>,
     candidates: Vec<CaptureWindow>,
     project: Option<Project>,
+    /// Bumped whenever another project opens, so slow jobs can tell.
+    project_epoch: u64,
     armed: Option<Armed>,
     pending: bool,
+    /// An export is running.
+    busy: bool,
     revision: u64,
     feedback: Option<Feedback>,
 }
@@ -83,8 +88,10 @@ impl Default for Trainer {
             source: Arc::new(DesktopSource),
             candidates: Vec::new(),
             project: None,
+            project_epoch: 0,
             armed: None,
             pending: false,
+            busy: false,
             revision: 0,
             feedback: None,
         }
@@ -95,6 +102,7 @@ impl Default for Trainer {
 pub(crate) struct TrainerState {
     armed: Option<CaptureWindow>,
     pending: bool,
+    busy: bool,
     revision: u64,
     feedback: Option<Feedback>,
 }
@@ -107,6 +115,7 @@ impl Trainer {
                 .as_ref()
                 .map(|armed| armed.session.window.clone()),
             pending: self.pending,
+            busy: self.busy,
             revision: self.revision,
             feedback: self.feedback.clone(),
         }
@@ -143,6 +152,7 @@ impl Trainer {
     fn set_project(&mut self, project: Project) {
         self.disarm();
         self.project = Some(project);
+        self.project_epoch += 1;
         self.revision += 1;
         self.feedback = None;
     }
@@ -290,6 +300,53 @@ pub(crate) fn review_sample(
     s.trainer.revision += 1;
     emit_state_updated(app, &s);
     Ok(())
+}
+
+/// Marks the trainer busy for one slow job and clears it however the job ends.
+fn run_job<T>(
+    state: &SharedState,
+    app: &AppHandle,
+    start: impl FnOnce(&mut Trainer) -> Result<T, String>,
+) -> Result<(T, u64), String> {
+    let mut s = state.lock().map_err(|e| e.to_string())?;
+    if s.trainer.busy {
+        return Err("Wait for the current export to finish.".into());
+    }
+    let job = start(&mut s.trainer)?;
+    s.trainer.busy = true;
+    emit_state_updated(app, &s);
+    Ok((job, s.trainer.project_epoch))
+}
+
+fn finish_job(state: &SharedState, app: &AppHandle) {
+    if let Ok(mut s) = state.lock() {
+        s.trainer.busy = false;
+        emit_state_updated(app, &s);
+    }
+}
+
+fn open_project_mut(trainer: &mut Trainer) -> Result<&mut Project, String> {
+    trainer
+        .project
+        .as_mut()
+        .ok_or_else(|| "Open a detector project first.".into())
+}
+
+pub(crate) fn export_dataset(
+    state: &SharedState,
+    app: &AppHandle,
+    folder: &Path,
+) -> Result<Value, String> {
+    let (plan, _) = run_job(state, app, |trainer| {
+        let project = open_project_mut(trainer)?;
+        project.assign_splits()?;
+        let plan = trainer_dataset::plan(project);
+        trainer.revision += 1;
+        plan
+    })?;
+    let result = trainer_dataset::write(&plan, folder);
+    finish_job(state, app);
+    serde_json::to_value(result?).map_err(|e| e.to_string())
 }
 
 pub(crate) fn handle_shortcut(

@@ -11,6 +11,7 @@ section below as the GitHub release notes, followed by the downloads table.
 ## [Unreleased]
 
 ### Added
+- Detector trainer (Macro actions > Detector trainer): capture examples from one window with a shortcut, draw and approve boxes, and export a YOLO dataset split by capture session ([docs](docs/detector-trainer.md)).
 - Detection reporters can return one structured observation or a list of observations with labels, confidence scores, and screen bounds.
 - Custom blocks can have dropdown choices and buttons opening their own settings screens, including inputs shown only on those screens.
 - Built-in block menus and pickers use the same shared UI framework.

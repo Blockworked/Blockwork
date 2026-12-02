@@ -21,6 +21,7 @@ pub(crate) mod scheduled_run;
 pub(crate) mod screen_pick;
 pub(crate) mod state;
 pub(crate) mod templates;
+mod trainer_dataset;
 mod trainer_project;
 pub(crate) mod watch;
 #[cfg(test)]

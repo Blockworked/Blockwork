@@ -20,6 +20,7 @@ Item {
     property var boxes: []
     property int selectedBox: -1
     property string errorText: ""
+    property string notice: ""
     property string request: ""
     property int loadedRevision: -1
     property bool ready: false
@@ -28,6 +29,7 @@ Item {
     function call(command, args) {
         if (request) return;
         errorText = "";
+        notice = "";
         request = command;
         appBridge.callCommand("trainer-" + command, command, JSON.stringify(args || {}));
     }
@@ -65,6 +67,18 @@ Item {
     function imageUrl(path) {
         return (path.startsWith("/") ? "file://" : "file:///")
             + encodeURI(path.replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\?/g, "%3F");
+    }
+
+    function splitName(split) {
+        return split === "train" ? qsTr("training split") : split === "val" ? qsTr("validation split")
+            : split === "test" ? qsTr("test split") : "";
+    }
+
+    function sampleStatus(row) {
+        const status = row.review === "reviewed" ? qsTr("Reviewed") : row.review === "discarded"
+            ? qsTr("Discarded") : row.intended_negative ? qsTr("Queued negative") : qsTr("Queued example");
+        const split = row.review === "reviewed" ? splitName(project?.splits?.[row.session.id]) : "";
+        return split ? qsTr("%1, %2").arg(status).arg(split) : status;
     }
 
     function review(status) {
@@ -111,6 +125,9 @@ Item {
                 const rows = reply?.samples || [];
                 if (before !== reply?.path || !root.sample)
                     root.selectSample(rows[0]);
+            } else if (command === "detector_export_dataset") {
+                root.notice = qsTr("Exported %1 training, %2 validation and %3 test images to %4.")
+                    .arg(reply.images[0]).arg(reply.images[1]).arg(reply.images[2]).arg(reply.folder);
             } else if (command === "detector_windows") {
                 root.windows = reply;
                 windowPicker.currentIndex = reply.length ? 0 : -1;
@@ -125,6 +142,12 @@ Item {
         property var labels: null
         title: labels ? qsTr("Choose where to create the detector project") : qsTr("Open detector project folder")
         onAccepted: root.call("detector_open_project", { path: root.localPath(selectedFolder), labels: labels })
+    }
+
+    FolderDialog {
+        id: exportPicker
+        title: qsTr("Choose an empty folder for the dataset")
+        onAccepted: root.call("detector_export_dataset", { path: root.localPath(selectedFolder) })
     }
 
     AppDialog {
@@ -196,6 +219,14 @@ Item {
                     enabled: !root.armed && !root.request
                     onClicked: { folderPicker.labels = null; folderPicker.open(); }
                 }
+                StitchButton {
+                    objectName: "trainerExport"
+                    visible: !!root.project
+                    iconName: "package"
+                    text: qsTr("Export dataset")
+                    enabled: !root.request && !root.trainer.busy
+                    onClicked: exportPicker.open()
+                }
                 Text {
                     Layout.fillWidth: true
                     text: root.project?.path || ""
@@ -262,7 +293,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 visible: text.length > 0
-                text: root.errorText || (root.trainer.pending ? qsTr("Capturing…")
+                text: root.errorText || root.notice || (root.trainer.pending ? qsTr("Capturing…")
                     : root.trainer.feedback?.message || (root.armed
                         ? qsTr("Focus the armed window, then press a capture shortcut.")
                         : !root.project ? qsTr("Create or open a local project to collect and review examples.") : ""))
@@ -299,8 +330,9 @@ Item {
                                 color: Theme.text
                             }
                             Text {
-                                text: modelData.review === "reviewed" ? qsTr("Reviewed") : modelData.review === "discarded"
-                                    ? qsTr("Discarded") : modelData.intended_negative ? qsTr("Queued negative") : qsTr("Queued example")
+                                width: parent.width
+                                text: root.sampleStatus(modelData)
+                                elide: Text.ElideRight
                                 color: Theme.textDim
                                 font.pixelSize: 12
                             }

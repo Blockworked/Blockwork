@@ -323,3 +323,242 @@ async fn shortcuts_save_only_the_armed_window_and_reopen_reviewed_project() {
     assert_eq!(samples[0]["review"], "queued");
     assert!(reopened.state.lock().unwrap().trainer.armed.is_none());
 }
+
+fn session(index: i64) -> Session {
+    Session {
+        id: format!("session-{index}"),
+        armed_at: chrono::DateTime::from_timestamp(1_800_000_000 + index * 60, 0).unwrap(),
+        window: window(&format!("window-{index}")),
+    }
+}
+
+fn frame(width: u32, height: u32, shade: u8) -> Shot {
+    let mut image = Image::new(width, height);
+    image.rgba[0] = shade;
+    Shot {
+        image,
+        origin: (4.0, 8.0),
+        scale: 2.0,
+        captured: Instant::now(),
+    }
+}
+
+/// Saves one example and reviews it with `boxes`.
+fn add(
+    project: &mut Project,
+    session: &Session,
+    shade: u8,
+    negative: bool,
+    review: Review,
+    boxes: Vec<BoxLabel>,
+) -> String {
+    let shot = frame(40, 20, shade);
+    let sample = Sample::new(session.clone(), &shot, session.armed_at, negative);
+    let id = sample.id.clone();
+    project
+        .save_example(sample, &shot.image.to_png().unwrap())
+        .unwrap();
+    project.review(&id, review, boxes).unwrap();
+    id
+}
+
+fn door() -> BoxLabel {
+    BoxLabel {
+        label: "door".into(),
+        x: 10,
+        y: 5,
+        width: 20,
+        height: 10,
+    }
+}
+
+fn tree(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                files.insert(
+                    path.strip_prefix(root).unwrap().to_path_buf(),
+                    fs::read(&path).unwrap(),
+                );
+            }
+        }
+    }
+    files
+}
+
+#[tokio::test]
+async fn export_keeps_each_session_in_one_split_and_repeats_exactly() {
+    let root = TempProject::new();
+    let folder = root.0.join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut project = Project::create(&folder, vec!["target".into(), "door".into()]).unwrap();
+    let mut positives = Vec::new();
+    for index in (0..5).rev() {
+        let session = session(index);
+        positives.push(add(
+            &mut project,
+            &session,
+            index as u8,
+            false,
+            Review::Reviewed,
+            vec![door()],
+        ));
+        add(&mut project, &session, 100, true, Review::Reviewed, vec![]);
+    }
+    let queued = add(&mut project, &session(0), 7, false, Review::Queued, vec![]);
+    let discarded = add(
+        &mut project,
+        &session(1),
+        7,
+        false,
+        Review::Discarded,
+        vec![],
+    );
+    add(&mut project, &session(9), 7, false, Review::Queued, vec![]);
+
+    let backend = Backend::for_tests(root.0.join("config"));
+    backend.state.lock().unwrap().trainer.project = Some(project);
+    let out = root.0.join("dataset");
+    fs::create_dir(&out).unwrap();
+    let summary = call(&backend, "detector_export_dataset", json!({ "path": out })).await;
+    assert_eq!(summary["images"], json!([6, 2, 2]));
+    assert_eq!(summary["sessions"], json!([3, 1, 1]));
+    assert_eq!(
+        (summary["negatives"].clone(), summary["boxes"].clone()),
+        (json!(5), json!(5))
+    );
+
+    let data = call(&backend, "detector_project", json!({})).await;
+    let splits = &data["splits"];
+    assert_eq!(
+        *splits,
+        json!({
+            "session-0": "test", "session-1": "val", "session-2": "train",
+            "session-3": "train", "session-4": "train"
+        })
+    );
+
+    let first = tree(&out);
+    assert_eq!(first.len(), 10 * 2 + 2);
+    let manifest: Value = serde_json::from_slice(&first[Path::new("export.json")]).unwrap();
+    for record in manifest["samples"].as_array().unwrap() {
+        let id = record["id"].as_str().unwrap();
+        let split = record["split"].as_str().unwrap();
+        assert_eq!(splits[record["session"].as_str().unwrap()], split);
+        assert!(first.contains_key(&PathBuf::from(format!("images/{split}/{id}.png"))));
+        assert_ne!(id, queued);
+        assert_ne!(id, discarded);
+    }
+    let positive = &positives[4];
+    assert_eq!(
+        first[&PathBuf::from(format!("labels/test/{positive}.txt"))],
+        b"1 0.500000 0.500000 0.500000 0.500000\n"
+    );
+    let negatives = manifest["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["negative"] == true)
+        .map(|r| {
+            let path = format!(
+                "labels/{}/{}.txt",
+                r["split"].as_str().unwrap(),
+                r["id"].as_str().unwrap()
+            );
+            first[&PathBuf::from(path)].len()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(negatives, [0; 5]);
+    let saved = data["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == positive.as_str())
+        .unwrap();
+    assert_eq!(
+        first[&PathBuf::from(format!("images/test/{positive}.png"))],
+        fs::read(saved["image_path"].as_str().unwrap()).unwrap()
+    );
+    let yaml = String::from_utf8(first[Path::new("data.yaml")].clone()).unwrap();
+    assert!(yaml.contains("train: images/train\nval: images/val\ntest: images/test\nnc: 2\nnames:\n  0: \"target\"\n  1: \"door\"\n"));
+    assert!(yaml.contains(&format!(
+        "path: {:?}",
+        fs::canonicalize(&out).unwrap().to_str().unwrap()
+    )));
+
+    let refused = backend
+        .dispatch("detector_export_dataset", json!({ "path": out }))
+        .await
+        .unwrap_err();
+    assert!(refused.contains("choose an empty folder"));
+    assert_eq!(tree(&out), first);
+    for entry in fs::read_dir(&out).unwrap() {
+        let path = entry.unwrap().path();
+        let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
+    }
+    call(&backend, "detector_export_dataset", json!({ "path": out })).await;
+    assert_eq!(tree(&out), first);
+
+    // A new session gets its own split and the old assignments stay.
+    let mut reopened = Project::open(&folder).unwrap();
+    add(
+        &mut reopened,
+        &session(5),
+        5,
+        false,
+        Review::Reviewed,
+        vec![door()],
+    );
+    backend.state.lock().unwrap().trainer.project = Some(reopened);
+    let later = root.0.join("later");
+    fs::create_dir(&later).unwrap();
+    call(
+        &backend,
+        "detector_export_dataset",
+        json!({ "path": later }),
+    )
+    .await;
+    let data = call(&backend, "detector_project", json!({})).await;
+    assert_eq!(data["splits"]["session-0"], "test");
+    assert_eq!(data["splits"]["session-1"], "val");
+    assert_eq!(data["splits"]["session-5"], "train");
+    assert!(data["splits"].get("session-9").is_none());
+}
+
+#[tokio::test]
+async fn export_needs_a_session_for_every_split() {
+    let root = TempProject::new();
+    let mut project = Project::create(&root.0, vec!["door".into()]).unwrap();
+    add(
+        &mut project,
+        &session(0),
+        1,
+        false,
+        Review::Reviewed,
+        vec![door()],
+    );
+    add(
+        &mut project,
+        &session(1),
+        2,
+        false,
+        Review::Reviewed,
+        vec![door()],
+    );
+    let backend = Backend::for_tests(root.0.join("config"));
+    backend.state.lock().unwrap().trainer.project = Some(project);
+    let out = root.0.join("dataset");
+    fs::create_dir(&out).unwrap();
+    let error = backend
+        .dispatch("detector_export_dataset", json!({ "path": out }))
+        .await
+        .unwrap_err();
+    assert!(error.contains("three capture sessions"), "{error}");
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+    assert!(!backend.state.lock().unwrap().trainer.busy);
+}

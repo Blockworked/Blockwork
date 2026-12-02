@@ -4,6 +4,7 @@ use blockwork_core::{screen::Shot, window::CaptureWindow};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
+    collections::BTreeMap,
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
@@ -20,6 +21,49 @@ const FORMAT_VERSION: u32 = 1;
 struct Manifest {
     version: u32,
     labels: Vec<String>,
+    /// Each capture session's split, fixed once assigned so test sessions never move.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    splits: BTreeMap<String, Split>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Split {
+    Train,
+    Val,
+    Test,
+}
+
+impl Split {
+    pub(crate) const ALL: [Split; 3] = [Split::Train, Split::Val, Split::Test];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Split::Train => "train",
+            Split::Val => "val",
+            Split::Test => "test",
+        }
+    }
+
+    /// The first three sessions seed test, val and train; later ones go
+    /// where the 60/20/20 share is furthest behind.
+    fn next(counts: [usize; 3]) -> Split {
+        for split in [Split::Test, Split::Val, Split::Train] {
+            if counts[split as usize] == 0 {
+                return split;
+            }
+        }
+        let total = counts.iter().sum::<usize>() as f64 + 1.0;
+        let shares = [0.6, 0.2, 0.2];
+        let deficit = |s: Split| shares[s as usize] * total - counts[s as usize] as f64;
+        Split::ALL.into_iter().fold(Split::Train, |best, s| {
+            if deficit(s) > deficit(best) + 1e-9 {
+                s
+            } else {
+                best
+            }
+        })
+    }
 }
 
 pub(crate) struct Project {
@@ -43,33 +87,34 @@ pub(crate) enum Review {
     Discarded,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct BoxLabel {
-    label: String,
-    x: u32,
-    y: u32,
-    width: u32,
-    height: u32,
+    pub(crate) label: String,
+    pub(crate) x: u32,
+    pub(crate) y: u32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Sample {
-    id: String,
-    session: Session,
-    captured_at: DateTime<Utc>,
-    origin: (f64, f64),
-    scale: f64,
-    width: u32,
-    height: u32,
-    intended_negative: bool,
-    review: Review,
-    boxes: Vec<BoxLabel>,
+    pub(crate) id: String,
+    pub(crate) session: Session,
+    pub(crate) captured_at: DateTime<Utc>,
+    pub(crate) origin: (f64, f64),
+    pub(crate) scale: f64,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) intended_negative: bool,
+    pub(crate) review: Review,
+    pub(crate) boxes: Vec<BoxLabel>,
 }
 
 #[derive(Serialize)]
 pub(crate) struct View<'a> {
     path: &'a Path,
     labels: &'a [String],
+    splits: &'a BTreeMap<String, Split>,
     samples: Vec<SampleView<'a>>,
 }
 
@@ -141,6 +186,7 @@ impl Project {
         let manifest = Manifest {
             version: FORMAT_VERSION,
             labels,
+            splits: BTreeMap::new(),
         };
         if let Err(error) = write_json(&manifest_path, &manifest) {
             let _ = fs::remove_dir(&samples_folder);
@@ -201,15 +247,65 @@ impl Project {
         View {
             path: &self.root,
             labels: &self.manifest.labels,
+            splits: &self.manifest.splits,
             samples: self
                 .samples
                 .iter()
                 .map(|sample| SampleView {
                     sample,
-                    image_path: self.root.join(SAMPLES).join(&sample.id).join(IMAGE),
+                    image_path: self.image_path(sample),
                 })
                 .collect(),
         }
+    }
+
+    pub(crate) fn labels(&self) -> &[String] {
+        &self.manifest.labels
+    }
+
+    pub(crate) fn samples(&self) -> &[Sample] {
+        &self.samples
+    }
+
+    pub(crate) fn image_path(&self, sample: &Sample) -> PathBuf {
+        self.root.join(SAMPLES).join(&sample.id).join(IMAGE)
+    }
+
+    pub(crate) fn split_of(&self, session: &str) -> Option<Split> {
+        self.manifest.splits.get(session).copied()
+    }
+
+    /// Gives every session with reviewed examples a split, in capture order,
+    /// and saves new assignments. Earlier assignments never change.
+    pub(crate) fn assign_splits(&mut self) -> Result<(), String> {
+        let mut sessions: Vec<&Session> = self
+            .samples
+            .iter()
+            .filter(|s| s.review == Review::Reviewed)
+            .map(|s| &s.session)
+            .filter(|s| !self.manifest.splits.contains_key(&s.id))
+            .collect();
+        sessions.sort_by(|a, b| a.armed_at.cmp(&b.armed_at).then(a.id.cmp(&b.id)));
+        sessions.dedup_by(|a, b| a.id == b.id);
+        if sessions.is_empty() {
+            return Ok(());
+        }
+        let mut splits = self.manifest.splits.clone();
+        for session in sessions {
+            let mut counts = [0; 3];
+            for split in splits.values() {
+                counts[*split as usize] += 1;
+            }
+            splits.insert(session.id.clone(), Split::next(counts));
+        }
+        let manifest = Manifest {
+            version: FORMAT_VERSION,
+            labels: self.manifest.labels.clone(),
+            splits,
+        };
+        write_json(&self.root.join(MANIFEST), &manifest)?;
+        self.manifest = manifest;
+        Ok(())
     }
 
     pub(crate) fn save_example(&mut self, sample: Sample, png: &[u8]) -> Result<(), String> {

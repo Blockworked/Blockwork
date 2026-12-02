@@ -9,7 +9,7 @@ Item {
     property var actions: []
     property var windowData: { return { id: "fixture", title: "Test target", app: "Fixture", x: 10, y: 20 }; }
     property var example: ({
-        id: "sample", session: { window: scene.windowData }, review: "queued",
+        id: "sample", session: { id: "first", window: scene.windowData }, review: "queued",
         intended_negative: false, boxes: [], width: 512, height: 512,
         image_path: decodeURIComponent(Qt.resolvedUrl("../../res/icons/blockwork.png").toString().replace(/^file:\/\//, ""))
     })
@@ -17,8 +17,9 @@ Item {
     MockBridge {
         id: bridge
         answers: ({
-            detector_project: { path: "/fixtures/trainer", labels: ["target"], samples: [scene.example] },
-            detector_windows: [scene.windowData]
+            detector_project: { path: "/fixtures/trainer", labels: ["target"], splits: {}, samples: [scene.example] },
+            detector_windows: [scene.windowData],
+            detector_export_dataset: { folder: "/fixtures/dataset", images: [6, 2, 2], sessions: [3, 1, 1], negatives: 4, boxes: 6 }
         })
     }
 
@@ -74,6 +75,23 @@ Item {
                 command: "detector_review_sample",
                 args: { sampleId: "sample", review: "reviewed", boxes: page.boxes }
             });
+        }
+
+        function test_export_reports_split_counts() {
+            const page = createTemporaryObject(component, scene);
+            tryCompare(page, "sampleId", "sample");
+            const exportButton = findChild(page, "trainerExport");
+            verify(exportButton.visible && exportButton.enabled);
+            page.call("detector_export_dataset", { path: "/fixtures/dataset" });
+            compare(bridge.calls[bridge.calls.length - 1].command, "detector_export_dataset");
+            compare(page.notice, "Exported 6 training, 2 validation and 2 test images to /fixtures/dataset.");
+            page.project = Object.assign({}, page.project, {
+                splits: { first: "test" },
+                samples: [Object.assign({}, scene.example, { review: "reviewed" })]
+            });
+            compare(page.sampleStatus(page.project.samples[0]), "Reviewed, test split");
+            page.appState = { detector_trainer: { busy: true, revision: 1 }, hotkey_bindings: [] };
+            verify(!exportButton.enabled);
         }
     }
 }
