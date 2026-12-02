@@ -146,6 +146,35 @@ These are observations from a short isolated fixture run.
 The fresh-run relay and the original timed-cue benchmark passed all three
 cases each. The original authored pulse and steering checks also passed.
 
+### Minutes-scale relay soak
+
+```sh
+cargo build --locked --release -p blockwork-core --example reactive_route_fixture
+BLOCKWORK_VISUAL_PROFILE=release flock /tmp/blockwork-visual-fixture.lock \
+    scripts/visual-benchmark.sh --sustained-relay-soak
+```
+
+The soak repeats the three relay cases 15 times inside one invocation of the
+serialized strand. The **Run within** scope has a 165-second deadline and the
+test requires at least 120 seconds before stopping. One controller session
+and lease own the same uinput device for the whole scope. Dock commands make
+the controller neutral without ending the scope. The renderer resets each
+new delivery in its existing window and the accepted observation keys must
+keep one source and generation with strictly increasing frame IDs. The
+cancellation leg starts after all 45 deliveries. It uses the same independent
+evdev stop checks as the short regression.
+
+The driver polls the existing 300-entry activity ring twice per second.
+The soak fails if entry sequence numbers reveal lost log entries. It counts
+all accepted observations and all unavailable statuses, including
+`staleFrame`, and measures the oldest accepted frame and gaps between
+accepted frame IDs. Only the first and last eight accepted frame records
+appear in the soak report. Each leg retains at most 128 changed evdev
+frames. The report includes at most 40 resource samples. Soak samples are
+taken every five seconds, with a separate sample after runner cleanup.
+Process samples cover the fixture runner and its workers and the fixture
+renderer. They exclude the compositor and Xwayland.
+
 ## Portable dock check
 
 This fixture packages the relay's dock-sign observation as **Check relay

@@ -104,7 +104,8 @@ pub fn dispatch(mode: &OsStr) -> Result<()> {
             relay::portable_pack::run(Path::new(&output))
         }
         Some("--portable-relay-window") => relay::portable_pack::serve_window(),
-        Some("--sustained-relay") => relay::sustained::run(),
+        Some("--sustained-relay") => relay::sustained::run(relay::sustained::Schedule::Short),
+        Some("--sustained-relay-soak") => relay::sustained::run(relay::sustained::Schedule::Soak),
         Some("--sustained-relay-scene") => relay::sustained::serve(args),
         Some("--relay-scene") => relay::serve(args),
         Some("--controller-window") => serve_scene(Scenario::Nominal, None, false),

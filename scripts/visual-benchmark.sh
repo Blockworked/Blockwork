@@ -2,16 +2,16 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-binary="${CARGO_TARGET_DIR:-$root/target}/debug/examples/reactive_route_fixture"
+binary="${CARGO_TARGET_DIR:-$root/target}/${BLOCKWORK_VISUAL_PROFILE:-debug}/examples/reactive_route_fixture"
 if [[ ! -x $binary ]]; then
-    echo "Build the fixture with cargo build --locked -p blockwork-core --example reactive_route_fixture" >&2
+    echo "Build the fixture with cargo build --locked --profile ${BLOCKWORK_VISUAL_PROFILE:-dev} -p blockwork-core --example reactive_route_fixture" >&2
     exit 1
 fi
 if [[ $# == 0 ]]; then
     echo "Specify capture milliseconds, observer count, optional cadence and optional scenario" >&2
     exit 2
 fi
-if [[ $1 == --external || $1 == --external-macro || $1 == --authored-controller || $1 == --authored-steering || $1 == --authored-cue || $1 == --visual-relay || $1 == --sustained-relay ]]; then
+if [[ $1 == --external || $1 == --external-macro || $1 == --authored-controller || $1 == --authored-steering || $1 == --authored-cue || $1 == --visual-relay || $1 == --sustained-relay || $1 == --sustained-relay-soak ]]; then
     mode=()
 else
     mode=(--continuous-benchmark)

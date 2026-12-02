@@ -2,6 +2,7 @@
 
 use super::TITLE;
 use super::graphics::Sign;
+use super::sustained::Schedule;
 use blockwork_core::input::value::{Evaluated, Op, Value};
 use blockwork_core::macros::{Instruction, InstructionKind as K, Macro, VariableDef};
 
@@ -77,11 +78,11 @@ fn log_fields(prefix: &str, fields: Vec<Value>) -> K {
 }
 
 pub(super) fn single_delivery(detector: &str) -> Macro {
-    document(detector, false)
+    document(detector, None)
 }
 
-pub(super) fn sustained_delivery(detector: &str) -> Macro {
-    document(detector, true)
+pub(super) fn sustained_delivery(detector: &str, schedule: Schedule) -> Macro {
+    document(detector, Some(schedule))
 }
 
 pub(super) fn observe_sign(detector: Value, label: Value, confidence: Value, variable: &str) -> K {
@@ -99,7 +100,8 @@ pub(super) fn observe_sign(detector: Value, label: Value, confidence: Value, var
     }
 }
 
-fn document(detector: &str, sustained: bool) -> Macro {
+fn document(detector: &str, schedule: Option<Schedule>) -> Macro {
+    let sustained = schedule.is_some();
     let detections = field(var(OBSERVATION), "detections");
     let length = op(
         Op::from_name("StructuredListLength"),
@@ -221,9 +223,9 @@ fn document(detector: &str, sustained: bool) -> Macro {
         .into(),
         String::new(),
         instructions(vec![K::RunWithin {
-            duration: number(if sustained { 18_000.0 } else { 8000.0 }),
+            duration: number(schedule.map_or(8000.0, |run| run.limit().as_secs_f64() * 1000.0)),
             body: instructions(vec![K::Repeat {
-                count: number(if sustained { 180.0 } else { 85.0 }),
+                count: number(schedule.map_or(85.0, |run| run.limit().as_secs_f64() * 10.0)),
                 body: instructions(route),
             }]),
         }]),

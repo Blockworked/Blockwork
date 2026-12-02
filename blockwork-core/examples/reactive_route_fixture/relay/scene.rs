@@ -6,6 +6,7 @@ use super::super::{
     TICK, WindowClass, draw_image, is_neutral, verify_pixel_format, xproto,
 };
 use super::graphics::{HEIGHT, Sign, View, WIDTH};
+use super::sustained::Schedule;
 use super::{Case, SceneReport, TITLE, clock_us};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
@@ -210,19 +211,20 @@ pub(super) struct SeriesSceneReport {
 }
 
 pub(super) fn serve(case: Case, path: &Path) -> Result<()> {
-    serve_viewport(case, false, path)
+    serve_viewport(case, None, path)
 }
 
-pub(super) fn serve_series(path: &Path) -> Result<()> {
-    serve_viewport(DELIVERIES[0], true, path)
+pub(super) fn serve_series(path: &Path, schedule: Schedule) -> Result<()> {
+    serve_viewport(DELIVERIES[0], Some(schedule), path)
 }
 
-fn serve_viewport(first: Case, sustained: bool, path: &Path) -> Result<()> {
+fn serve_viewport(first: Case, schedule: Option<Schedule>, path: &Path) -> Result<()> {
     let mut pad = Device::open(path)?;
     pad.grab()?;
     pad.set_nonblocking(true)?;
     let mut relay = Relay::new(first);
     let mut deliveries = Vec::new();
+    let total_deliveries = schedule.map_or(0, Schedule::deliveries);
     let mut stop_ready = false;
     let mut omitted_changed_frames = 0;
 
@@ -286,7 +288,7 @@ fn serve_viewport(first: Case, sustained: bool, path: &Path) -> Result<()> {
     let mut controls = Controls::default();
     let mut trace = InputTrace::default();
     let mut last = Instant::now();
-    let end_by = last + Duration::from_secs(23);
+    let end_by = last + schedule.unwrap_or(Schedule::Short).limit() + Duration::from_secs(5);
     let mut last_view = None;
     loop {
         for frame in capture_frames(&mut pad, &mut controls)? {
@@ -333,7 +335,7 @@ fn serve_viewport(first: Case, sustained: bool, path: &Path) -> Result<()> {
                 truth: relay.truth,
                 trace: trace.frames,
             };
-            let json = if sustained {
+            let json = if schedule.is_some() {
                 serde_json::to_string(&SeriesSceneReport {
                     deliveries,
                     interrupted: report,
@@ -347,20 +349,17 @@ fn serve_viewport(first: Case, sustained: bool, path: &Path) -> Result<()> {
             println!("{json}");
             return Ok(());
         }
-        if sustained
+        if schedule.is_some()
             && controls == Controls::default()
             && let Some(dock) = relay.truth.dock_us
             && trace
                 .frames
                 .last()
                 .is_some_and(|frame| frame.timestamp_us >= dock)
-            && deliveries.len() < DELIVERIES.len()
+            && deliveries.len() < total_deliveries
         {
             relay.truth.kernel_neutral = is_neutral(&pad)?;
-            let next = DELIVERIES
-                .get(deliveries.len() + 1)
-                .copied()
-                .unwrap_or(Case::Direct);
+            let next = DELIVERIES[(deliveries.len() + 1) % DELIVERIES.len()];
             deliveries.push(SceneReport {
                 truth: std::mem::replace(&mut relay, Relay::new(next)).truth,
                 trace: std::mem::take(&mut trace.frames),
@@ -368,7 +367,11 @@ fn serve_viewport(first: Case, sustained: bool, path: &Path) -> Result<()> {
             omitted_changed_frames += trace.omitted_frames;
             trace = InputTrace::default();
         }
-        if sustained && deliveries.len() == DELIVERIES.len() && relay.x >= 5.0 && !stop_ready {
+        if schedule.is_some()
+            && deliveries.len() == total_deliveries
+            && relay.x >= 5.0
+            && !stop_ready
+        {
             println!("{STOP_READY}");
             io::stdout().flush()?;
             stop_ready = true;
