@@ -226,7 +226,7 @@ Item {
         };
         undoStack = undoStack.concat([entry]);
         redoStack = [];
-        pendingReview = { id: sampleId, status: status, index: shownIndex };
+        pendingReview = { id: sampleId, status: status };
         call("detector_review_sample", { sampleId: sampleId, review: status, boxes: boxes });
     }
 
@@ -427,8 +427,15 @@ Item {
                     const review = root.pendingReview;
                     root.pendingReview = null;
                     if (review && review.id === root.sampleId && review.status !== root.filter) {
+                        // The refreshed list may already have dropped the reviewed
+                        // example, so find its place in whatever list is current.
+                        const at = root.shown.findIndex(row => row.id === review.id);
                         const rest = root.shown.filter(row => row.id !== review.id);
-                        root.selectSample(rest[Math.min(Math.max(review.index, 0), rest.length - 1)]);
+                        if (rest.length) {
+                            root.selectSample(rest[Math.min(Math.max(at, 0), rest.length - 1)]);
+                        } else {
+                            root.selectSample(null);
+                        }
                     }
                 }
             } else if (command === "detector_export_dataset") {
@@ -462,15 +469,21 @@ Item {
                 windowPicker.currentIndex = reply.length ? 0 : -1;
                 if (!reply.length) root.errorText = qsTr("No other windows are open. Open the app you want to capture, then refresh.");
             }
-            if (command === "detector_training_setup" || command === "detector_training_cancel"
-                    || command === "detector_train_model" || command === "detector_training_remove") {
+            const trainingCommand = command === "detector_training_setup"
+                || command === "detector_training_cancel"
+                || command === "detector_train_model"
+                || command === "detector_training_remove";
+            if (trainingCommand) {
                 root.trainModelError = "";
                 if (command === "detector_train_model" || command === "detector_training_cancel") {
                     root.trainPhase = "";
                 }
-                Qt.callLater(root.pollTraining);
+                // Poll now; a project load here would keep the poll from running
+                // and the loading screen would never appear.
+                root.pollTraining();
+            } else {
+                root.loadProject();
             }
-            root.loadProject();
             if (root.projectsPending) root.loadProjects();
         }
     }
@@ -741,7 +754,7 @@ Item {
             // Errors stay visible in a banner while the form below stays usable.
             Rectangle {
                 Layout.fillWidth: true
-                visible: trainModel.failed
+                visible: trainModel.failed || root.trainModelError.length > 0
                 implicitHeight: failedRow.implicitHeight + 20
                 radius: 10
                 color: Theme.dangerBackground
@@ -761,7 +774,9 @@ Item {
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: trainModel.job ? (trainModel.job.error || trainModel.job.message) : ""
+                        text: root.trainModelError.length > 0
+                            ? root.trainModelError
+                            : trainModel.job ? (trainModel.job.error || trainModel.job.message) : ""
                         color: Theme.text
                         font.pixelSize: 13
                         textFormat: Text.PlainText
@@ -1301,15 +1316,6 @@ Item {
                         wrapMode: Text.WordWrap
                     }
                 }
-            }
-
-            Text {
-                Layout.fillWidth: true
-                visible: root.trainModelError.length > 0
-                text: root.trainModelError
-                color: Theme.danger
-                font.pixelSize: 12
-                wrapMode: Text.WordWrap
             }
 
             Text {

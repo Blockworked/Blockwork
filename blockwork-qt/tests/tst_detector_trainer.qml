@@ -313,7 +313,18 @@ Item {
                 findChild(dialog, "trainerTrainEpochs").text = "10";
                 const start = findChild(dialog, "trainerTrainStart");
                 tryVerify(() => start.enabled);
+                bridge.answers = Object.assign({}, bridge.answers, {
+                    detector_training_status: {
+                        ready: true, installed: true, venv: "/fixtures/venv",
+                        job: {
+                            stage: "train", message: "Training...", detail: "Epoch 1 of 10",
+                            progress: 0.1, running: true, done: false, cancelled: false,
+                            error: null, model: null, log: []
+                        }
+                    }
+                });
                 start.clicked();
+                tryVerify(() => page.trainingRunning);
                 const exported = bridge.calls.filter(call => call.command === "detector_export_dataset").pop();
                 compare(exported.args, {});
                 const train = bridge.calls.filter(call => call.command === "detector_train_model").pop();
@@ -379,15 +390,62 @@ Item {
                 remove.clicked();
                 const confirm = findChild(page, "trainerRemoveTraining");
                 tryCompare(confirm, "opened", true);
-                confirm.accept();
-                verify(!!bridge.calls.find(call => call.command === "detector_training_remove"));
                 bridge.answers = Object.assign({}, bridge.answers, {
                     detector_training_status: { ready: false, installed: false, venv: "/fixtures/venv", job: null }
                 });
+                confirm.accept();
+                verify(!!bridge.calls.find(call => call.command === "detector_training_remove"));
                 tryVerify(() => !page.training.installed);
                 verify(page.trainModelNotice.indexOf("freed") >= 0 && page.trainModelNotice.indexOf("MB") >= 0, page.trainModelNotice);
             } finally {
                 bridge.answers = saved;
+            }
+        }
+
+        function test_approving_top_moves_to_next_top() {
+            const saved = bridge.answers;
+            try {
+            const page = createTemporaryObject(component, scene);
+            tryCompare(page, "sampleId", "sample");
+            const samples = ["a", "b", "c", "d"].map(id => Object.assign({}, scene.example, {
+                id: id, review: "queued", intended_negative: true, boxes: []
+            }));
+            page.project = Object.assign({}, page.project, { samples: samples });
+            page.filter = "queued";
+            page.selectSample(samples[0]);
+            compare(page.shownIndex, 0);
+            page.review("reviewed");
+            compare(page.sampleId, "b");
+
+            // The project can refresh before the reply lands. The reviewed
+            // example is already gone from shown, so pick the new top.
+            const base = page.project;
+            const next = ["b", "c", "d"].map(id => Object.assign({}, scene.example, {
+                id: id, review: "queued", intended_negative: true, boxes: []
+            }));
+            page.project = Object.assign({}, base, { samples: next });
+            bridge.answers = Object.assign({}, bridge.answers, {
+                detector_project: Object.assign({}, base, { samples: next })
+            });
+            page.selectSample(next[0]);
+            bridge.silent = true;
+            try {
+                page.review("reviewed");
+                page.project = Object.assign({}, base, { samples: next.slice(1) });
+                bridge.answers = Object.assign({}, bridge.answers, {
+                    detector_project: Object.assign({}, base, { samples: next.slice(1) })
+                });
+            } finally {
+                bridge.silent = false;
+            }
+            bridge.replyKey = "trainer-detector_review_sample";
+            bridge.replyJson = "null";
+            bridge.replyError = "";
+            bridge.replySerial++;
+            compare(page.sampleId, "c");
+            } finally {
+                bridge.answers = saved;
+                bridge.silent = false;
             }
         }
     }
