@@ -321,6 +321,10 @@ jobs:
 
       - name: Install Linux system dependencies
         run: |
+          if [ "$(uname -m)" = aarch64 ]; then
+            # The HTTP Ubuntu Ports cache can serve indexes from different snapshots.
+            sudo sed -i 's|http://ports.ubuntu.com/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|g' /etc/apt/sources.list.d/ubuntu.sources
+          fi
           for attempt in 1 2 3; do
             if sudo apt-get update -qq -o Acquire::Languages=none -o APT::Update::Error-Mode=any; then
               break
