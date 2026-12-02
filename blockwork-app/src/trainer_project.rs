@@ -315,6 +315,49 @@ impl Project {
         write_json(&manifest_path, &manifest)
     }
 
+    /// Renames a label and every box that uses it.
+    pub(crate) fn rename_label(&mut self, from: &str, to: &str) -> Result<(), String> {
+        let to = to.trim();
+        if to.is_empty() || to.chars().count() > 40 || to.chars().any(char::is_control) {
+            return Err("Enter a label name up to 40 characters.".into());
+        }
+        let Some(index) = self.manifest.labels.iter().position(|label| label == from) else {
+            return Err("That label is no longer in this project.".into());
+        };
+        if to == from {
+            return Ok(());
+        }
+        if self.manifest.labels.iter().any(|label| label == to) {
+            return Err("A label with that name already exists.".into());
+        }
+        let samples_root = self.root.join(SAMPLES);
+        for sample in &mut self.samples {
+            let mut updated = sample.clone();
+            let mut touched = false;
+            for box_label in &mut updated.boxes {
+                if box_label.label == from {
+                    box_label.label = to.to_owned();
+                    touched = true;
+                }
+            }
+            if touched {
+                write_json(&samples_root.join(&sample.id).join(METADATA), &updated)?;
+                *sample = updated;
+            }
+        }
+        let mut labels = self.manifest.labels.clone();
+        labels[index] = to.to_owned();
+        let manifest = Manifest {
+            version: FORMAT_VERSION,
+            name: self.manifest.name.clone(),
+            labels,
+            splits: self.manifest.splits.clone(),
+        };
+        write_json(&self.root.join(MANIFEST), &manifest)?;
+        self.manifest = manifest;
+        Ok(())
+    }
+
     /// Deletes the project's own files and leaves anything else in the folder.
     pub(crate) fn delete(path: &Path) -> Result<(), String> {
         let root = fs::canonicalize(path).map_err(|e| format!("Couldn't open the folder. {e}"))?;

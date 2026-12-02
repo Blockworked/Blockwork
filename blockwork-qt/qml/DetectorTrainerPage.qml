@@ -356,6 +356,8 @@ Item {
             } else if (command === "detector_install_model") {
                 root.notice = qsTr("Installed as %1. Pick it in the Observe window block's model list.").arg(reply);
                 root.installedModels = (root.installedModels || []).concat([reply]).sort();
+            } else if (command === "detector_rename_label") {
+                root.revealId = root.sampleId;
             } else if (command === "detector_rename_project" || command === "detector_delete_project") {
                 root.loadProjects();
             } else if (command === "detector_windows") {
@@ -472,6 +474,61 @@ Item {
             renameField.forceActiveFocus();
         }
         onAccepted: if (project) root.call("detector_rename_project", { path: project.path, name: renameField.text.trim() })
+    }
+
+    AppDialog {
+        id: labelRename
+        objectName: "trainerRenameLabelDialog"
+        property string from: ""
+        readonly property string target: labelField.text.trim()
+        readonly property bool valid: target.length > 0 && target !== from
+            && !(root.project?.labels || []).some(label => label !== from && label === target)
+        title: qsTr("Rename label")
+        acceptText: qsTr("Rename")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Column {
+            width: 380
+            spacing: 8
+            Text {
+                width: parent.width
+                text: qsTr("Boxes using this label change too. The project keeps its examples and splits.")
+                color: Theme.textDim
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+            }
+            StitchComboBox {
+                id: labelPicker
+                objectName: "trainerRenameLabelPicker"
+                width: parent.width
+                model: root.project?.labels || []
+                enabled: (root.project?.labels || []).length > 1
+                onActivated: {
+                    labelRename.from = currentText;
+                    labelField.text = currentText;
+                }
+            }
+            StitchTextField {
+                id: labelField
+                objectName: "trainerRenameLabelField"
+                width: parent.width
+                placeholderText: qsTr("Door")
+                onAccepted: if (labelRename.valid) labelRename.accept()
+            }
+        }
+        function openFor(label) {
+            const labels = root.project?.labels || [];
+            const index = Math.max(0, labels.indexOf(label));
+            from = labels[index] || "";
+            labelPicker.currentIndex = labels.length ? index : -1;
+            labelField.text = from;
+            open();
+        }
+        onOpened: {
+            standardButton(Dialog.Ok).enabled = Qt.binding(() => labelRename.valid);
+            labelField.forceActiveFocus();
+            labelField.selectAll();
+        }
+        onAccepted: root.call("detector_rename_label", { from: from, to: target })
     }
 
     AppDialog {
@@ -709,6 +766,7 @@ Item {
                         implicitWidth: 200
                         StitchMenuItem { iconName: "layout-grid"; text: qsTr("All projects"); onTriggered: root.call("detector_close_project") }
                         StitchMenuItem { iconName: "folder"; text: qsTr("Show projects folder"); onTriggered: root.openProjectsFolder() }
+                        StitchMenuItem { iconName: "tag"; text: qsTr("Rename label..."); onTriggered: labelRename.openFor(root.project?.labels[root.labelIndex] || "") }
                         MenuSeparator {}
                         StitchMenuItem { iconName: "plus"; text: qsTr("New project..."); onTriggered: newProject.open() }
                         StitchMenuItem { iconName: "folder-open"; text: qsTr("Open project..."); onTriggered: { folderPicker.labels = null; folderPicker.open(); } }

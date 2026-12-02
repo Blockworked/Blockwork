@@ -266,5 +266,18 @@ Item {
             tryCompare(page, "canUndo", true);
             tryCompare(page, "canRedo", false);
         }
+
+        function test_rename_label_updates_the_project() {
+            const page = createTemporaryObject(component, scene);
+            tryCompare(page, "sampleId", "sample");
+            const dialog = findChild(page, "trainerRenameLabelDialog");
+            dialog.openFor("target");
+            const field = findChild(dialog, "trainerRenameLabelField");
+            tryCompare(field, "text", "target");
+            field.text = "door";
+            dialog.accept();
+            const rename = bridge.calls.filter(call => call.command === "detector_rename_label").pop();
+            compare(rename.args, { from: "target", to: "door" });
+        }
     }
 }

@@ -198,6 +198,15 @@ impl Backend {
                     .await
                     .map_err(|e| e.to_string())?
             }
+            "detector_rename_label" => {
+                detector_trainer::rename_label(
+                    &self.state,
+                    &self.app,
+                    &arg::<String>(&args, "from")?,
+                    &arg::<String>(&args, "to")?,
+                )?;
+                Ok(Value::Null)
+            }
             "detector_review_sample" => {
                 detector_trainer::review_sample(
                     &self.state,

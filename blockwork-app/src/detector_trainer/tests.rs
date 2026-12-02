@@ -887,3 +887,29 @@ fn project_rename_and_delete_keep_other_files() {
     assert!(!folder.join("detector-project.json").exists());
     assert!(!folder.join("detector-samples").exists());
 }
+
+#[test]
+fn rename_label_updates_boxes_and_the_manifest() {
+    let root = TempProject::new();
+    let folder = root.0.join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut project = Project::create(&folder, vec!["door".into(), "sign".into()]).unwrap();
+    let id = add(
+        &mut project,
+        &session(0),
+        1,
+        false,
+        Review::Reviewed,
+        vec![door()],
+    );
+
+    project.rename_label("door", "exit door").unwrap();
+    assert_eq!(project.labels().join(","), "exit door,sign");
+    assert_eq!(project.samples()[0].boxes[0].label, "exit door");
+    assert!(project.rename_label("exit door", "sign").is_err());
+
+    let reopened = Project::open(&folder).unwrap();
+    assert_eq!(reopened.labels().join(","), "exit door,sign");
+    assert_eq!(reopened.samples()[0].id, id);
+    assert_eq!(reopened.samples()[0].boxes[0].label, "exit door");
+}

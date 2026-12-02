@@ -389,6 +389,24 @@ pub(crate) fn arm(state: &SharedState, app: &AppHandle, id: &str) -> Result<(), 
     Ok(())
 }
 
+pub(crate) fn rename_label(
+    state: &SharedState,
+    app: &AppHandle,
+    from: &str,
+    to: &str,
+) -> Result<(), String> {
+    let mut s = state.lock().map_err(|e| e.to_string())?;
+    let project = s
+        .trainer
+        .project
+        .as_mut()
+        .ok_or("Open a detector project first.")?;
+    project.rename_label(from, to)?;
+    s.trainer.revision += 1;
+    emit_state_updated(app, &s);
+    Ok(())
+}
+
 pub(crate) fn review_sample(
     state: &SharedState,
     app: &AppHandle,
