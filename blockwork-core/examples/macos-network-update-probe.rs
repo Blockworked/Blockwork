@@ -22,11 +22,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("refusing to update outside the explicitly marked disposable app".into());
     }
-    let available = blockwork_core::updater::check_for_update("0.0.0")
-        .map_err(io::Error::other)?
-        .ok_or("expected a published release newer than the fixture")?;
+    let available =
+        blockwork_core::updater::check_for_update(blockwork_core::config::UpdateChannel::Stable)
+            .map_err(io::Error::other)?
+            .ok_or("expected a published release newer than the fixture")?;
     let old_pid = std::process::id();
-    let installed = blockwork_core::updater::apply_update("0.0.0").map_err(io::Error::other)?;
+    let installed = blockwork_core::updater::apply_update(&available).map_err(io::Error::other)?;
     if installed != app {
         return Err("updater returned an unexpected installation path".into());
     }
