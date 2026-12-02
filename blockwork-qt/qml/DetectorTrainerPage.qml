@@ -99,7 +99,17 @@ Item {
     }
 
     function projectWhen(row) {
-        return row.modified ? Qt.formatDateTime(new Date(row.modified), Locale.ShortFormat) : "";
+        return row.modified ? qsTr("Edited %1").arg(Qt.formatDateTime(new Date(row.modified), Locale.ShortFormat)) : "";
+    }
+
+    function projectWhere(row) {
+        if (!row.path) return "";
+        return root.projectsFolder && row.path.startsWith(root.projectsFolder + "/")
+            && row.path !== root.projectsFolder + "/" + row.name ? row.path : "";
+    }
+
+    function projectMeta(row) {
+        return [root.projectWhen(row), root.projectWhere(row)].filter(part => part).join("   ");
     }
 
     function selectSample(row) {
@@ -683,8 +693,7 @@ Item {
                                 Text {
                                     width: parent.width
                                     visible: text.length > 0
-                                    text: [root.projectWhen(projectRow.modelData), projectRow.modelData.path]
-                                        .filter(part => part).join("   ")
+                                    text: root.projectMeta(projectRow.modelData)
                                     color: Theme.textDim; font.pixelSize: 11
                                     textFormat: Text.PlainText
                                     elide: Text.ElideMiddle
