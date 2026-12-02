@@ -19,7 +19,21 @@ Item {
         answers: ({
             detector_project: { path: "/fixtures/trainer", labels: ["target"], splits: {}, samples: [scene.example] },
             detector_windows: [scene.windowData],
-            detector_export_dataset: { folder: "/fixtures/dataset", images: [6, 2, 2], sessions: [3, 1, 1], negatives: 4, boxes: 6 }
+            detector_export_dataset: { folder: "/fixtures/dataset", images: [6, 2, 2], sessions: [3, 1, 1], negatives: 4, boxes: 6 },
+            list_models: [
+                { id: "mc-player-320-v1", installed: false },
+                { id: "doors", installed: true }
+            ],
+            detector_replay: {
+                hits: 1, misses: 1, false_detections: 0, recall: 0.5, precision: 1, median_ms: 12.4, slowest_ms: 30.2,
+                passed: true,
+                samples: [{
+                    id: "sample", latency_ms: 12.4, false_detections: [],
+                    hits: [{ label: "target", x: 10, y: 10, width: 100, height: 100, score: 0.9 }],
+                    misses: [{ label: "target", x: 300, y: 300, width: 50, height: 50 }]
+                }]
+            },
+            detector_install_model: "Front doors"
         })
     }
 
@@ -92,6 +106,38 @@ Item {
             compare(page.sampleStatus(page.project.samples[0]), "Reviewed, test split");
             page.appState = { detector_trainer: { busy: true, revision: 1 }, hotkey_bindings: [] };
             verify(!exportButton.enabled);
+        }
+
+        function test_replay_shows_results_and_installs_a_passing_model() {
+            const page = createTemporaryObject(component, scene);
+            tryCompare(page, "sampleId", "sample");
+            tryVerify(() => !!page.installedModels);
+            compare(page.installedModels, ["doors"]);
+            const replay = findChild(page, "trainerReplay");
+            verify(!replay.enabled);
+            const picker = findChild(page, "trainerModelPicker");
+            picker.activated(0);
+            compare(page.model, "doors");
+            const minScore = findChild(page, "trainerMinScore");
+            minScore.text = "2";
+            verify(!replay.enabled);
+            minScore.text = "0.4";
+            verify(replay.enabled);
+            replay.clicked();
+            compare(bridge.calls[bridge.calls.length - 1], { command: "detector_replay", args: { model: "doors", minScore: 0.4 } });
+            compare(findChild(page, "trainerReplaySummary").text,
+                "1 hits, 1 misses and 0 false detections on 1 test examples. Recall 50%, precision 100%. Median 12 ms, slowest 30 ms.");
+            compare(page.replayResult.misses.length, 1);
+            verify(findChild(page, "trainerSampleReplay").text.startsWith("Replay: 1 hits (green), 1 misses (yellow)"));
+
+            const install = findChild(page, "trainerInstall");
+            verify(install.visible && !install.enabled);
+            findChild(page, "trainerModelName").text = " Front doors ";
+            verify(install.enabled);
+            install.clicked();
+            compare(bridge.calls[bridge.calls.length - 1], { command: "detector_install_model", args: { name: "Front doors" } });
+            compare(page.installedModels, ["Front doors", "doors"]);
+            verify(page.notice.startsWith("Installed as Front doors."));
         }
     }
 }

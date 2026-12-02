@@ -58,3 +58,26 @@ The exported `best.onnx` keeps the class names Blockwork reads, and works with
 the Observe window block. Use a smaller `imgsz` (such as 320) for faster
 detection of large objects. YOLOv8 weights are AGPL-3.0, so a model trained
 from them is too.
+
+## Replay and install
+
+Replay test split runs a model over the approved examples in the test split
+only, and compares what it finds with your boxes. Pick an installed model or
+choose a `.onnx` file, and set the minimum score a detection needs.
+
+- A hit is a detection with the right label overlapping a box by at least
+  50% (intersection over union). Each box matches one detection, most
+  confident first.
+- A miss is a box no detection matched.
+- A false detection is any other detection with one of the project's labels,
+  including any on a negative. Labels outside the project are ignored.
+- Latency is the model's time per frame, including resizing.
+
+Select an example to see its hits in green, misses in yellow and false
+detections in red. Replaying only reads the project and the model.
+
+A model with at least 80% recall and 80% precision on the test split can be
+installed under a new name. Blockwork copies it into its models folder, next
+to a `.json` file with its checksum, labels and replay scores, and it shows
+up in the Observe window block's model list. Installing never replaces an
+existing model.

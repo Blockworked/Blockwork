@@ -562,3 +562,334 @@ async fn export_needs_a_session_for_every_split() {
     assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
     assert!(!backend.state.lock().unwrap().trainer.busy);
 }
+
+/// A tiny YOLO-shaped ONNX file: a constant `[1, 5, 2]` output for a 32 px
+/// input labelled `door`. On a 40x20 frame anchor 0 lands exactly on [`door`].
+fn fixture_onnx(path: &Path) {
+    use prost::Message;
+    use tract_onnx::pb::{self, tensor_shape_proto::dimension::Value as Dim, type_proto};
+    let tensor = |dims: &[i64]| pb::TypeProto {
+        value: Some(type_proto::Value::TensorType(type_proto::Tensor {
+            elem_type: 1,
+            shape: Some(pb::TensorShapeProto {
+                dim: dims
+                    .iter()
+                    .map(|d| pb::tensor_shape_proto::Dimension {
+                        value: Some(Dim::DimValue(*d)),
+                        ..Default::default()
+                    })
+                    .collect(),
+            }),
+        })),
+        ..Default::default()
+    };
+    let value = |name: &str, dims: &[i64]| pb::ValueInfoProto {
+        name: name.into(),
+        r#type: Some(tensor(dims)),
+        ..Default::default()
+    };
+    let model = pb::ModelProto {
+        ir_version: 8,
+        opset_import: vec![pb::OperatorSetIdProto {
+            domain: String::new(),
+            version: 13,
+        }],
+        metadata_props: vec![pb::StringStringEntryProto {
+            key: "names".into(),
+            value: "{0: 'door'}".into(),
+        }],
+        graph: Some(pb::GraphProto {
+            name: "fixture".into(),
+            node: vec![pb::NodeProto {
+                input: vec!["boxes".into()],
+                output: vec!["output0".into()],
+                op_type: "Identity".into(),
+                ..Default::default()
+            }],
+            // Channels first: cx, cy, w, h, door score for two anchors.
+            initializer: vec![pb::TensorProto {
+                name: "boxes".into(),
+                dims: vec![1, 5, 2],
+                data_type: 1,
+                float_data: vec![16.0, 4.0, 16.0, 12.0, 16.0, 4.0, 8.0, 4.0, 0.9, 0.3],
+                ..Default::default()
+            }],
+            input: vec![value("images", &[1, 3, 32, 32])],
+            output: vec![value("output0", &[1, 5, 2])],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    fs::write(path, model.encode_to_vec()).unwrap();
+}
+
+struct Stub;
+
+impl blockwork_core::detect::Detector for Stub {
+    fn detect(&self, image: &Image) -> Result<Vec<blockwork_core::detect::Detection>, String> {
+        let found = |label: &str, x, y, w, h| blockwork_core::detect::Detection {
+            x,
+            y,
+            w,
+            h,
+            label: label.into(),
+            score: 0.9,
+            id: None,
+        };
+        // Shade 10 and 11 hold a door; every frame has an off-project cat.
+        let mut boxes = vec![found("cat", 0.0, 0.0, 4.0, 4.0)];
+        if matches!(image.pixel(0, 0)[0], 10 | 11) {
+            boxes.push(found("DOOR", 11.0, 5.0, 20.0, 10.0));
+        }
+        Ok(boxes)
+    }
+}
+
+/// Model files saying `stub` load as [`Stub`]; anything else through the real loader.
+struct FixtureModels(PathBuf);
+
+impl Models for FixtureModels {
+    fn dir(&self) -> Result<PathBuf, String> {
+        Ok(self.0.clone())
+    }
+
+    fn load(
+        &self,
+        path: &Path,
+    ) -> Result<
+        (
+            Box<dyn blockwork_core::detect::Detector + Send>,
+            Vec<String>,
+        ),
+        String,
+    > {
+        if fs::read(path).map_err(|e| e.to_string())? == b"stub" {
+            return Ok((Box::new(Stub), vec!["door".into(), "cat".into()]));
+        }
+        InstalledModels.load(path)
+    }
+}
+
+#[tokio::test]
+async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
+    let root = TempProject::new();
+    let folder = root.0.join("project");
+    let models = root.0.join("models");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&models).unwrap();
+    let mut project = Project::create(&folder, vec!["target".into(), "door".into()]).unwrap();
+    let test_positive = add(
+        &mut project,
+        &session(0),
+        10,
+        false,
+        Review::Reviewed,
+        vec![door()],
+    );
+    add(
+        &mut project,
+        &session(0),
+        11,
+        false,
+        Review::Reviewed,
+        vec![door()],
+    );
+    add(
+        &mut project,
+        &session(0),
+        100,
+        true,
+        Review::Reviewed,
+        vec![],
+    );
+    add(&mut project, &session(0), 12, false, Review::Queued, vec![]);
+    for index in 1..3 {
+        add(
+            &mut project,
+            &session(index),
+            30,
+            false,
+            Review::Reviewed,
+            vec![door()],
+        );
+    }
+    let backend = Backend::for_tests(root.0.join("config"));
+    {
+        let mut s = backend.state.lock().unwrap();
+        s.trainer.project = Some(project);
+        s.trainer.models = Arc::new(FixtureModels(models.clone()));
+    }
+    fs::write(models.join("existing.onnx"), b"keep me").unwrap();
+    let onnx = root.0.join("fixture.onnx");
+    fixture_onnx(&onnx);
+    fs::write(root.0.join("stub.onnx"), b"stub").unwrap();
+    let dataset = root.0.join("dataset");
+    fs::create_dir(&dataset).unwrap();
+    call(
+        &backend,
+        "detector_export_dataset",
+        json!({ "path": dataset }),
+    )
+    .await;
+    let before = (tree(&folder), tree(&models), tree(&dataset));
+
+    let none = backend
+        .dispatch("detector_install_model", json!({ "name": "doors" }))
+        .await
+        .unwrap_err();
+    assert!(none.contains("Replay a model"), "{none}");
+
+    // The real loader and YOLO decoding, on a fixture model.
+    let report = call(
+        &backend,
+        "detector_replay",
+        json!({ "model": onnx, "minScore": 0.5 }),
+    )
+    .await;
+    assert_eq!(report["model_labels"], json!(["door"]));
+    assert_eq!(report["samples"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        (
+            &report["hits"],
+            &report["misses"],
+            &report["false_detections"]
+        ),
+        (&json!(2), &json!(0), &json!(1))
+    );
+    assert_eq!(report["passed"], false);
+    let hit = report["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == test_positive.as_str())
+        .unwrap();
+    assert_eq!(
+        hit["hits"][0],
+        json!({ "label": "door", "x": 10.0, "y": 5.0, "width": 20.0, "height": 10.0, "score": 0.8999999761581421 })
+    );
+    assert!(hit["latency_ms"].as_f64().unwrap() > 0.0);
+    let failing = backend
+        .dispatch("detector_install_model", json!({ "name": "doors" }))
+        .await
+        .unwrap_err();
+    assert!(failing.contains("passing result"), "{failing}");
+
+    // A higher bar hides every box, so both doors are missed.
+    let strict = call(
+        &backend,
+        "detector_replay",
+        json!({ "model": onnx, "minScore": 0.95 }),
+    )
+    .await;
+    assert_eq!((&strict["hits"], &strict["misses"]), (&json!(0), &json!(2)));
+    assert_eq!(strict["precision"], Value::Null);
+
+    let report = call(
+        &backend,
+        "detector_replay",
+        json!({ "model": root.0.join("stub.onnx"), "minScore": 0.25 }),
+    )
+    .await;
+    assert_eq!(
+        (
+            &report["hits"],
+            &report["misses"],
+            &report["false_detections"]
+        ),
+        (&json!(2), &json!(0), &json!(0))
+    );
+    assert_eq!(
+        (&report["recall"], &report["passed"]),
+        (&json!(1.0), &json!(true))
+    );
+    assert_eq!(before, (tree(&folder), tree(&models), tree(&dataset)));
+    assert!(!backend.state.lock().unwrap().trainer.busy);
+
+    for (name, error) in [
+        ("../doors", "letters, numbers"),
+        ("doors.onnx", "letters, numbers"),
+        ("mc-player-320-v1", "built-in"),
+        ("existing", "already installed"),
+    ] {
+        let refused = backend
+            .dispatch("detector_install_model", json!({ "name": name }))
+            .await
+            .unwrap_err();
+        assert!(refused.contains(error), "{name}: {refused}");
+    }
+    assert_eq!(fs::read(models.join("existing.onnx")).unwrap(), b"keep me");
+    let id = call(
+        &backend,
+        "detector_install_model",
+        json!({ "name": "Front doors" }),
+    )
+    .await;
+    assert_eq!(id, "Front doors");
+    assert_eq!(fs::read(models.join("Front doors.onnx")).unwrap(), b"stub");
+    let about: Value =
+        serde_json::from_slice(&fs::read(models.join("Front doors.json")).unwrap()).unwrap();
+    assert_eq!(about["sha256"], report["sha256"]);
+    assert_eq!(about["replay"]["test_examples"], 3);
+    let files: Vec<_> = fs::read_dir(&models)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(files.len(), 3, "{files:?}");
+
+    // Installed models replay by name, and a changed file can't be installed.
+    let by_name = call(
+        &backend,
+        "detector_replay",
+        json!({ "model": "Front doors", "minScore": 0.25 }),
+    )
+    .await;
+    assert_eq!(by_name["passed"], true);
+    fs::write(models.join("Front doors.onnx"), b"stub, changed").unwrap();
+    let changed = backend
+        .dispatch("detector_install_model", json!({ "name": "Again" }))
+        .await
+        .unwrap_err();
+    assert!(changed.contains("replay it again"), "{changed}");
+    let missing = backend
+        .dispatch(
+            "detector_replay",
+            json!({ "model": "nope", "minScore": 0.25 }),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        missing.contains("no installed model named nope"),
+        "{missing}"
+    );
+}
+
+#[tokio::test]
+async fn replay_refuses_models_without_the_project_labels() {
+    let root = TempProject::new();
+    let mut project = Project::create(&root.0, vec!["exit sign".into()]).unwrap();
+    add(
+        &mut project,
+        &session(0),
+        10,
+        true,
+        Review::Reviewed,
+        vec![],
+    );
+    let backend = Backend::for_tests(root.0.join("config"));
+    {
+        let mut s = backend.state.lock().unwrap();
+        s.trainer.project = Some(project);
+        s.trainer.models = Arc::new(FixtureModels(root.0.clone()));
+    }
+    fs::write(root.0.join("stub.onnx"), b"stub").unwrap();
+    let error = backend
+        .dispatch(
+            "detector_replay",
+            json!({ "model": "stub", "minScore": 0.25 }),
+        )
+        .await
+        .unwrap_err();
+    assert!(error.contains("pick a model trained on them"), "{error}");
+    assert!(backend.state.lock().unwrap().trainer.replay.is_none());
+    assert!(!backend.state.lock().unwrap().trainer.busy);
+}

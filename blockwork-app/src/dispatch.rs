@@ -141,6 +141,23 @@ impl Backend {
                 .await
                 .map_err(|e| e.to_string())?
             }
+            "detector_replay" => {
+                let model: String = arg(&args, "model")?;
+                let min_score: f64 = arg(&args, "minScore")?;
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::replay(&backend.state, &backend.app, &model, min_score)
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            "detector_install_model" => {
+                let name: String = arg(&args, "name")?;
+                let state = self.state.clone();
+                tokio::task::spawn_blocking(move || detector_trainer::install_model(&state, &name))
+                    .await
+                    .map_err(|e| e.to_string())?
+            }
             "detector_review_sample" => {
                 detector_trainer::review_sample(
                     &self.state,

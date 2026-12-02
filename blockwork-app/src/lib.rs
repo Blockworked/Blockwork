@@ -23,6 +23,7 @@ pub(crate) mod state;
 pub(crate) mod templates;
 mod trainer_dataset;
 mod trainer_project;
+mod trainer_replay;
 pub(crate) mod watch;
 #[cfg(test)]
 mod web_parity;

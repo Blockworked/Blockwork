@@ -26,3 +26,6 @@ test-support = []
 # The website's editor, replayed against this crate's commands.
 blockwork-web = { path = "../blockwork-web" }
 blockstitch-ffi.workspace = true
+# A fixture ONNX model for the trainer's replay test.
+prost = "0.14"
+tract-onnx = "0.23.9"

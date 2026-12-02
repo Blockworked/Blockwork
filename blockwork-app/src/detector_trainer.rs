@@ -4,9 +4,11 @@ use crate::{
     AppHandle,
     state::{AppState, Page, SharedState, emit_state_updated},
     trainer_dataset,
-    trainer_project::{BoxLabel, Project, Review, Sample, Session},
+    trainer_project::{BoxLabel, Project, Review, Sample, Session, Split},
+    trainer_replay::{self, Case, Report},
 };
 use blockwork_core::{
+    detect::{Detector, models, onnx::OnnxDetector},
     hotkey_types::{HotkeyAction, key_names_match},
     recording,
     screen::{self, Shot},
@@ -15,8 +17,10 @@ use blockwork_core::{
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
-    path::Path,
+    fs,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -54,6 +58,26 @@ impl Source for DesktopSource {
     }
 }
 
+/// Where models load from and install to. A trait so tests use a fixture folder.
+trait Models: Send + Sync {
+    fn dir(&self) -> Result<PathBuf, String>;
+    fn load(&self, path: &Path) -> Result<(Box<dyn Detector + Send>, Vec<String>), String>;
+}
+
+struct InstalledModels;
+
+impl Models for InstalledModels {
+    fn dir(&self) -> Result<PathBuf, String> {
+        models::models_dir()
+    }
+
+    fn load(&self, path: &Path) -> Result<(Box<dyn Detector + Send>, Vec<String>), String> {
+        let detector = OnnxDetector::load(path)?;
+        let labels = detector.labels().to_vec();
+        Ok((Box::new(detector), labels))
+    }
+}
+
 #[derive(Clone)]
 struct Armed {
     generation: u64,
@@ -69,14 +93,16 @@ struct Feedback {
 pub(crate) struct Trainer {
     arm_epoch: u64,
     source: Arc<dyn Source>,
+    models: Arc<dyn Models>,
     candidates: Vec<CaptureWindow>,
     project: Option<Project>,
     /// Bumped whenever another project opens, so slow jobs can tell.
     project_epoch: u64,
     armed: Option<Armed>,
     pending: bool,
-    /// An export is running.
+    /// An export or replay is running.
     busy: bool,
+    replay: Option<Report>,
     revision: u64,
     feedback: Option<Feedback>,
 }
@@ -86,12 +112,14 @@ impl Default for Trainer {
         Self {
             arm_epoch: 0,
             source: Arc::new(DesktopSource),
+            models: Arc::new(InstalledModels),
             candidates: Vec::new(),
             project: None,
             project_epoch: 0,
             armed: None,
             pending: false,
             busy: false,
+            replay: None,
             revision: 0,
             feedback: None,
         }
@@ -153,6 +181,7 @@ impl Trainer {
         self.disarm();
         self.project = Some(project);
         self.project_epoch += 1;
+        self.replay = None;
         self.revision += 1;
         self.feedback = None;
     }
@@ -310,9 +339,10 @@ fn run_job<T>(
 ) -> Result<(T, u64), String> {
     let mut s = state.lock().map_err(|e| e.to_string())?;
     if s.trainer.busy {
-        return Err("Wait for the current export to finish.".into());
+        return Err("Wait for the current export or replay to finish.".into());
     }
-    let job = start(&mut s.trainer)?;
+    // Splits may have been assigned even when the job can't start.
+    let job = start(&mut s.trainer).inspect_err(|_| emit_state_updated(app, &s))?;
     s.trainer.busy = true;
     emit_state_updated(app, &s);
     Ok((job, s.trainer.project_epoch))
@@ -347,6 +377,185 @@ pub(crate) fn export_dataset(
     let result = trainer_dataset::write(&plan, folder);
     finish_job(state, app);
     serde_json::to_value(result?).map_err(|e| e.to_string())
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let bytes = fs::read(path).map_err(|e| format!("Couldn't read {}. {e}", path.display()))?;
+    Ok(Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
+/// An installed model's id or a path to a `.onnx` file.
+fn resolve_model(models: &dyn Models, name: &str) -> Result<PathBuf, String> {
+    let name = name.trim();
+    if name.to_ascii_lowercase().ends_with(".onnx") {
+        let path = PathBuf::from(name);
+        return if path.is_file() {
+            Ok(path)
+        } else {
+            Err(format!(
+                "There's no model file at {name}: choose a .onnx file."
+            ))
+        };
+    }
+    let path = models.dir()?.join(format!("{name}.onnx"));
+    if valid_model_name(name) && path.is_file() {
+        Ok(path)
+    } else {
+        Err(format!(
+            "There's no installed model named {name}: pick another model or choose a .onnx file."
+        ))
+    }
+}
+
+fn valid_model_name(name: &str) -> bool {
+    (1..=64).contains(&name.chars().count())
+        && !name.starts_with('.')
+        && name == name.trim()
+        && !name.to_ascii_lowercase().ends_with(".onnx")
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+}
+
+pub(crate) fn replay(
+    state: &SharedState,
+    app: &AppHandle,
+    model: &str,
+    min_score: f64,
+) -> Result<Value, String> {
+    if !(0.0..=1.0).contains(&min_score) {
+        return Err("Set the minimum score between 0 and 1.".into());
+    }
+    let ((cases, labels, models), epoch) = run_job(state, app, |trainer| {
+        let project = open_project_mut(trainer)?;
+        project.assign_splits()?;
+        let cases: Vec<Case> = project
+            .samples()
+            .iter()
+            .filter(|s| {
+                s.review == Review::Reviewed && project.split_of(&s.session.id) == Some(Split::Test)
+            })
+            .map(|s| Case {
+                id: s.id.clone(),
+                image: project.image_path(s),
+                boxes: s.boxes.clone(),
+            })
+            .collect();
+        if cases.is_empty() {
+            return Err("The test split has no reviewed examples: review the examples from your first capture session.".into());
+        }
+        let labels = project.labels().to_vec();
+        trainer.revision += 1;
+        Ok((cases, labels, Arc::clone(&trainer.models)))
+    })?;
+    let result = (|| {
+        let path = resolve_model(models.as_ref(), model)?;
+        let sha256 = sha256_file(&path)?;
+        let (detector, model_labels) = models.load(&path)?;
+        if !model_labels.is_empty()
+            && !labels
+                .iter()
+                .any(|l| model_labels.iter().any(|m| m.eq_ignore_ascii_case(l)))
+        {
+            return Err(format!(
+                "The model doesn't detect any of this project's labels (it knows {}): pick a model trained on them.",
+                model_labels.join(", ")
+            ));
+        }
+        let samples = trainer_replay::run(&cases, detector.as_ref(), &labels, min_score)?;
+        Ok(Report::new(path, sha256, model_labels, min_score, samples))
+    })();
+    let mut s = state.lock().map_err(|e| e.to_string())?;
+    s.trainer.busy = false;
+    let result = result.and_then(|report| {
+        if s.trainer.project_epoch != epoch {
+            return Err("Another project was opened during the replay.".into());
+        }
+        s.trainer.replay = Some(report.clone());
+        serde_json::to_value(report).map_err(|e| e.to_string())
+    });
+    if result.is_err() {
+        s.trainer.replay = None;
+    }
+    emit_state_updated(app, &s);
+    result
+}
+
+/// Copies the last passing replay's model into the models folder under `name`.
+pub(crate) fn install_model(state: &SharedState, name: &str) -> Result<Value, String> {
+    let (report, models) = {
+        let s = state.lock().map_err(|e| e.to_string())?;
+        let report = s.trainer.replay.clone().filter(|r| r.passed).ok_or(
+            "Replay a model on the test split and get a passing result before installing it.",
+        )?;
+        (report, Arc::clone(&s.trainer.models))
+    };
+    let name = name.trim();
+    if !valid_model_name(name) {
+        return Err(
+            "Use up to 64 letters, numbers, spaces, dashes, dots or underscores for the model name."
+                .into(),
+        );
+    }
+    if models::KNOWN
+        .iter()
+        .any(|k| k.id.eq_ignore_ascii_case(name))
+    {
+        return Err(format!(
+            "{name} is a built-in model's name: choose another name."
+        ));
+    }
+    let bytes = fs::read(&report.model)
+        .map_err(|e| format!("Couldn't read {}. {e}", report.model.display()))?;
+    let digest: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if digest != report.sha256 {
+        return Err("The model file changed after its replay: replay it again.".into());
+    }
+    let dir = models.dir()?;
+    fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}. {e}", dir.display()))?;
+    let dest = dir.join(format!("{name}.onnx"));
+    let temp = dir.join(format!(".{}.part", Uuid::new_v4()));
+    let about = json!({
+        "source": "Blockwork detector trainer",
+        "sha256": report.sha256,
+        "labels": report.model_labels,
+        "replay": {
+            "hits": report.hits,
+            "misses": report.misses,
+            "false_detections": report.false_detections,
+            "precision": report.precision,
+            "recall": report.recall,
+            "median_ms": report.median_ms,
+            "min_score": report.min_score,
+            "min_iou": report.min_iou,
+            "test_examples": report.samples.len(),
+        },
+    });
+    let result = (|| {
+        fs::write(&temp, &bytes).map_err(|e| format!("Couldn't save the model. {e}"))?;
+        // A hard link never replaces an existing model.
+        fs::hard_link(&temp, &dest).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                format!("A model named {name} is already installed: choose another name.")
+            } else {
+                format!("Couldn't save the model. {e}")
+            }
+        })?;
+        let about = serde_json::to_vec_pretty(&about).map_err(|e| e.to_string())?;
+        fs::write(dir.join(format!("{name}.json")), about).map_err(|e| {
+            let _ = fs::remove_file(&dest);
+            format!("Couldn't save the model details. {e}")
+        })
+    })();
+    let _ = fs::remove_file(&temp);
+    result?;
+    Ok(json!(name))
 }
 
 pub(crate) fn handle_shortcut(

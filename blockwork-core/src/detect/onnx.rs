@@ -48,6 +48,11 @@ impl OnnxDetector {
         );
         Ok(OnnxDetector { plan, size, labels })
     }
+
+    /// Class names from the model's metadata, in class order.
+    pub fn labels(&self) -> &[String] {
+        &self.labels
+    }
 }
 
 fn build(path: &Path) -> TractResult<(Arc<Plan>, usize, Vec<String>)> {

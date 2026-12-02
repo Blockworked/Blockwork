@@ -21,6 +21,10 @@ Item {
     property int selectedBox: -1
     property string errorText: ""
     property string notice: ""
+    property var installedModels: null
+    property string model: ""
+    property var replay: null
+    readonly property var replayResult: replay?.samples.find(row => row.id === sampleId) || null
     property string request: ""
     property int loadedRevision: -1
     property bool ready: false
@@ -81,6 +85,17 @@ Item {
         return split ? qsTr("%1, %2").arg(status).arg(split) : status;
     }
 
+    function percent(share) {
+        return share === null || share === undefined ? qsTr("none") : qsTr("%1%").arg(Math.round(share * 100));
+    }
+
+    function replaySummary(report) {
+        return qsTr("%1 hits, %2 misses and %3 false detections on %4 test examples. Recall %5, precision %6. Median %7 ms, slowest %8 ms.")
+            .arg(report.hits).arg(report.misses).arg(report.false_detections).arg(report.samples.length)
+            .arg(percent(report.recall)).arg(percent(report.precision))
+            .arg(Math.round(report.median_ms)).arg(Math.round(report.slowest_ms));
+    }
+
     function review(status) {
         call("detector_review_sample", { sampleId: sampleId, review: status, boxes: boxes });
     }
@@ -121,6 +136,7 @@ Item {
             const reply = JSON.parse(root.appBridge.replyJson || "null");
             if (command === "detector_project") {
                 const before = root.project?.path;
+                if (before !== reply?.path) root.replay = null;
                 root.project = reply;
                 const rows = reply?.samples || [];
                 if (before !== reply?.path || !root.sample)
@@ -128,13 +144,32 @@ Item {
             } else if (command === "detector_export_dataset") {
                 root.notice = qsTr("Exported %1 training, %2 validation and %3 test images to %4.")
                     .arg(reply.images[0]).arg(reply.images[1]).arg(reply.images[2]).arg(reply.folder);
+            } else if (command === "list_models") {
+                root.installedModels = reply.filter(row => row.installed).map(row => row.id);
+            } else if (command === "detector_replay") {
+                root.replay = reply;
+                const first = reply.samples.find(row => row.misses.length || row.false_detections.length) || reply.samples[0];
+                const row = root.project?.samples.find(sample => sample.id === first?.id);
+                if (row) root.selectSample(row);
+            } else if (command === "detector_install_model") {
+                root.notice = qsTr("Installed as %1. Pick it in the Observe window block's model list.").arg(reply);
+                root.installedModels = (root.installedModels || []).concat([reply]).sort();
             } else if (command === "detector_windows") {
                 root.windows = reply;
                 windowPicker.currentIndex = reply.length ? 0 : -1;
                 if (!reply.length) root.errorText = qsTr("No windows available. Open the target app and refresh.");
             }
+            if (root.project && !root.installedModels && !root.request)
+                root.call("list_models");
             root.loadProject();
         }
+    }
+
+    FileDialog {
+        id: modelFile
+        title: qsTr("Choose a detection model")
+        nameFilters: [qsTr("ONNX models (*.onnx)")]
+        onAccepted: root.model = root.localPath(selectedFile)
     }
 
     FolderDialog {
@@ -290,6 +325,82 @@ Item {
                 }
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !!root.project
+                StitchComboBox {
+                    objectName: "trainerModelPicker"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 100
+                    enabled: !root.request && !root.trainer.busy && (root.installedModels || []).length > 0
+                    model: root.installedModels || []
+                    displayText: root.model ? root.model.split(/[\\/]/).pop() : qsTr("Choose a model to test")
+                    onActivated: index => root.model = root.installedModels[index]
+                }
+                StitchButton {
+                    text: qsTr("Choose file")
+                    enabled: !root.request && !root.trainer.busy
+                    onClicked: modelFile.open()
+                }
+                Text { text: qsTr("Minimum score"); color: Theme.textDim; font.pixelSize: 13 }
+                StitchTextField {
+                    id: minScore
+                    objectName: "trainerMinScore"
+                    Layout.preferredWidth: 64
+                    text: "0.25"
+                    validator: DoubleValidator { bottom: 0; top: 1; decimals: 2; notation: DoubleValidator.StandardNotation }
+                }
+                StitchButton {
+                    objectName: "trainerReplay"
+                    iconName: "play"
+                    text: root.trainer.busy && root.request === "detector_replay" ? qsTr("Replaying…") : qsTr("Replay test split")
+                    enabled: !!root.model && minScore.acceptableInput && !root.request && !root.trainer.busy
+                    onClicked: root.call("detector_replay", { model: root.model, minScore: Number(minScore.text) })
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: !!root.replay
+                spacing: 4
+                Text {
+                    objectName: "trainerReplaySummary"
+                    Layout.fillWidth: true
+                    text: root.replay ? root.replaySummary(root.replay) : ""
+                    color: Theme.text
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 13
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.replay?.passed
+                            ? qsTr("Passes: at least 80% recall and precision on the test split.")
+                            : qsTr("Doesn't pass yet: it needs at least 80% recall and precision on the test split to be installed.")
+                        color: root.replay?.passed ? Theme.running : Theme.textDim
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 13
+                    }
+                    StitchTextField {
+                        id: modelName
+                        objectName: "trainerModelName"
+                        visible: !!root.replay?.passed
+                        Layout.preferredWidth: 180
+                        placeholderText: qsTr("Model name")
+                    }
+                    StitchButton {
+                        objectName: "trainerInstall"
+                        visible: !!root.replay?.passed
+                        iconName: "download"
+                        text: qsTr("Install model")
+                        enabled: modelName.text.trim().length > 0 && !root.request && !root.trainer.busy
+                        onClicked: root.call("detector_install_model", { name: modelName.text.trim() })
+                    }
+                }
+            }
+
             Text {
                 Layout.fillWidth: true
                 visible: text.length > 0
@@ -402,6 +513,22 @@ Item {
                                     }
                                 }
                             }
+                            Repeater {
+                                model: imageArea.visible && root.replayResult ? [].concat(
+                                    root.replayResult.hits.map(box => ({ box, color: Theme.running })),
+                                    root.replayResult.false_detections.map(box => ({ box, color: Theme.danger })),
+                                    root.replayResult.misses.map(box => ({ box, color: Theme.warning }))) : []
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    x: modelData.box.x * imageArea.width / root.sample.width
+                                    y: modelData.box.y * imageArea.height / root.sample.height
+                                    width: modelData.box.width * imageArea.width / root.sample.width
+                                    height: modelData.box.height * imageArea.height / root.sample.height
+                                    color: "transparent"
+                                    border.color: modelData.color
+                                    border.width: 1
+                                }
+                            }
                             MouseArea {
                                 id: draw
                                 objectName: "trainerDrawBoxes"
@@ -464,6 +591,17 @@ Item {
                                 && (!!root.sample?.intended_negative || root.boxes.length > 0)
                             onClicked: root.review("reviewed")
                         }
+                    }
+                    Text {
+                        objectName: "trainerSampleReplay"
+                        Layout.fillWidth: true
+                        visible: !!root.replayResult
+                        text: root.replayResult ? qsTr("Replay: %1 hits (green), %2 misses (yellow), %3 false detections (red), %4 ms.")
+                            .arg(root.replayResult.hits.length).arg(root.replayResult.misses.length)
+                            .arg(root.replayResult.false_detections.length).arg(Math.round(root.replayResult.latency_ms)) : ""
+                        color: Theme.textDim
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
                     }
                     Text {
                         Layout.fillWidth: true

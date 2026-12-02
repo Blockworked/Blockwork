@@ -598,11 +598,13 @@ dependencies = [
  "blockwork-web",
  "chrono",
  "dirs 7.0.0",
+ "prost",
  "serde",
  "serde_json",
  "sha2",
  "tokio",
  "tracing",
+ "tract-onnx",
  "uuid",
 ]
 
