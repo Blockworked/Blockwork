@@ -46,6 +46,7 @@ Item {
     property bool exported: false
     property string exportFolder: ""
     property var training: null
+    readonly property bool trainingRunning: !!(training && training.job && training.job.running)
     property bool trainingPolling: false
     property string trainModelNotice: ""
     property string trainModelError: ""
@@ -1821,7 +1822,7 @@ Item {
                         primary: !root.exported
                         iconName: "package"
                         text: qsTr("Export dataset")
-                        enabled: !root.request && !root.trainer.busy
+                        enabled: !root.request && !root.trainer.busy && !root.trainingRunning
                         onClicked: root.call("detector_export_dataset", {})
                     }
                     StitchButton {
