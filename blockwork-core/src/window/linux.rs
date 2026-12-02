@@ -191,6 +191,35 @@ pub(super) fn is_focused(window: &crate::window::WindowRef) -> Result<bool, Stri
     Ok(active == window.id)
 }
 
+pub(super) fn list_capture_windows() -> Result<Vec<super::CaptureWindow>, String> {
+    if desktop_kind() != Some(super::DesktopKind::Kde)
+        || !crate::macros::backend::wayland_display::is_wayland_session()
+    {
+        return Err("Window-only trainer capture requires KDE Plasma on Wayland.".into());
+    }
+    kde::capture_windows()
+}
+
+pub(super) fn capture_window_state(
+    window: &super::WindowRef,
+) -> Result<super::CaptureWindowState, String> {
+    use super::CaptureWindowState::*;
+    if window.desktop != super::DesktopKind::Kde {
+        return Err("The selected window does not support window-only capture.".into());
+    }
+    let script = format!(
+        "const w = workspace.windowList().find(w => w.internalId.toString() === {});
+         reply(!w || w.deleted ? 'missing' : workspace.activeWindow && workspace.activeWindow.internalId.toString() === w.internalId.toString() && !w.minimized ? 'focused' : 'unfocused');",
+        crate::kwin::js_string(&window.id)
+    );
+    match crate::kwin::script(&script)?.as_str() {
+        "missing" => Ok(Missing),
+        "focused" => Ok(Focused),
+        "unfocused" => Ok(Unfocused),
+        _ => Err("KWin did not confirm the selected window identity.".into()),
+    }
+}
+
 pub(super) fn exists(pattern: &str) -> Result<bool, String> {
     if pattern.is_empty() {
         return Ok(true);
@@ -781,8 +810,7 @@ pub(super) mod kde {
         parse_rect(&crate::kwin::script(&script)?)
     }
 
-    /// KWin's own stacking order, topmost first.
-    pub(super) fn stacked() -> Result<Vec<ScreenWindow>, String> {
+    fn stacked_data() -> Result<Vec<serde_json::Value>, String> {
         let script = "const out = [];\n\
              const list = workspace.stackingOrder;\n\
              for (let i = list.length - 1; i >= 0; i--) {\n\
@@ -791,15 +819,26 @@ pub(super) mod kde {
                const desks = w.desktops || [];\n\
                if (!w.onAllDesktops && desks.length && desks.indexOf(workspace.currentDesktop) < 0) continue;\n\
                const g = w.clientGeometry;\n\
-               out.push({title: w.caption, app: w.resourceClass, pid: w.pid, x: g.x, y: g.y, width: g.width, height: g.height});\n\
+               out.push({id: w.internalId.toString(), title: String(w.caption || \"\"), app: String(w.resourceClass || \"\"), pid: w.pid, x: g.x, y: g.y, width: g.width, height: g.height});\n\
              }\n\
              reply(JSON.stringify(out));";
-        let reply: serde_json::Value = serde_json::from_str(&crate::kwin::script(script)?)
-            .map_err(|e| format!("unexpected KWin window list: {e}"))?;
-        Ok(reply
-            .as_array()
+        serde_json::from_str(&crate::kwin::script(script)?)
+            .map_err(|e| format!("unexpected KWin window list: {e}"))
+    }
+
+    pub(super) fn capture_windows() -> Result<Vec<crate::window::CaptureWindow>, String> {
+        stacked_data()?
             .into_iter()
-            .flatten()
+            .map(|entry| {
+                serde_json::from_value(entry).map_err(|e| format!("invalid KWin window: {e}"))
+            })
+            .collect()
+    }
+
+    /// KWin's own stacking order, topmost first.
+    pub(super) fn stacked() -> Result<Vec<ScreenWindow>, String> {
+        Ok(stacked_data()?
+            .iter()
             .filter_map(|w| {
                 Some(ScreenWindow {
                     title: text(w, "title"),

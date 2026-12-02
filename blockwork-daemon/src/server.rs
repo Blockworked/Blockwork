@@ -224,6 +224,7 @@ async fn handle_connection(
     // holds a sender, so the writer would otherwise never see its queue close).
     forwarder.abort();
     writer_task.abort();
+    backend.disarm_detector_capture();
     let mut ui = clients.ui.lock().unwrap();
     if ui.as_ref().is_some_and(|(ui_id, _)| *ui_id == id) {
         *ui = None;

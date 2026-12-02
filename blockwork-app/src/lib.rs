@@ -10,6 +10,7 @@ pub(crate) mod block_library;
 pub(crate) mod browser_bridge;
 pub(crate) mod commands;
 pub(crate) mod community;
+mod detector_trainer;
 pub(crate) mod diagnostics;
 mod dispatch;
 pub(crate) mod installed_apps;
@@ -20,6 +21,7 @@ pub(crate) mod scheduled_run;
 pub(crate) mod screen_pick;
 pub(crate) mod state;
 pub(crate) mod templates;
+mod trainer_project;
 pub(crate) mod watch;
 #[cfg(test)]
 mod web_parity;
@@ -206,6 +208,7 @@ fn initial_state(
         absolute_mouse_position_available,
         wayland_session,
         page: Page::Main,
+        trainer: Default::default(),
         combo_capture: None,
         hotkey_bindings: vec![],
         pending_macro_hotkey: None,
@@ -445,6 +448,15 @@ impl Backend {
                         QueueSignal::Hotkey(action) => {
                             commands::handle_hotkey_action(&state, &app, action)
                         }
+                        QueueSignal::TrainerCapture {
+                            negative,
+                            generation,
+                            pressed,
+                        } => {
+                            detector_trainer::handle_shortcut(
+                                &state, &app, negative, generation, pressed,
+                            );
+                        }
                         QueueSignal::Stop => commands::stop_recording_internal(&state, &app),
                     }
                 }
@@ -483,6 +495,10 @@ impl Backend {
     pub fn state_json(&self) -> Result<String, String> {
         let s = self.state.lock().map_err(|e| e.to_string())?;
         serde_json::to_string(&state::build_state_dto(&s)).map_err(|e| e.to_string())
+    }
+
+    pub fn disarm_detector_capture(&self) {
+        detector_trainer::disarm(&self.state, &self.app);
     }
 
     pub fn close_to_tray(&self) -> bool {

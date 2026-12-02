@@ -433,6 +433,13 @@ Item {
                         id: macroMenu
                         onAboutToHide: macroMenuButton.closeStamp = Date.now()
                         implicitWidth: 200
+                        StitchMenuItem {
+                            iconName: "crosshair"
+                            text: qsTr("Detector trainer…")
+                            visible: Qt.platform.os !== "wasm" && Qt.platform.os !== "android"
+                            height: visible ? implicitHeight : 0
+                            onTriggered: root.invoke("open_detector_trainer")
+                        }
                         StitchMenuItem { iconName: "sliders"; text: qsTr("Macro settings"); enabled: !!root.macro; onTriggered: macroSettings.open() }
                         StitchMenuItem { iconName: "navigation"; text: qsTr("Signals…"); enabled: !!root.macro; onTriggered: signalsDialog.open() }
                         StitchMenuItem { iconName: "variable"; text: qsTr("Globals…"); onTriggered: globalPicker.openFor(null) }

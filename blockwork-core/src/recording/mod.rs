@@ -97,6 +97,11 @@ pub fn set_grab_failed(v: bool) {
 /// subscription, over an unbounded channel so the GUI reacts immediately.
 pub enum QueueSignal {
     Hotkey(HotkeyAction),
+    TrainerCapture {
+        negative: bool,
+        generation: u64,
+        pressed: Instant,
+    },
     Stop,
 }
 
@@ -339,6 +344,13 @@ pub fn get_recording_queue() -> &'static Mutex<VecDeque<Instruction>> {
     RECORDING_QUEUE.get_or_init(|| Mutex::new(VecDeque::new()))
 }
 
+static TRAINER_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Zero disables trainer shortcuts without suppressing the configured keys.
+pub fn set_trainer_capture_generation(generation: u64) {
+    TRAINER_GENERATION.store(generation, Ordering::Release);
+}
+
 pub fn set_hotkeys_suspended(suspended: bool) {
     HOTKEYS_SUSPENDED.store(suspended, Ordering::Relaxed);
 }
@@ -578,7 +590,7 @@ fn elapsed_since_session_start(ts: CaptureTimestamp) -> Duration {
     }
 }
 
-fn check_hotkey(mods: u8, key_name: &str) -> Option<HotkeyAction> {
+fn check_hotkey(mods: u8, key_name: &str, trainer_generation: u64) -> Option<HotkeyAction> {
     if HOTKEYS_SUSPENDED.load(Ordering::Relaxed) {
         return None;
     }
@@ -588,7 +600,12 @@ fn check_hotkey(mods: u8, key_name: &str) -> Option<HotkeyAction> {
             // StopRecording is handled directly in start_grab_thread's
             // RECORDING_ACTIVE branch; skip it here or its unmodified key would
             // be swallowed system-wide whenever the app is running.
-            if matches!(binding.action, HotkeyAction::StopRecording) {
+            if matches!(binding.action, HotkeyAction::StopRecording)
+                || (matches!(
+                    binding.action,
+                    HotkeyAction::CaptureExample | HotkeyAction::CaptureNegative
+                ) && trainer_generation == 0)
+            {
                 continue;
             }
             if binding.combo.modifiers == mods
@@ -773,12 +790,21 @@ pub fn build_capture_callback()
             && let Some(name) = key.hotkey_name()
         {
             let mods = HELD_MODS.load(Ordering::Relaxed);
-            if let Some(action) = check_hotkey(mods, &name) {
+            let generation = TRAINER_GENERATION.load(Ordering::Acquire);
+            if let Some(action) = check_hotkey(mods, &name, generation) {
                 backend::note_hotkey_matched();
-                if matches!(action, HotkeyAction::StartRecordingImmediate) {
-                    arm_pending_record_start(mods, key.clone());
-                } else {
-                    push_queue_signal(QueueSignal::Hotkey(action));
+                match action {
+                    HotkeyAction::CaptureExample | HotkeyAction::CaptureNegative => {
+                        push_queue_signal(QueueSignal::TrainerCapture {
+                            negative: action == HotkeyAction::CaptureNegative,
+                            generation,
+                            pressed: Instant::now(),
+                        });
+                    }
+                    HotkeyAction::StartRecordingImmediate => {
+                        arm_pending_record_start(mods, key.clone())
+                    }
+                    _ => push_queue_signal(QueueSignal::Hotkey(action)),
                 }
                 // Swallow the trigger so the combo doesn't also reach
                 // whatever has focus; backends suppress the key-up too.

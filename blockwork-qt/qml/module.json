@@ -49,6 +49,7 @@
   "desktop": [
     "Main.qml",
     "SettingsPage.qml",
+    "DetectorTrainerPage.qml",
     "KwinPluginDialog.qml",
     "OnboardingPage.qml",
     "MacroFiles.qml",

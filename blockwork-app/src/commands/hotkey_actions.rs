@@ -130,6 +130,9 @@ pub(crate) fn handle_hotkey_action(state: &SharedState, app: &AppHandle, action:
         HotkeyAction::Undo => {
             let _ = undo(state, app);
         }
+        HotkeyAction::CaptureExample | HotkeyAction::CaptureNegative => {
+            // Only the armed physical shortcut has a capture-session generation.
+        }
         HotkeyAction::Redo => {
             let _ = redo(state, app);
         }

@@ -20,6 +20,7 @@ fn save_setting(
 
 pub(crate) fn open_settings(state: &SharedState, app: &AppHandle) -> Result<(), String> {
     let mut s = state.lock().map_err(|e| e.to_string())?;
+    s.trainer.disarm();
     s.page = Page::Settings;
     s.hotkey_bindings = config::load_hotkey_bindings();
     s.combo_capture = None;

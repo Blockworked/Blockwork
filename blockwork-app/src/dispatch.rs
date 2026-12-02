@@ -3,8 +3,8 @@
 //! the daemon socket.
 
 use crate::Backend;
-use crate::commands;
 use crate::state::{HotkeyActionDto, PathStep, ValueLocation};
+use crate::{commands, detector_trainer};
 use blockwork_core::input::value::Value as BlockValue;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -96,6 +96,52 @@ impl Backend {
                 to_json(paths)
             }
             "get_state" => to_json(commands::get_state(&self.state)?),
+            "open_detector_trainer" | "close_detector_trainer" => {
+                detector_trainer::navigate(&self.state, &self.app, cmd == "open_detector_trainer")?;
+                Ok(Value::Null)
+            }
+            "detector_project" => detector_trainer::project(&self.state),
+            "detector_open_project" => {
+                let path: std::path::PathBuf = arg(&args, "path")?;
+                let labels = arg(&args, "labels")?;
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::open_project(&backend.state, &backend.app, &path, labels)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                Ok(Value::Null)
+            }
+            "detector_windows" => {
+                let state = self.state.clone();
+                tokio::task::spawn_blocking(move || detector_trainer::list_windows(&state))
+                    .await
+                    .map_err(|e| e.to_string())?
+            }
+            "detector_arm" => {
+                let window: String = arg(&args, "windowId")?;
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::arm(&backend.state, &backend.app, &window)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                Ok(Value::Null)
+            }
+            "detector_disarm" => {
+                self.disarm_detector_capture();
+                Ok(Value::Null)
+            }
+            "detector_review_sample" => {
+                detector_trainer::review_sample(
+                    &self.state,
+                    &self.app,
+                    &arg::<String>(&args, "sampleId")?,
+                    arg(&args, "review")?,
+                    arg(&args, "boxes")?,
+                )?;
+                Ok(Value::Null)
+            }
             "new_macro" => {
                 let mac = blockwork_core::macros::creation::from_args(&args)?;
                 to_json(commands::new_macro(

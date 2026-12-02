@@ -797,7 +797,7 @@ Item {
 
     function actionLabel(action) {
         if (!action) return qsTr("Hotkey");
-        const labels = { RunMacro: qsTr("Run Macro"), StopLoop: qsTr("Stop Macro"), EmergencyStop: qsTr("Emergency Stop (pauses triggers)"), NextMacro: qsTr("Next Macro"), PrevMacro: qsTr("Previous Macro"), StartRecordingImmediate: qsTr("Start Recording (immediate)"), StopRecording: qsTr("Stop Recording"), Undo: qsTr("Undo"), Redo: qsTr("Redo") };
+        const labels = { RunMacro: qsTr("Run Macro"), StopLoop: qsTr("Stop Macro"), EmergencyStop: qsTr("Emergency Stop (pauses triggers)"), NextMacro: qsTr("Next Macro"), PrevMacro: qsTr("Previous Macro"), StartRecordingImmediate: qsTr("Start Recording (immediate)"), StopRecording: qsTr("Stop Recording"), Undo: qsTr("Undo"), Redo: qsTr("Redo"), CaptureExample: qsTr("Capture example"), CaptureNegative: qsTr("Capture negative") };
         return labels[action.type] || action.type;
     }
     function updateTitle() {

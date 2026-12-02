@@ -42,6 +42,7 @@ pub(crate) enum UpdateCheckState {
 pub(crate) enum Page {
     Main,
     Settings,
+    DetectorTrainer,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -112,6 +113,7 @@ pub(crate) struct AppState {
     pub(crate) absolute_mouse_position_available: bool,
     pub(crate) wayland_session: bool,
     pub(crate) page: Page,
+    pub(crate) trainer: crate::detector_trainer::Trainer,
     pub(crate) combo_capture: Option<ComboCapture>,
     pub(crate) hotkey_bindings: Vec<HotkeyBinding>,
     pub(crate) pending_macro_hotkey: Option<(Option<usize>, Option<KeyCombo>)>,
@@ -188,6 +190,7 @@ pub(crate) struct StateDto {
     pub(crate) absolute_mouse_position_available: bool,
     pub(crate) wayland_session: bool,
     pub(crate) page: String,
+    pub(crate) detector_trainer: crate::detector_trainer::TrainerState,
     pub(crate) combo_capture: Option<ComboCaptureDto>,
     pub(crate) hotkey_bindings: Vec<HotkeyBindingDto>,
     pub(crate) named_hotkey_defaults: Vec<NamedHotkeyDefaultDto>,
@@ -318,6 +321,8 @@ pub(crate) enum HotkeyActionDto {
     StopRecording,
     Undo,
     Redo,
+    CaptureExample,
+    CaptureNegative,
     RunSpecificMacro { macro_id: String },
 }
 
@@ -366,6 +371,8 @@ fn hotkey_action_to_dto(action: &HotkeyAction) -> HotkeyActionDto {
         HotkeyAction::StopRecording => HotkeyActionDto::StopRecording,
         HotkeyAction::Undo => HotkeyActionDto::Undo,
         HotkeyAction::Redo => HotkeyActionDto::Redo,
+        HotkeyAction::CaptureExample => HotkeyActionDto::CaptureExample,
+        HotkeyAction::CaptureNegative => HotkeyActionDto::CaptureNegative,
         HotkeyAction::RunSpecificMacro(id) => HotkeyActionDto::RunSpecificMacro {
             macro_id: id.clone(),
         },
@@ -383,6 +390,8 @@ pub(crate) fn dto_to_hotkey_action(dto: &HotkeyActionDto) -> HotkeyAction {
         HotkeyActionDto::StopRecording => HotkeyAction::StopRecording,
         HotkeyActionDto::Undo => HotkeyAction::Undo,
         HotkeyActionDto::Redo => HotkeyAction::Redo,
+        HotkeyActionDto::CaptureExample => HotkeyAction::CaptureExample,
+        HotkeyActionDto::CaptureNegative => HotkeyAction::CaptureNegative,
         HotkeyActionDto::RunSpecificMacro { macro_id } => {
             HotkeyAction::RunSpecificMacro(macro_id.clone())
         }
@@ -449,7 +458,7 @@ pub(crate) fn build_state_dto(s: &AppState) -> StateDto {
         })
         .collect();
 
-    const NAMED_HOTKEY_ACTIONS: [HotkeyAction; 9] = [
+    const NAMED_HOTKEY_ACTIONS: [HotkeyAction; 11] = [
         HotkeyAction::RunMacro,
         HotkeyAction::StopLoop,
         HotkeyAction::EmergencyStop,
@@ -459,6 +468,8 @@ pub(crate) fn build_state_dto(s: &AppState) -> StateDto {
         HotkeyAction::StopRecording,
         HotkeyAction::Undo,
         HotkeyAction::Redo,
+        HotkeyAction::CaptureExample,
+        HotkeyAction::CaptureNegative,
     ];
     let named_hotkey_defaults: Vec<NamedHotkeyDefaultDto> = NAMED_HOTKEY_ACTIONS
         .iter()
@@ -593,7 +604,9 @@ pub(crate) fn build_state_dto(s: &AppState) -> StateDto {
         page: match s.page {
             Page::Main => "Main".to_string(),
             Page::Settings => "Settings".to_string(),
+            Page::DetectorTrainer => "DetectorTrainer".to_string(),
         },
+        detector_trainer: s.trainer.state(),
         combo_capture,
         hotkey_bindings,
         named_hotkey_defaults,

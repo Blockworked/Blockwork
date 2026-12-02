@@ -217,6 +217,50 @@ pub fn macos_window(window: &WindowRef) -> Result<(i32, u32), String> {
     macos::pid_and_number(window)
 }
 
+/// A window offered for exact selection in the detector trainer.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CaptureWindow {
+    pub id: String,
+    pub title: String,
+    pub app: String,
+    #[serde(flatten)]
+    pub bounds: Rect,
+}
+
+pub fn list_capture_windows() -> Result<Vec<CaptureWindow>, String> {
+    #[cfg(target_os = "linux")]
+    return linux::list_capture_windows();
+    #[cfg(not(target_os = "linux"))]
+    Err("Window-only trainer capture requires KDE Plasma on Wayland.".into())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureWindowState {
+    Focused,
+    Unfocused,
+    Missing,
+}
+
+pub fn capture_window_state(window: &WindowRef) -> Result<CaptureWindowState, String> {
+    #[cfg(target_os = "linux")]
+    return linux::capture_window_state(window);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        Err("Window-only trainer capture requires KDE Plasma on Wayland.".into())
+    }
+}
+
+impl CaptureWindow {
+    /// Capture candidates come from KWin and retain its window UUID.
+    pub fn window_ref(&self) -> WindowRef {
+        WindowRef {
+            id: self.id.clone(),
+            desktop: DesktopKind::Kde,
+        }
+    }
+}
+
 /// The content area of a resolved window, in screen coordinates.
 pub fn bounds_of(window: &WindowRef) -> Result<Rect, String> {
     #[cfg(target_os = "linux")]

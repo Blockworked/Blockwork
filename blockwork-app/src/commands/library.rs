@@ -480,6 +480,7 @@ pub(crate) fn emergency_stop(state: &SharedState, app: &AppHandle) {
     );
     if let Ok(mut s) = state.lock() {
         s.triggers_paused = true;
+        s.trainer.disarm();
         if let Ok(mut lk) = s.is_looping.lock() {
             *lk = false;
         }

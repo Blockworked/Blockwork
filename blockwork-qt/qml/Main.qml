@@ -194,7 +194,8 @@ ApplicationWindow {
             anchors.fill: parent
             active: root.uiReady
             sourceComponent: root.appState.onboarding_done === false ? onboardingComponent
-                : root.appState.page === "Settings" ? settingsComponent : editorComponent
+                : root.appState.page === "Settings" ? settingsComponent
+                : root.appState.page === "DetectorTrainer" ? trainerComponent : editorComponent
             // Reveal the first page under the startup cover; fade later page changes.
             onLoaded: {
                 if (!root.startupComplete) startupReveal.restart();
@@ -266,6 +267,10 @@ ApplicationWindow {
     Component { id: onboardingComponent; OnboardingPage { appState: root.appState; invoke: root.invoke } }
     // Distinct IDs avoid resolving a page's injected property to itself.
     Component { id: settingsComponent; SettingsPage { appState: root.appState; invoke: root.invoke; appBridge: bridge; translator: sharedTranslator; kwinPluginDialog: kwinPlugin } }
+    Component {
+        id: trainerComponent
+        DetectorTrainerPage { appState: root.appState; appBridge: bridge; invoke: root.invoke }
+    }
     MacroFiles { id: sharedMacroFiles; appState: root.appState; invoke: root.invoke; appBridge: bridge }
     BlockLibrary { id: sharedBlockLibrary; appState: root.appState; invoke: root.invoke; appBridge: bridge; macroFiles: sharedMacroFiles }
 

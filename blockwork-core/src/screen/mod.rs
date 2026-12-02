@@ -208,6 +208,11 @@ fn source_shot() -> Option<Shot> {
     capture_resolved(&window, true).ok().map(|(_, shot)| shot)
 }
 
+/// Captures only the selected window. A desktop screenshot is never used.
+pub fn capture_window_only(window: &crate::window::WindowRef) -> Result<Shot, String> {
+    capture_resolved(window, true).map(|(_, shot)| shot)
+}
+
 pub(crate) fn capture_resolved(
     window: &crate::window::WindowRef,
     native: bool,

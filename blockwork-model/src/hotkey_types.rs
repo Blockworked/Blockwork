@@ -70,6 +70,8 @@ pub enum HotkeyAction {
     StopRecording,
     Undo,
     Redo,
+    CaptureExample,
+    CaptureNegative,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
