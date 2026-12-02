@@ -65,6 +65,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          repository: ${{ inputs.nightly_sha && 'Blockworked/Blockwork' || github.repository }}
           ref: ${{ inputs.nightly_sha }}
 
       - name: Checkout Blockstitch QML module
@@ -264,6 +265,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          repository: ${{ inputs.nightly_sha && 'Blockworked/Blockwork' || github.repository }}
           ref: ${{ inputs.nightly_sha }}
 
       - name: Checkout Blockstitch QML module
