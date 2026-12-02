@@ -179,5 +179,34 @@ Item {
             compare(page.installedModels, ["Front doors", "doors"]);
             verify(page.notice.startsWith("Installed as Front doors."));
         }
+
+        function test_project_dashboard_lists_and_opens() {
+            const saved = bridge.answers;
+            bridge.answers = Object.assign({}, saved, {
+                detector_project: null,
+                detector_projects: {
+                    folder: "/home/fixture/.config/Blockwork/detector-projects",
+                    projects: [{
+                        path: "/fixtures/saved-project", name: "saved-project", labels: ["door", "exit sign"],
+                        samples: 4, reviewed: 2, modified: 1700000000000, error: null
+                    }]
+                }
+            });
+            try {
+                const page = createTemporaryObject(component, scene);
+                tryCompare(page, "projectsLoaded", true);
+                compare(page.project, null);
+                compare(page.projectsFolder, "/home/fixture/.config/Blockwork/detector-projects");
+                const list = findChild(page, "trainerProjects");
+                tryCompare(list, "count", 1);
+                verify(findChild(page, "trainerProjectsFolder").text.indexOf("detector-projects") >= 0);
+                findChild(list, "trainerProjectOpen").clicked();
+                compare(bridge.calls[bridge.calls.length - 1], {
+                    command: "detector_open_project", args: { path: "/fixtures/saved-project" }
+                });
+            } finally {
+                bridge.answers = saved;
+            }
+        }
     }
 }

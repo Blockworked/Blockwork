@@ -101,6 +101,19 @@ impl Backend {
                 Ok(Value::Null)
             }
             "detector_project" => detector_trainer::project(&self.state),
+            "detector_projects" => tokio::task::spawn_blocking(detector_trainer::projects)
+                .await
+                .map_err(|e| e.to_string())?,
+            "detector_open_projects_folder" => {
+                tokio::task::spawn_blocking(detector_trainer::open_projects_folder)
+                    .await
+                    .map_err(|e| e.to_string())??;
+                Ok(Value::Null)
+            }
+            "detector_close_project" => {
+                detector_trainer::close_project(&self.state, &self.app)?;
+                Ok(Value::Null)
+            }
             "detector_open_project" => {
                 let path: Option<std::path::PathBuf> = arg(&args, "path")?;
                 let labels = arg(&args, "labels")?;

@@ -193,6 +193,16 @@ impl Trainer {
         self.revision += 1;
         self.feedback = None;
     }
+
+    fn close_project(&mut self) {
+        self.disarm();
+        if self.project.take().is_some() {
+            self.project_epoch += 1;
+            self.replay = None;
+            self.revision += 1;
+            self.feedback = None;
+        }
+    }
 }
 
 pub(crate) fn navigate(state: &SharedState, app: &AppHandle, open: bool) -> Result<(), String> {
@@ -222,6 +232,45 @@ pub(crate) fn project(state: &SharedState) -> Result<Value, String> {
     serde_json::to_value(s.trainer.project.as_ref().map(Project::view)).map_err(|e| e.to_string())
 }
 
+/// The trainer dashboard: the default folder and every saved project.
+pub(crate) fn projects() -> Result<Value, String> {
+    let folder = Project::folder()?;
+    let projects = Project::summaries()?;
+    Ok(json!({ "folder": folder, "projects": projects }))
+}
+
+/// Opens the default projects folder in the system file manager.
+pub(crate) fn open_projects_folder() -> Result<(), String> {
+    let folder = Project::folder()?;
+    fs::create_dir_all(&folder)
+        .map_err(|e| format!("Couldn't create the detector projects folder. {e}"))?;
+    let mut command = if cfg!(target_os = "windows") {
+        let mut command = std::process::Command::new("explorer");
+        command.arg(&folder);
+        command
+    } else if cfg!(target_os = "macos") {
+        let mut command = std::process::Command::new("open");
+        command.arg(&folder);
+        command
+    } else {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(&folder);
+        command
+    };
+    command
+        .spawn()
+        .map_err(|e| format!("Couldn't open the detector projects folder. {e}"))?;
+    Ok(())
+}
+
+/// Returns to the project list without deleting anything.
+pub(crate) fn close_project(state: &SharedState, app: &AppHandle) -> Result<(), String> {
+    let mut s = state.lock().map_err(|e| e.to_string())?;
+    s.trainer.close_project();
+    emit_state_updated(app, &s);
+    Ok(())
+}
+
 pub(crate) fn open_project(
     state: &SharedState,
     app: &AppHandle,
@@ -234,6 +283,7 @@ pub(crate) fn open_project(
         (None, Some(labels)) => Project::create_in_default_folder(labels)?,
         (None, None) => return Err("Choose a detector project folder to open.".into()),
     };
+    Project::remember(project.root());
     let mut s = state.lock().map_err(|e| e.to_string())?;
     s.trainer.set_project(project);
     emit_state_updated(app, &s);

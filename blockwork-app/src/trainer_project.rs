@@ -15,6 +15,8 @@ const MANIFEST: &str = "detector-project.json";
 const SAMPLES: &str = "detector-samples";
 const IMAGE: &str = "frame.png";
 const METADATA: &str = "sample.json";
+const RECENT: &str = ".recent-projects.json";
+const RECENT_LIMIT: usize = 24;
 const FORMAT_VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
@@ -125,6 +127,88 @@ struct SampleView<'a> {
     image_path: PathBuf,
 }
 
+/// One row of the trainer's project list.
+#[derive(Serialize)]
+pub(crate) struct Summary {
+    pub(crate) path: PathBuf,
+    pub(crate) name: String,
+    pub(crate) labels: Vec<String>,
+    pub(crate) samples: usize,
+    pub(crate) reviewed: usize,
+    /// Manifest change time in Unix milliseconds, so the list can sort and
+    /// show when a project was last worked on.
+    pub(crate) modified: Option<u64>,
+    pub(crate) error: Option<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Recent {
+    #[serde(default)]
+    paths: Vec<PathBuf>,
+}
+
+fn summarize(path: &Path) -> Summary {
+    let root = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let name = root
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let manifest_path = root.join(MANIFEST);
+    let modified = fs::metadata(&manifest_path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_millis() as u64);
+    let invalid = |error: String| Summary {
+        path: root.clone(),
+        name: name.clone(),
+        labels: Vec::new(),
+        samples: 0,
+        reviewed: 0,
+        modified,
+        error: Some(error),
+    };
+    let manifest: Manifest = match read_json::<Manifest>(&manifest_path) {
+        Ok(manifest) if manifest.version == FORMAT_VERSION && valid_labels(&manifest.labels) => {
+            manifest
+        }
+        Ok(_) => {
+            return invalid(
+                "This detector project has an unsupported format or invalid labels.".into(),
+            );
+        }
+        Err(error) => return invalid(error),
+    };
+    let mut samples = 0;
+    let mut reviewed = 0;
+    if let Ok(entries) = fs::read_dir(root.join(SAMPLES)) {
+        for entry in entries.flatten() {
+            if !entry
+                .file_name()
+                .to_str()
+                .is_some_and(|id| Uuid::parse_str(id).is_ok())
+            {
+                continue;
+            }
+            samples += 1;
+            if read_json::<Sample>(&entry.path().join(METADATA))
+                .is_ok_and(|sample| sample.review == Review::Reviewed)
+            {
+                reviewed += 1;
+            }
+        }
+    }
+    Summary {
+        path: root,
+        name,
+        labels: manifest.labels,
+        samples,
+        reviewed,
+        modified,
+        error: None,
+    }
+}
+
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
     let bytes = fs::read(path).map_err(|e| format!("Couldn't read {}. {e}", path.display()))?;
     serde_json::from_slice(&bytes).map_err(|e| format!("Couldn't read {}. {e}", path.display()))
@@ -161,8 +245,17 @@ fn valid_labels(labels: &[String]) -> bool {
 }
 
 impl Project {
+    /// Where projects made without an explicit folder are saved.
+    pub(crate) fn folder() -> Result<PathBuf, String> {
+        Ok(blockwork_core::config::config_root()?.join("detector-projects"))
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub(crate) fn create_in_default_folder(labels: Vec<String>) -> Result<Self, String> {
-        let parent = blockwork_core::config::config_root()?.join("detector-projects");
+        let parent = Self::folder()?;
         fs::create_dir_all(&parent)
             .map_err(|e| format!("Couldn't create the detector projects folder. {e}"))?;
         let path = parent.join(format!("project-{}", Uuid::new_v4()));
@@ -171,6 +264,72 @@ impl Project {
         Self::create(&path, labels).inspect_err(|_| {
             let _ = fs::remove_dir(&path);
         })
+    }
+
+    /// Keeps a project in the recent list so the dashboard can find it again
+    /// even when it was saved outside the default folder. Best effort: a
+    /// failed write never stops the project from opening.
+    pub(crate) fn remember(root: &Path) {
+        let _ = Self::remember_inner(root);
+    }
+
+    fn remember_inner(root: &Path) -> Result<(), String> {
+        let folder = Self::folder()?;
+        fs::create_dir_all(&folder)
+            .map_err(|e| format!("Couldn't create the detector projects folder. {e}"))?;
+        let file = folder.join(RECENT);
+        let mut recent: Recent = fs::read(&file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        let path = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        recent.paths.retain(|known| known != &path);
+        recent.paths.insert(0, path);
+        recent.paths.truncate(RECENT_LIMIT);
+        write_json(&file, &recent)
+    }
+
+    /// Every saved project, newest first: the default folder plus projects
+    /// opened from elsewhere.
+    pub(crate) fn summaries() -> Result<Vec<Summary>, String> {
+        let folder = Self::folder()?;
+        fs::create_dir_all(&folder)
+            .map_err(|e| format!("Couldn't create the detector projects folder. {e}"))?;
+        Self::summaries_in(&folder)
+    }
+
+    pub(crate) fn summaries_in(folder: &Path) -> Result<Vec<Summary>, String> {
+        let recent: Recent = fs::read(folder.join(RECENT))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        let mut roots = Vec::new();
+        for entry in fs::read_dir(folder).map_err(|e| format!("Couldn't list projects. {e}"))? {
+            let path = entry
+                .map_err(|e| format!("Couldn't list projects. {e}"))?
+                .path();
+            if path.join(MANIFEST).is_file() {
+                roots.push(path);
+            }
+        }
+        for path in recent.paths {
+            if path.join(MANIFEST).is_file() {
+                roots.push(path);
+            }
+        }
+        let mut seen = Vec::new();
+        roots.retain(|path| {
+            let key = fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+            if seen.contains(&key) {
+                false
+            } else {
+                seen.push(key);
+                true
+            }
+        });
+        let mut rows: Vec<Summary> = roots.iter().map(|path| summarize(path)).collect();
+        rows.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.name.cmp(&b.name)));
+        Ok(rows)
     }
 
     pub(crate) fn create(path: &Path, labels: Vec<String>) -> Result<Self, String> {

@@ -839,3 +839,31 @@ async fn replay_refuses_models_without_the_project_labels() {
     assert!(backend.state.lock().unwrap().trainer.replay.is_none());
     assert!(!backend.state.lock().unwrap().trainer.busy);
 }
+
+#[test]
+fn project_summaries_list_the_folder_and_recent_projects() {
+    let root = TempProject::new();
+    let folder = root.0.join("detector-projects");
+    fs::create_dir(&folder).unwrap();
+    let inside = folder.join("first");
+    fs::create_dir(&inside).unwrap();
+    Project::create(&inside, vec!["door".into()]).unwrap();
+    let outside = root.0.join("outside");
+    fs::create_dir(&outside).unwrap();
+    Project::create(&outside, vec!["exit sign".into(), "lamp".into()]).unwrap();
+    fs::write(
+        folder.join(".recent-projects.json"),
+        json!({ "paths": [outside] }).to_string(),
+    )
+    .unwrap();
+
+    let rows = Project::summaries_in(&folder).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row.error.is_none()));
+    assert!(rows.iter().any(|row| row.labels == ["door"]));
+    assert!(rows.iter().any(|row| row.labels == ["exit sign", "lamp"]));
+    assert!(
+        rows.iter()
+            .any(|row| row.path == fs::canonicalize(&outside).unwrap())
+    );
+}

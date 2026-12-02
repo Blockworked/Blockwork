@@ -34,6 +34,12 @@ Item {
     property bool ready: false
     readonly property int revision: trainer.revision ?? 0
 
+    // The project list shown when no project is open.
+    property var projectEntries: []
+    property string projectsFolder: ""
+    property bool projectsLoaded: false
+    property bool projectsPending: false
+
     // "queued", "reviewed" or "discarded"
     property string filter: "queued"
     readonly property var allSamples: project?.samples || []
@@ -60,6 +66,40 @@ Item {
         if (!ready || request || revision === loadedRevision) return;
         loadedRevision = revision;
         call("detector_project");
+    }
+
+    function loadProjects() {
+        if (!ready || request) {
+            projectsPending = true;
+            return;
+        }
+        projectsPending = false;
+        call("detector_projects");
+    }
+
+    function openProject(row) {
+        if (request || !row || row.error) return;
+        call("detector_open_project", { path: row.path });
+    }
+
+    function openProjectsFolder() {
+        if (request || !projectsFolder) return;
+        call("detector_open_projects_folder");
+    }
+
+    function projectTitle(row) {
+        return row.labels?.length ? row.labels.join(", ") : row.name || qsTr("Detector project");
+    }
+
+    function projectStatus(row) {
+        if (row.error) return row.error;
+        if (!row.samples) return qsTr("No examples yet");
+        return row.samples === 1 ? qsTr("1 example, %1 approved").arg(row.reviewed)
+            : qsTr("%1 examples, %2 approved").arg(row.samples).arg(row.reviewed);
+    }
+
+    function projectWhen(row) {
+        return row.modified ? Qt.formatDateTime(new Date(row.modified), Locale.ShortFormat) : "";
     }
 
     function selectSample(row) {
@@ -208,6 +248,11 @@ Item {
                     root.selectSample(root.shown[0]);
                 }
                 if (reply && before !== reply.path) Qt.callLater(() => root.call("detector_windows"));
+                root.loadProjects();
+            } else if (command === "detector_projects") {
+                root.projectsFolder = reply?.folder || "";
+                root.projectEntries = reply?.projects || [];
+                root.projectsLoaded = true;
             } else if (command === "detector_review_sample") {
                 const review = root.pendingReview;
                 root.pendingReview = null;
@@ -231,6 +276,7 @@ Item {
                 if (!reply.length) root.errorText = qsTr("No other windows are open. Open the app you want to capture, then refresh.");
             }
             root.loadProject();
+            if (root.projectsPending) root.loadProjects();
         }
     }
 
@@ -299,8 +345,10 @@ Item {
                 width: parent.width
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr("Save in Blockwork’s detector projects folder.")
-                    color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.WordWrap
+                    text: root.projectsFolder
+                        ? qsTr("Saved in %1").arg(root.projectsFolder)
+                        : qsTr("Saved in Blockwork’s detector projects folder.")
+                    color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.WordWrap
                 }
                 StitchButton {
                     iconName: "folder-open"
@@ -493,6 +541,9 @@ Item {
                     StitchMenu {
                         id: projectMenu
                         implicitWidth: 200
+                        StitchMenuItem { iconName: "layout-grid"; text: qsTr("All projects"); onTriggered: root.call("detector_close_project") }
+                        StitchMenuItem { iconName: "folder"; text: qsTr("Show projects folder"); onTriggered: root.openProjectsFolder() }
+                        MenuSeparator {}
                         StitchMenuItem { iconName: "plus"; text: qsTr("New project..."); onTriggered: newProject.open() }
                         StitchMenuItem { iconName: "folder-open"; text: qsTr("Open project..."); onTriggered: { folderPicker.labels = null; folderPicker.open(); } }
                     }
@@ -501,60 +552,185 @@ Item {
             }
         }
 
-        // No project yet
+        // The project dashboard, shown while no project is open.
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: !root.project
-            Column {
-                anchors.centerIn: parent
-                width: Math.min(460, parent.width - 48)
-                spacing: 14
-                Text {
-                    text: qsTr("Train a detector")
-                    color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold
-                }
-                Text {
-                    width: parent.width
-                    text: qsTr("Teach Blockwork to spot something on screen, like a door or a button, so macros can find it.")
-                    color: Theme.textDim; font.pixelSize: 14; wrapMode: Text.WordWrap
-                }
-                Repeater {
-                    model: [
-                        qsTr("Pick a window and press a shortcut whenever the object is on screen."),
-                        qsTr("Draw a box around the object in each capture, then approve it."),
-                        qsTr("Export the dataset to train a model, then test it here before using it.")
-                    ]
-                    delegate: Row {
-                        required property int index
-                        required property string modelData
-                        width: parent.width
-                        spacing: 10
-                        Text { width: 18; text: String(index + 1); color: Theme.textDim; font.pixelSize: 14 }
-                        Text { width: parent.width - 28; text: modelData; color: Theme.text; font.pixelSize: 14; wrapMode: Text.WordWrap }
+            ColumnLayout {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: 24
+                anchors.bottomMargin: 20
+                width: Math.min(640, parent.width - 48)
+                spacing: 12
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+                        Text {
+                            text: qsTr("Detector projects")
+                            color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Open a project to keep reviewing, or start one to teach Blockwork to spot something on screen.")
+                            color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.WordWrap
+                        }
                     }
-                }
-                Row {
-                    spacing: 8
                     StitchButton {
+                        objectName: "trainerNewProjectButton"
                         primary: true
                         iconName: "plus"
                         text: qsTr("New project")
                         enabled: !root.request
                         onClicked: newProject.open()
                     }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: folderRow.implicitHeight + 18
+                    color: Theme.panel
+                    radius: Theme.radius
+                    border.color: Theme.borderSoft
+                    RowLayout {
+                        id: folderRow
+                        anchors.fill: parent
+                        anchors.margins: 9
+                        spacing: 10
+                        Text {
+                            text: qsTr("Projects folder")
+                            color: Theme.textDim; font.pixelSize: 12
+                        }
+                        Text {
+                            objectName: "trainerProjectsFolder"
+                            Layout.fillWidth: true
+                            text: root.projectsFolder || qsTr("Loading...")
+                            color: Theme.text; font.pixelSize: 12
+                            textFormat: Text.PlainText
+                            elide: Text.ElideMiddle
+                            HoverHandler { id: folderHover }
+                            ToolTip.visible: folderHover.hovered && !!root.projectsFolder
+                            ToolTip.text: root.projectsFolder
+                        }
+                        StitchButton {
+                            text: qsTr("Open folder")
+                            enabled: !!root.projectsFolder && !root.request
+                            onClicked: root.openProjectsFolder()
+                        }
+                    }
+                }
+
+                StitchListView {
+                    id: projectList
+                    objectName: "trainerProjects"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 96
+                    clip: true
+                    spacing: 4
+                    model: root.projectEntries
+                    delegate: Rectangle {
+                        id: projectRow
+                        required property var modelData
+                        width: ListView.view.width
+                        height: 64
+                        radius: Theme.radius
+                        color: projectHover.hovered && !modelData.error ? Theme.hover : Theme.panel
+                        border.color: Theme.borderSoft
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 10
+                            Column {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    width: parent.width
+                                    text: root.projectTitle(projectRow.modelData)
+                                    color: projectRow.modelData.error ? Theme.danger : Theme.text
+                                    font.pixelSize: 14; font.weight: Font.DemiBold
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    width: parent.width
+                                    text: root.projectStatus(projectRow.modelData)
+                                    color: Theme.textDim; font.pixelSize: 12
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    width: parent.width
+                                    visible: text.length > 0
+                                    text: [root.projectWhen(projectRow.modelData), projectRow.modelData.path]
+                                        .filter(part => part).join("  ")
+                                    color: Theme.textDim; font.pixelSize: 11
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideMiddle
+                                }
+                            }
+                            StitchButton {
+                                objectName: "trainerProjectOpen"
+                                text: qsTr("Open")
+                                enabled: !projectRow.modelData.error && !root.request
+                                onClicked: root.openProject(projectRow.modelData)
+                            }
+                        }
+                        HoverHandler {
+                            id: projectHover
+                            cursorShape: projectRow.modelData.error ? Qt.ArrowCursor : Qt.PointingHandCursor
+                        }
+                        TapHandler {
+                            enabled: !projectRow.modelData.error && !root.request
+                            onTapped: root.openProject(projectRow.modelData)
+                        }
+                    }
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width - 32
+                        spacing: 6
+                        visible: projectList.count === 0
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: root.projectsLoaded ? qsTr("No saved projects yet.")
+                                : qsTr("Looking for saved projects...")
+                            color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold
+                        }
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("A new project collects screenshots here. Draw a box around the object in each one, approve it, then export the dataset to train a model.")
+                            color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
                     StitchButton {
                         iconName: "folder-open"
-                        text: qsTr("Open project")
+                        text: qsTr("Open project folder...")
                         enabled: !root.request
                         onClicked: { folderPicker.labels = null; folderPicker.open(); }
                     }
-                }
-                Text {
-                    width: parent.width
-                    visible: !!root.errorText
-                    text: root.errorText
-                    color: Theme.danger; textFormat: Text.PlainText; wrapMode: Text.WordWrap; font.pixelSize: 13
+                    Text {
+                        Layout.fillWidth: true
+                        visible: !!root.errorText
+                        text: root.errorText
+                        color: Theme.danger
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignRight
+                    }
                 }
             }
         }
