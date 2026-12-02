@@ -1,0 +1,107 @@
+name: Nightly release
+
+on:
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  source:
+    if: github.repository == 'Blockworked/Blockwork' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.dev.outputs.sha }}
+      tag: ${{ steps.dev.outputs.tag }}
+      run_id: ${{ steps.dev.outputs.run_id }}
+    steps:
+      - name: Resolve dev and check for an existing nightly
+        id: dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha=$(gh api "repos/$GH_REPO/git/ref/heads/dev" --jq '.object.sha')
+          tag="nightly-${sha:0:12}"
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)" = false ]; then
+            exit 0
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          # Reuse a complete dev build when CI already packaged this exact commit.
+          run_id=$(gh api "repos/$GH_REPO/actions/workflows/build-artifacts.yml/runs" \
+            -f branch=dev -f event=push -f status=success -f head_sha="$sha" -X GET \
+            --jq '.workflow_runs[0].id // empty')
+          if [ -n "$run_id" ]; then
+            count=$(gh api "repos/$GH_REPO/actions/runs/$run_id/artifacts" --jq '
+              [.artifacts[] | select(.expired == false) | .name
+              | select(test("^blockwork-(windows-(arm64|x86_64)(-setup\\.exe|\\.zip)|macos-(arm64|x86_64)\\.app\\.zip|linux-(arm64|x86_64)\\.AppImage)$"))]
+              | unique | length')
+            if [ "$count" = 8 ]; then
+              echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  build:
+    needs: source
+    if: needs.source.outputs.sha != '' && needs.source.outputs.run_id == ''
+    uses: ./.github/workflows/build-artifacts.yml
+    with:
+      nightly_sha: ${{ needs.source.outputs.sha }}
+
+  publish:
+    needs: [source, build]
+    if: ${{ !cancelled() && needs.source.result == 'success' && (needs.build.result == 'success' || needs.source.outputs.run_id != '') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        if: needs.source.outputs.run_id == ''
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: needs.source.outputs.run_id != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.run_id }}
+          pattern: 'blockwork-+(*.zip|*-setup.exe|*.AppImage)'
+          path: release-artifacts
+          merge-multiple: true
+      - name: Publish the complete set of nightly packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.source.outputs.sha }}
+          TAG: ${{ needs.source.outputs.tag }}
+        run: |
+          assets=()
+          for arch in x86_64 arm64; do
+            assets+=(
+              "release-artifacts/blockwork-windows-$arch-setup.exe"
+              "release-artifacts/blockwork-windows-$arch.zip"
+              "release-artifacts/blockwork-macos-$arch.app.zip"
+              "release-artifacts/blockwork-linux-$arch.AppImage"
+            )
+          done
+          for asset in "${assets[@]}"; do
+            test -s "$asset" || { echo "::error::Missing $asset"; exit 1; }
+          done
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" = true ]; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
+          else
+            gh release create "$TAG" "${assets[@]}" --target "$SHA" \
+              --prerelease --latest=false --title "Blockwork nightly (${SHA:0:12})" \
+              --notes "Development build from [Blockwork dev](https://github.com/$GH_REPO/commit/$SHA)."
+          fi

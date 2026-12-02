@@ -6,6 +6,12 @@ on:
     branches:
       - "**"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      nightly_sha:
+        description: Commit to package for the nightly release
+        required: true
+        type: string
 
 env:
   # The Qt every job installs; bump it here and in the other workflows.
@@ -15,7 +21,7 @@ jobs:
   build:
     name: Build (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.experimental == true }}
+    continue-on-error: ${{ matrix.experimental == true && !inputs.nightly_sha }}
 
     strategy:
       fail-fast: false
@@ -58,6 +64,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.nightly_sha }}
 
       - name: Checkout Blockstitch QML module
         shell: bash
@@ -136,7 +144,7 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          $version = "${{ github.sha }}".Substring(0, 7)
+          $version = (git rev-parse --short=7 HEAD)
           & $iscc "/DMyAppVersion=$version-dev" "/DTargetTriple=${{ matrix.target }}" "/DInstallerArch=${{ matrix.installer_arch }}" "/DOutputBaseFilename=blockwork-${{ matrix.name }}-setup" installer\blockwork.iss
 
       - name: Upload installer artifact
@@ -149,7 +157,7 @@ jobs:
           retention-days: 14
 
       - name: Build MSIX
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !inputs.nightly_sha
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
@@ -159,12 +167,12 @@ jobs:
       # An unsigned MSIX won't install locally, so sign a test copy with a throwaway cert.
       # The Store re-signs the release build.
       - name: Sign MSIX with test certificate
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !inputs.nightly_sha
         shell: pwsh
         run: ./scripts/sign-msix-test.ps1 -Msix dist/blockwork-${{ matrix.name }}.msix
 
       - name: Upload MSIX artifact
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !inputs.nightly_sha
         uses: actions/upload-artifact@v4
         with:
           name: blockwork-${{ matrix.name }}-msix-test
@@ -255,6 +263,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.nightly_sha }}
 
       - name: Checkout Blockstitch QML module
         shell: bash
@@ -310,6 +320,7 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             libdbus-1-dev \
+            libudev-dev \
             libxkbcommon-dev \
             libxkbcommon-x11-0 \
             libx11-dev \
@@ -369,6 +380,7 @@ jobs:
           retention-days: 14
 
   linux-flatpak:
+    if: ${{ !inputs.nightly_sha }}
     name: Flatpak (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
 
