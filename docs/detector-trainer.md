@@ -21,14 +21,28 @@ that looks like it is visible. Approve it without boxes.
 
 ## Splits
 
-Each capture session goes into one split, so frames from one session never
-appear in both training and testing. The first three sessions with approved
-examples go to test, validation and training. Later sessions go wherever the
-60/20/20 training/validation/test share is furthest behind. A session keeps
-its split for good, and the trainer shows it next to each approved example.
+Blockwork sorts approved examples by capture time. The newest tenth goes to
+testing, the tenth before it goes to validation, and the rest goes to
+training. You need at least three approved examples so each split gets one.
 
-Export needs approved examples in all three splits, so capture at least three
-sessions.
+## Train in Blockwork
+
+Choose **Train model** in the detector project. The first setup uses Python 3
+and downloads PyTorch and Ultralytics into Blockwork's training environment.
+The first run with each base model also downloads its weights.
+
+The base model gives training a head start with pretrained YOLOv8 weights.
+Nano trains and runs fastest. Small and Medium can be more accurate at the
+cost of training and detection speed. One epoch is one pass through all the
+training images. Start with 50 epochs and 320 px, and try a larger image size
+if the detector misses small objects.
+
+Blockwork exports the approved examples and tests the trained model on the
+held-out split at a minimum detection score of 0.25. It installs a model
+automatically if both precision and recall reach 80%. Pick the installed
+model in the Observe window block. The results show how the model scored and
+let you review its predictions. If it falls short, you can test the exported
+model again or improve the project and train another.
 
 ## Export
 

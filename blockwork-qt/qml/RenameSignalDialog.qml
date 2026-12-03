@@ -27,8 +27,8 @@ AppDialog {
             else close();
         });
     }
-    Column {
-        width: 400; spacing: 12
+    contentItem: Column {
+        spacing: 12
         Text { text: qsTr("Name"); color: Theme.text; font.pixelSize: 13 }
         StitchTextField { id: signalName; width: parent.width; enabled: !signalDialog.busy; onAccepted: signalDialog.submit() }
         Text { width: parent.width; wrapMode: Text.WordWrap; text: qsTr("Updates named blocks in this macro. Expressions keep their contents."); color: Theme.textDim; font.pixelSize: 13 }

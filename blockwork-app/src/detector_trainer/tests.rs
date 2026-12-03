@@ -626,6 +626,66 @@ impl Models for FixtureModels {
     }
 }
 
+#[test]
+fn trained_detector_uses_the_test_gate_and_gets_a_unique_model_name() {
+    let root = TempProject::new();
+    let folder = root.0.join("project");
+    fs::create_dir_all(&folder).unwrap();
+    let mut project = Project::create(&folder, vec!["door".into()]).unwrap();
+    // The newest two examples make up the held-out tenth.
+    for index in 0..19 {
+        add(
+            &mut project,
+            &session(index),
+            10,
+            false,
+            Review::Reviewed,
+            vec![door()],
+        );
+    }
+    add(
+        &mut project,
+        &session(19),
+        100,
+        true,
+        Review::Reviewed,
+        vec![],
+    );
+    project.assign_splits().unwrap();
+
+    let models = root.0.join("models");
+    let test = TrainingTest {
+        cases: test_cases(&project).unwrap(),
+        labels: project.labels().to_vec(),
+        name: "Front doors".into(),
+        models: Arc::new(FixtureModels(models.clone())),
+    };
+    let failing = root.0.join("fixture.onnx");
+    fixture_onnx(&failing);
+    let report = test.evaluate(&failing).unwrap();
+    assert_eq!(report.samples.len(), 2);
+    assert!(!report.passed);
+    assert!(test.install(&report).is_err());
+    assert!(!models.exists());
+
+    fs::create_dir(&models).unwrap();
+    fs::write(models.join("Front doors.onnx"), b"original").unwrap();
+    let model = root.0.join("stub.onnx");
+    fs::write(&model, b"stub").unwrap();
+    let report = test.evaluate(&model).unwrap();
+    assert!(report.passed);
+    assert_eq!(test.install(&report).unwrap(), "Front doors 2");
+    assert_eq!(
+        fs::read(models.join("Front doors.onnx")).unwrap(),
+        b"original"
+    );
+    assert_eq!(
+        fs::read(models.join("Front doors 2.onnx")).unwrap(),
+        b"stub"
+    );
+    assert!(models.join("Front doors 2.json").is_file());
+}
+
 #[tokio::test]
 async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
     let root = TempProject::new();

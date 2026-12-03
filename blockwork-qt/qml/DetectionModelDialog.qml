@@ -10,6 +10,7 @@ import com.blockworked.Blockstitch 1.0
 AppDialog {
     objectName: "detectionModelScreen"
     id: modelDialog; title: qsTr("Choose a detection model"); standardButtons: Dialog.Cancel
+    preferredWidth: 504
     required property Item page
     property var request: null
     property var models: []
@@ -28,17 +29,17 @@ AppDialog {
             if (done) use(id); else failed(error);
         });
     }
-    Column { width: 460; spacing: 10
+    contentItem: Column { spacing: 10
         Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 12
             text: qsTr("Models run inside Blockwork. Pick one, add your own .onnx file, or point the block at a detector running on this computer.") }
         Repeater {
             model: modelDialog.models
             delegate: Rectangle {
                 required property var modelData
-                width: 460; height: 56; radius: Theme.radius; color: Theme.panelRaised; border.color: Theme.border
+                width: parent.width; height: 56; radius: Theme.radius; color: Theme.panelRaised; border.color: Theme.border
                 RowLayout { anchors.fill: parent; anchors.margins: 10; spacing: 10
                     Column { Layout.fillWidth: true; spacing: 2
-                        Text { text: modelData.id; color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold }
+                        Text { width: parent.width; text: modelData.id; color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
                         Text { width: parent.width; text: modelData.about; color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideRight }
                     }
                     StitchButton {
@@ -50,7 +51,8 @@ AppDialog {
             }
         }
         Text { visible: modelDialog.busy; text: qsTr("Downloading..."); color: Theme.textDim; font.pixelSize: 12 }
-        Row {
+        Flow {
+            width: parent.width
             spacing: 8
             StitchButton {
                 objectName: "browseCommunityModels"

@@ -6,6 +6,7 @@ use crate::{
     trainer_dataset,
     trainer_project::{BoxLabel, Project, Review, Sample, Session, Split},
     trainer_replay::{self, Case, Report},
+    trainer_training,
 };
 use blockwork_core::{
     detect::{Detector, models, onnx::OnnxDetector},
@@ -488,6 +489,11 @@ pub(crate) fn export_dataset(
             }
             None => (project.dataset_folder(), true),
         };
+        if replace && trainer_training::running() {
+            return Err(
+                "Wait for training to finish before exporting to the project dataset.".into(),
+            );
+        }
         trainer.revision += 1;
         Ok((plan, folder, replace))
     })?;
@@ -498,6 +504,112 @@ pub(crate) fn export_dataset(
     };
     finish_job(state, app);
     serde_json::to_value(result?).map_err(|e| e.to_string())
+}
+
+pub(crate) fn train(
+    state: &SharedState,
+    app: &AppHandle,
+    base: String,
+    epochs: u32,
+    image_size: u32,
+) -> Result<(), String> {
+    let ((plan, folder, project_path, test), _) = run_job(state, app, |trainer| {
+        let models = Arc::clone(&trainer.models);
+        let project = open_project_mut(trainer)?;
+        project.assign_splits()?;
+        let plan = trainer_dataset::plan(project)?;
+        let folder = project.dataset_folder();
+        let test = TrainingTest {
+            cases: test_cases(project)?,
+            labels: project.labels().to_vec(),
+            name: project.name().to_owned(),
+            models,
+        };
+        let path = project.root().to_path_buf();
+        trainer.revision += 1;
+        Ok((plan, folder, path, test))
+    })?;
+    let export_state = state.clone();
+    let export_app = app.clone();
+    let result = trainer_training::train(project_path, base, epochs, image_size, move || {
+        let exported = trainer_dataset::rewrite(&plan, &folder);
+        finish_job(&export_state, &export_app);
+        let folder = exported?.folder;
+        // Score the images from this export even if the review queue changes.
+        let mut test = test;
+        for case in &mut test.cases {
+            case.image = folder.join("images/test").join(format!("{}.png", case.id));
+        }
+        Ok((folder, test))
+    });
+    if result.is_err() {
+        finish_job(state, app);
+    }
+    result
+}
+
+fn test_cases(project: &Project) -> Result<Vec<Case>, String> {
+    let cases: Vec<_> = project
+        .samples()
+        .iter()
+        .filter(|s| s.review == Review::Reviewed && project.split_of(s) == Some(Split::Test))
+        .map(|s| Case {
+            id: s.id.clone(),
+            image: project.image_path(s),
+            boxes: s.boxes.clone(),
+        })
+        .collect();
+    if cases.is_empty() {
+        return Err("The test split has no reviewed examples: review the examples from your first capture session.".into());
+    }
+    Ok(cases)
+}
+
+pub(crate) struct TrainingTest {
+    cases: Vec<Case>,
+    labels: Vec<String>,
+    name: String,
+    models: Arc<dyn Models>,
+}
+
+impl TrainingTest {
+    pub(crate) fn evaluate(&self, path: &Path) -> Result<Report, String> {
+        evaluate(self.models.as_ref(), path, &self.cases, &self.labels, 0.25)
+    }
+
+    pub(crate) fn install(&self, report: &Report) -> Result<String, String> {
+        let name: String = self
+            .name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') {
+                    c
+                } else {
+                    ' '
+                }
+            })
+            .take(48)
+            .collect();
+        let name = name.trim();
+        let name = if name.is_empty() { "Detector" } else { name };
+        let dir = self.models.dir()?;
+        for number in 1.. {
+            let candidate = if number == 1 {
+                name.to_owned()
+            } else {
+                format!("{name} {number}")
+            };
+            if reserved_model_name(&candidate)
+                || dir.join(format!("{candidate}.onnx")).exists()
+                || dir.join(format!("{candidate}.json")).exists()
+            {
+                continue;
+            }
+            install_report(self.models.as_ref(), report, &candidate)?;
+            return Ok(candidate);
+        }
+        unreachable!()
+    }
 }
 
 fn sha256_file(path: &Path) -> Result<String, String> {
@@ -553,39 +665,14 @@ pub(crate) fn replay(
     let ((cases, labels, models), epoch) = run_job(state, app, |trainer| {
         let project = open_project_mut(trainer)?;
         project.assign_splits()?;
-        let cases: Vec<Case> = project
-            .samples()
-            .iter()
-            .filter(|s| s.review == Review::Reviewed && project.split_of(s) == Some(Split::Test))
-            .map(|s| Case {
-                id: s.id.clone(),
-                image: project.image_path(s),
-                boxes: s.boxes.clone(),
-            })
-            .collect();
-        if cases.is_empty() {
-            return Err("The test split has no reviewed examples: review the examples from your first capture session.".into());
-        }
+        let cases = test_cases(project)?;
         let labels = project.labels().to_vec();
         trainer.revision += 1;
         Ok((cases, labels, Arc::clone(&trainer.models)))
     })?;
     let result = (|| {
         let path = resolve_model(models.as_ref(), model)?;
-        let sha256 = sha256_file(&path)?;
-        let (detector, model_labels) = models.load(&path)?;
-        if !model_labels.is_empty()
-            && !labels
-                .iter()
-                .any(|l| model_labels.iter().any(|m| m.eq_ignore_ascii_case(l)))
-        {
-            return Err(format!(
-                "The model doesn't detect any of this project's labels (it knows {}): pick a model trained on them.",
-                model_labels.join(", ")
-            ));
-        }
-        let samples = trainer_replay::run(&cases, detector.as_ref(), &labels, min_score)?;
-        Ok(Report::new(path, sha256, model_labels, min_score, samples))
+        evaluate(models.as_ref(), &path, &cases, &labels, min_score)
     })();
     let mut s = state.lock().map_err(|e| e.to_string())?;
     s.trainer.busy = false;
@@ -603,6 +690,41 @@ pub(crate) fn replay(
     result
 }
 
+fn evaluate(
+    models: &dyn Models,
+    path: &Path,
+    cases: &[Case],
+    labels: &[String],
+    min_score: f64,
+) -> Result<Report, String> {
+    let sha256 = sha256_file(path)?;
+    let (detector, model_labels) = models.load(path)?;
+    if !model_labels.is_empty()
+        && !labels
+            .iter()
+            .any(|l| model_labels.iter().any(|m| m.eq_ignore_ascii_case(l)))
+    {
+        return Err(format!(
+            "The model doesn't detect any of this project's labels (it knows {}): pick a model trained on them.",
+            model_labels.join(", ")
+        ));
+    }
+    let samples = trainer_replay::run(cases, detector.as_ref(), labels, min_score)?;
+    Ok(Report::new(
+        path.to_path_buf(),
+        sha256,
+        model_labels,
+        min_score,
+        samples,
+    ))
+}
+
+fn reserved_model_name(name: &str) -> bool {
+    models::KNOWN
+        .iter()
+        .any(|model| model.id.eq_ignore_ascii_case(name))
+}
+
 /// Copies the last passing replay's model into the models folder under `name`.
 pub(crate) fn install_model(state: &SharedState, name: &str) -> Result<Value, String> {
     let (report, models) = {
@@ -613,16 +735,21 @@ pub(crate) fn install_model(state: &SharedState, name: &str) -> Result<Value, St
         (report, Arc::clone(&s.trainer.models))
     };
     let name = name.trim();
+    install_report(models.as_ref(), &report, name)?;
+    Ok(json!(name))
+}
+
+fn install_report(models: &dyn Models, report: &Report, name: &str) -> Result<(), String> {
+    if !report.passed {
+        return Err("The model needs at least 80% precision and recall to install.".into());
+    }
     if !valid_model_name(name) {
         return Err(
             "Use up to 64 letters, numbers, spaces, dashes, dots or underscores for the model name."
                 .into(),
         );
     }
-    if models::KNOWN
-        .iter()
-        .any(|k| k.id.eq_ignore_ascii_case(name))
-    {
+    if reserved_model_name(name) {
         return Err(format!(
             "{name} is a built-in model's name: choose another name."
         ));
@@ -673,8 +800,7 @@ pub(crate) fn install_model(state: &SharedState, name: &str) -> Result<Value, St
         })
     })();
     let _ = fs::remove_file(&temp);
-    result?;
-    Ok(json!(name))
+    result
 }
 
 pub(crate) fn handle_shortcut(

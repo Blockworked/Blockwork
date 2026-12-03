@@ -261,6 +261,10 @@ impl Project {
         &self.root
     }
 
+    pub(crate) fn name(&self) -> &str {
+        &self.manifest.name
+    }
+
     /// Blockwork's own dataset folder for this project. Training always
     /// exports here unless the user picks another folder.
     pub(crate) fn dataset_folder(&self) -> PathBuf {

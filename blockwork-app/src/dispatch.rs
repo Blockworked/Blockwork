@@ -227,11 +227,15 @@ impl Backend {
             }
             "detector_training_remove" => Ok(json!(trainer_training::remove()?)),
             "detector_train_model" => {
-                let dataset: std::path::PathBuf = arg(&args, "dataset")?;
                 let base: String = arg(&args, "base")?;
                 let epochs: u32 = arg(&args, "epochs")?;
                 let image_size: u32 = arg(&args, "imageSize")?;
-                trainer_training::train(&dataset, &base, epochs, image_size)?;
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::train(&backend.state, &backend.app, base, epochs, image_size)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
                 Ok(Value::Null)
             }
             "detector_review_sample" => {
