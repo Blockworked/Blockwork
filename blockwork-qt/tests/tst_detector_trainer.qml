@@ -26,7 +26,7 @@ Item {
             ],
             detector_replay: {
                 hits: 1, misses: 1, false_detections: 0, recall: 0.5, precision: 1, median_ms: 12.4, slowest_ms: 30.2,
-                passed: true,
+                passed: false,
                 samples: [{
                     id: "sample", latency_ms: 12.4, false_detections: [],
                     hits: [{ label: "target", x: 10, y: 10, width: 100, height: 100, score: 0.9 }],
@@ -145,7 +145,7 @@ Item {
             verify(!exportButton.enabled);
         }
 
-        function test_replay_shows_results_and_installs_a_passing_model() {
+        function test_replay_shows_results_and_installs_with_low_recall() {
             const page = createTemporaryObject(component, scene);
             tryCompare(page, "sampleId", "sample");
             tryCompare(page, "request", "");
@@ -493,7 +493,7 @@ Item {
                 compare(dialog.installedName, "Front doors");
                 compare(dialog.finished, true);
                 verify(findChild(dialog, "trainerTrainingResult").visible);
-                verify(!findChild(dialog, "trainerTrainTest").visible);
+                verify(findChild(dialog, "trainerTrainTest").visible);
 
                 close.clicked();
                 page.openTraining();

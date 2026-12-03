@@ -627,7 +627,7 @@ impl Models for FixtureModels {
 }
 
 #[test]
-fn trained_detector_uses_the_test_gate_and_gets_a_unique_model_name() {
+fn trained_detector_installs_with_low_precision_and_gets_a_unique_model_name() {
     let root = TempProject::new();
     let folder = root.0.join("project");
     fs::create_dir_all(&folder).unwrap();
@@ -665,29 +665,33 @@ fn trained_detector_uses_the_test_gate_and_gets_a_unique_model_name() {
     let report = test.evaluate(&failing).unwrap();
     assert_eq!(report.samples.len(), 2);
     assert!(!report.passed);
-    assert!(test.install(&report).is_err());
-    assert!(!models.exists());
-
     fs::create_dir(&models).unwrap();
     fs::write(models.join("Front doors.onnx"), b"original").unwrap();
-    let model = root.0.join("stub.onnx");
-    fs::write(&model, b"stub").unwrap();
-    let report = test.evaluate(&model).unwrap();
-    assert!(report.passed);
-    assert_eq!(test.install(&report).unwrap(), "Front doors 2");
+    assert_eq!(
+        test.install(&failing, Some(&report)).unwrap(),
+        "Front doors 2"
+    );
     assert_eq!(
         fs::read(models.join("Front doors.onnx")).unwrap(),
         b"original"
     );
     assert_eq!(
         fs::read(models.join("Front doors 2.onnx")).unwrap(),
-        b"stub"
+        fs::read(&failing).unwrap()
     );
-    assert!(models.join("Front doors 2.json").is_file());
+    let about: Value =
+        serde_json::from_slice(&fs::read(models.join("Front doors 2.json")).unwrap()).unwrap();
+    assert_eq!(about["replay"]["precision"], json!(report.precision));
+
+    // A test that couldn't finish still allows installing a loadable model.
+    assert_eq!(test.install(&failing, None).unwrap(), "Front doors 3");
+    let about: Value =
+        serde_json::from_slice(&fs::read(models.join("Front doors 3.json")).unwrap()).unwrap();
+    assert!(about["replay"].is_null());
 }
 
 #[tokio::test]
-async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
+async fn replay_scores_the_test_split_and_installs_regardless_of_score() {
     let root = TempProject::new();
     let folder = root.0.join("project");
     let models = root.0.join("models");
@@ -787,12 +791,6 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
         json!({ "label": "door", "x": 10.0, "y": 5.0, "width": 20.0, "height": 10.0, "score": 0.8999999761581421 })
     );
     assert!(hit["latency_ms"].as_f64().unwrap() > 0.0);
-    let failing = backend
-        .dispatch("detector_install_model", json!({ "name": "doors" }))
-        .await
-        .unwrap_err();
-    assert!(failing.contains("passing result"), "{failing}");
-
     // A higher bar hides every box, so both doors are missed.
     let strict = call(
         &backend,
@@ -802,6 +800,18 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
     .await;
     assert_eq!((&strict["hits"], &strict["misses"]), (&json!(0), &json!(2)));
     assert_eq!(strict["precision"], Value::Null);
+    assert_eq!(before, (tree(&folder), tree(&models), tree(&dataset)));
+    let id = call(
+        &backend,
+        "detector_install_model",
+        json!({ "name": "strict doors" }),
+    )
+    .await;
+    assert_eq!(id, "strict doors");
+    assert_eq!(
+        fs::read(models.join("strict doors.onnx")).unwrap(),
+        fs::read(&onnx).unwrap()
+    );
 
     let report = call(
         &backend,
@@ -821,7 +831,7 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
         (&report["recall"], &report["passed"]),
         (&json!(1.0), &json!(true))
     );
-    assert_eq!(before, (tree(&folder), tree(&models), tree(&dataset)));
+    assert_eq!((before.0, before.2), (tree(&folder), tree(&dataset)));
     assert!(!backend.state.lock().unwrap().trainer.busy);
 
     for (name, error) in [
@@ -853,7 +863,7 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(files.len(), 3, "{files:?}");
+    assert_eq!(files.len(), 5, "{files:?}");
 
     // Installed models replay by name, and a changed file can't be installed.
     let by_name = call(

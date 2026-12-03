@@ -37,12 +37,11 @@ cost of training and detection speed. One epoch is one pass through all the
 training images. Start with 50 epochs and 320 px, and try a larger image size
 if the detector misses small objects.
 
-Blockwork exports the approved examples and tests the trained model on the
-held-out split at a minimum detection score of 0.25. It installs a model
-automatically if both precision and recall reach 80%. Pick the installed
-model in the Observe window block. The results show how the model scored and
-let you review its predictions. If it falls short, you can test the exported
-model again or improve the project and train another.
+Blockwork exports the approved examples, tests the trained model on the
+held-out split at a minimum detection score of 0.25, and installs the model
+automatically. Pick it in the Observe window block. You can review predictions
+on the test examples, test the model again, or improve the project and train
+another.
 
 ## Export
 
@@ -90,8 +89,6 @@ choose a `.onnx` file, and set the minimum score a detection needs.
 Select an example to see its hits in green, misses in yellow and false
 detections in red. Replaying only reads the project and the model.
 
-A model with at least 80% recall and 80% precision on the test split can be
-installed under a new name. Blockwork copies it into its models folder, next
-to a `.json` file with its checksum, labels and replay scores, and it shows
-up in the Observe window block's model list. Installing never replaces an
-existing model.
+After a replay, you can install the model under a new name. Blockwork copies it
+into its models folder, next to a `.json` file with its checksum, labels and
+replay scores. The model appears in the Observe window block's model list.

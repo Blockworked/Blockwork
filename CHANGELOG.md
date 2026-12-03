@@ -12,7 +12,7 @@ section below as the GitHub release notes, followed by the downloads table.
 
 ### Added
 - Choose Stable or Nightly in Settings > General. Installers and app bundles that support in-app updates check the selected channel. Other packages link to that channel's download page.
-- Detector trainer (Macro actions > Detector trainer): capture examples from one window with a shortcut, review them in a queue that moves on after each approval, with number keys for labels and Enter or X to approve or discard, export a YOLO dataset, and replay a model on the held-out test split. Local training explains model sizes and epochs, then tests the finished model and installs it for Observe window if it passes ([docs](docs/detector-trainer.md)).
+- Detector trainer (Macro actions > Detector trainer): capture examples from one window with a shortcut, review them in a queue that moves on after each approval, with number keys for labels and Enter or X to approve or discard, export a YOLO dataset, and replay a model on the held-out test split. Local training explains model sizes and epochs, then tests the finished model and installs it for Observe window ([docs](docs/detector-trainer.md)).
 - Community macros and models: browse the Community site's macros from the macro list and import an exact version through the import review, or install a detection model from the model picker. Downloads are checked against their published size and SHA-256, and a model must load and match its listed labels before it's installed.
 - Settings > Block library can switch to the canary Community site to try in-development features, with its own sign-in.
 - Detection reporters can return one structured observation or a list of observations with labels, confidence scores, and screen bounds.

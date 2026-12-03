@@ -820,7 +820,7 @@ Item {
                         Layout.fillWidth: true
                         text: root.count("reviewed") < 3
                             ? qsTr("Approve at least three examples to start training.")
-                            : qsTr("Blockwork installs the model if it passes the test on held-out examples.")
+                            : qsTr("Blockwork installs the trained model and shows how it performed on held-out examples.")
                         color: Theme.textDim
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
@@ -926,8 +926,16 @@ Item {
                         Layout.fillWidth: true
                         text: trainModel.installedName
                             ? qsTr("Choose %1 in the Observe window block’s model list.").arg(trainModel.installedName)
-                            : trainModel.job?.completion_error
-                                || qsTr("Installation requires at least 80% precision and 80% recall on the test split. The exported model is available to test again.")
+                            : qsTr("Blockwork couldn’t install the exported model. %1").arg(trainModel.job?.completion_error || "")
+                        color: Theme.textDim
+                        font.pixelSize: 13
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: !!trainModel.job?.test_error
+                        text: qsTr("The test couldn’t finish. %1").arg(trainModel.job?.test_error || "")
                         color: Theme.textDim
                         font.pixelSize: 13
                         textFormat: Text.PlainText
@@ -948,7 +956,6 @@ Item {
                         spacing: 8
                         StitchButton {
                             objectName: "trainerTrainTest"
-                            visible: !trainModel.installedName
                             text: qsTr("Test again")
                             onClicked: {
                                 root.model = trainModel.job.model;
@@ -1204,18 +1211,9 @@ Item {
                 text: root.replay ? root.replaySummary(root.replay) : ""
                 color: Theme.text; textFormat: Text.PlainText; wrapMode: Text.WordWrap; font.pixelSize: 13
             }
-            Text {
-                width: parent.width
-                visible: !!root.replay
-                text: root.replay?.passed
-                    ? qsTr("Passes: at least 80% recall and precision on the test split.")
-                    : qsTr("Doesn't pass yet: it needs at least 80% recall and precision on the test split to be installed.")
-                color: root.replay?.passed ? Theme.running : Theme.textDim
-                wrapMode: Text.WordWrap; font.pixelSize: 13
-            }
             RowLayout {
                 width: parent.width
-                visible: !!root.replay?.passed
+                visible: !!root.replay
                 StitchTextField {
                     id: modelName
                     objectName: "trainerModelName"

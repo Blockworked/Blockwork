@@ -577,7 +577,7 @@ impl TrainingTest {
         evaluate(self.models.as_ref(), path, &self.cases, &self.labels, 0.25)
     }
 
-    pub(crate) fn install(&self, report: &Report) -> Result<String, String> {
+    pub(crate) fn install(&self, path: &Path, report: Option<&Report>) -> Result<String, String> {
         let name: String = self
             .name
             .chars()
@@ -605,7 +605,7 @@ impl TrainingTest {
             {
                 continue;
             }
-            install_report(self.models.as_ref(), report, &candidate)?;
+            install_model_file(self.models.as_ref(), path, report, &candidate)?;
             return Ok(candidate);
         }
         unreachable!()
@@ -725,24 +725,28 @@ fn reserved_model_name(name: &str) -> bool {
         .any(|model| model.id.eq_ignore_ascii_case(name))
 }
 
-/// Copies the last passing replay's model into the models folder under `name`.
+/// Copies the last replay's model into the models folder under `name`.
 pub(crate) fn install_model(state: &SharedState, name: &str) -> Result<Value, String> {
     let (report, models) = {
         let s = state.lock().map_err(|e| e.to_string())?;
-        let report = s.trainer.replay.clone().filter(|r| r.passed).ok_or(
-            "Replay a model on the test split and get a passing result before installing it.",
-        )?;
+        let report = s
+            .trainer
+            .replay
+            .clone()
+            .ok_or("Replay a model on the test split before installing it here.")?;
         (report, Arc::clone(&s.trainer.models))
     };
     let name = name.trim();
-    install_report(models.as_ref(), &report, name)?;
+    install_model_file(models.as_ref(), &report.model, Some(&report), name)?;
     Ok(json!(name))
 }
 
-fn install_report(models: &dyn Models, report: &Report, name: &str) -> Result<(), String> {
-    if !report.passed {
-        return Err("The model needs at least 80% precision and recall to install.".into());
-    }
+fn install_model_file(
+    models: &dyn Models,
+    path: &Path,
+    report: Option<&Report>,
+    name: &str,
+) -> Result<(), String> {
     if !valid_model_name(name) {
         return Err(
             "Use up to 64 letters, numbers, spaces, dashes, dots or underscores for the model name."
@@ -754,24 +758,28 @@ fn install_report(models: &dyn Models, report: &Report, name: &str) -> Result<()
             "{name} is a built-in model's name: choose another name."
         ));
     }
-    let bytes = fs::read(&report.model)
-        .map_err(|e| format!("Couldn't read {}. {e}", report.model.display()))?;
+    let bytes = fs::read(path).map_err(|e| format!("Couldn't read {}. {e}", path.display()))?;
     let digest: String = Sha256::digest(&bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    if digest != report.sha256 {
-        return Err("The model file changed after its replay: replay it again.".into());
-    }
+    let labels = if let Some(report) = report {
+        if digest != report.sha256 {
+            return Err("The model file changed after its replay: replay it again.".into());
+        }
+        report.model_labels.clone()
+    } else {
+        models.load(path)?.1
+    };
     let dir = models.dir()?;
     fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}. {e}", dir.display()))?;
     let dest = dir.join(format!("{name}.onnx"));
     let temp = dir.join(format!(".{}.part", Uuid::new_v4()));
     let about = json!({
         "source": "Blockwork detector trainer",
-        "sha256": report.sha256,
-        "labels": report.model_labels,
-        "replay": {
+        "sha256": digest,
+        "labels": labels,
+        "replay": report.map(|report| json!({
             "hits": report.hits,
             "misses": report.misses,
             "false_detections": report.false_detections,
@@ -781,7 +789,7 @@ fn install_report(models: &dyn Models, report: &Report, name: &str) -> Result<()
             "min_score": report.min_score,
             "min_iou": report.min_iou,
             "test_examples": report.samples.len(),
-        },
+        })),
     });
     let result = (|| {
         fs::write(&temp, &bytes).map_err(|e| format!("Couldn't save the model. {e}"))?;

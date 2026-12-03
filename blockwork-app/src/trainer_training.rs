@@ -34,6 +34,7 @@ pub(crate) struct JobView {
     model: Option<PathBuf>,
     report: Option<Report>,
     installed_model: Option<String>,
+    test_error: Option<String>,
     completion_error: Option<String>,
     log: Vec<String>,
 }
@@ -59,6 +60,7 @@ struct TrainingResult {
     model: PathBuf,
     report: Option<Report>,
     installed_model: Option<String>,
+    test_error: Option<String>,
     completion_error: Option<String>,
 }
 
@@ -84,6 +86,10 @@ impl Job {
                 .result
                 .as_ref()
                 .and_then(|result| result.installed_model.clone()),
+            test_error: self
+                .result
+                .as_ref()
+                .and_then(|result| result.test_error.clone()),
             completion_error: self
                 .result
                 .as_ref()
@@ -306,26 +312,22 @@ fn train_job(dataset: &Path, base: &str, epochs: u32, image_size: u32) -> Result
 
 fn complete_training(model: PathBuf, test: &TrainingTest) -> Result<TrainingResult, String> {
     set_stage("test", "Testing the model on held-out examples...")?;
-    let mut result = TrainingResult {
-        model,
-        report: None,
-        installed_model: None,
-        completion_error: None,
+    let (report, test_error) = match test.evaluate(&model) {
+        Ok(report) => (Some(report), None),
+        Err(error) => (None, Some(error)),
     };
-    match test.evaluate(&result.model) {
-        Ok(report) => {
-            if report.passed {
-                set_stage("install", "Installing the model in Blockwork...")?;
-                match test.install(&report) {
-                    Ok(name) => result.installed_model = Some(name),
-                    Err(error) => result.completion_error = Some(error),
-                }
-            }
-            result.report = Some(report);
-        }
-        Err(error) => result.completion_error = Some(error),
-    }
-    Ok(result)
+    set_stage("install", "Installing the model in Blockwork...")?;
+    let (installed_model, completion_error) = match test.install(&model, report.as_ref()) {
+        Ok(name) => (Some(name), None),
+        Err(error) => (None, Some(error)),
+    };
+    Ok(TrainingResult {
+        model,
+        report,
+        installed_model,
+        test_error,
+        completion_error,
+    })
 }
 
 /// pip hides its bar when stdout is a pipe. On Linux `script` gives it a
