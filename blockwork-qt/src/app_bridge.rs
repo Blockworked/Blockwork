@@ -1,6 +1,6 @@
 use crate::{daemon_client, native_icon, window_frame};
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QRect, QString};
 use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +11,8 @@ pub mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qrect.h");
+        type QRect = cxx_qt_lib::QRect;
     }
 
     extern "RustQt" {
@@ -88,6 +90,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setWindowFrameMargin"]
         fn set_window_frame_margin(self: &AppBridge, margin: i32);
+
+        #[qinvokable]
+        #[cxx_name = "setWindowInputRegion"]
+        fn set_window_input_region(self: &AppBridge, frame: &QRect);
     }
 
     // The IPC thread queues `poll` here when a message arrives.
@@ -341,6 +347,10 @@ impl qobject::AppBridge {
 
     pub fn set_window_frame_margin(&self, margin: i32) {
         window_frame::set_margin(margin);
+    }
+
+    pub fn set_window_input_region(&self, frame: &QRect) {
+        window_frame::set_input_region(frame);
     }
 
     pub fn native_app_icon(mut self: Pin<&mut Self>, command: &QString) -> QString {

@@ -12,6 +12,9 @@ ApplicationWindow {
     // Linux draws its shadow inside transparent surface margins.
     readonly property real shadowPadding: customChrome ? 18 : 0
     readonly property real shadowMargin: visibility === Window.Windowed ? shadowPadding : 0
+    readonly property rect frameInputRect: shadowMargin > 0
+        ? Qt.rect(shadowMargin, shadowMargin, width - 2 * shadowMargin, height - 2 * shadowMargin)
+        : Qt.rect(0, 0, 0, 0)
     width: 1220 + 2 * shadowPadding
     height: 850 + 2 * shadowPadding
     minimumWidth: 600 + 2 * shadowPadding
@@ -160,11 +163,13 @@ ApplicationWindow {
         Stitch.Icons.add(Bw.Icons.paths);
         bridge.start();
         bridge.setWindowFrameMargin(shadowMargin);
+        if (customChrome) bridge.setWindowInputRegion(frameInputRect);
     }
     // Offers a plugin update after Blockwork or Plasma updates.
     KwinPluginDialog { id: kwinPlugin; appBridge: bridge }
     // Compositor treats the shadow as outside the window, so it can reach the screen edges.
     onShadowMarginChanged: bridge.setWindowFrameMargin(shadowMargin)
+    onFrameInputRectChanged: if (customChrome) bridge.setWindowInputRegion(frameInputRect)
     onActiveChanged: if (!active && appState.combo_capture) invoke("cancel_combo_capture")
 
     // Pre-baked 9-slice shadow: scaling a bitmap is far cheaper per resize frame than a live blur.
