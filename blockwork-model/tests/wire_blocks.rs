@@ -2,7 +2,11 @@
 //! unchanged. `fixtures/wire_blocks.json` holds one of each `InstructionDto`
 //! variant; a new block adds one there.
 
-use blockwork_model::frontend::{InstructionDto, dto_to_instruction, instruction_to_dto};
+use blockwork_model::frontend::{
+    InstructionDto,
+    catalog::{CATALOG, Condition, OptionSource, field_value},
+    dto_to_instruction, instruction_to_dto,
+};
 use serde_json::Value;
 
 #[test]
@@ -54,23 +58,7 @@ fn the_fixture_has_every_block() {
 #[test]
 fn variable_dropdowns_match_the_backend_refs() {
     use blockwork_model::macros::{BlockKind, RefKind};
-    let qml = include_str!("../../blockwork-qt/qml/BlockCatalog.qml");
-    let start = qml.find("registerVariableFields({").unwrap();
-    let table = &qml[start..start + qml[start..].find("});").unwrap()];
-    let mut listed = std::collections::HashMap::new();
-    for entry in table.split(']').filter(|e| e.contains('[')) {
-        let (kind, fields) = entry.split_once('[').unwrap();
-        let kind = kind
-            .trim_matches(|c: char| !c.is_ascii_alphanumeric())
-            .rsplit(|c: char| !c.is_ascii_alphanumeric())
-            .next()
-            .unwrap();
-        let fields: Vec<String> = fields
-            .split(',')
-            .map(|f| f.trim().trim_matches('"').to_string())
-            .collect();
-        listed.insert(kind.to_string(), fields);
-    }
+    let listed = &CATALOG.variable_fields;
     assert!(listed.len() > 5, "parsed {listed:?}");
 
     let path = concat!(
@@ -116,10 +104,11 @@ fn variable_dropdowns_match_the_backend_refs() {
 /// `BlockCatalog.qml` names a real `FieldId`.
 #[test]
 fn the_catalog_covers_every_block() {
-    let catalog = include_str!("../../blockwork-qt/qml/BlockCatalog.qml");
-    let help = include_str!("../../blockwork-qt/qml/BlockHelp.qml");
-    let start = catalog.find("paletteSections: [").unwrap();
-    let sections = &catalog[start..start + catalog[start..].find("\n    ]").unwrap()];
+    let listed = CATALOG
+        .palette_sections
+        .iter()
+        .flat_map(|section| &section.items)
+        .collect::<std::collections::HashSet<_>>();
     // Not in the palette: placed by the editor itself, or old shapes.
     const UNLISTED: [&str; 5] = [
         "Comment",
@@ -140,10 +129,10 @@ fn the_catalog_covers_every_block() {
             continue;
         }
         // The Linux runner prototype has a row for loaded macros.
-        if ty != "InvokeBoundNativeButton" && !sections.contains(&format!("\"{ty}\"")) {
+        if ty != "InvokeBoundNativeButton" && !listed.contains(&ty.to_string()) {
             missing.push(format!("{ty}: no paletteSections entry"));
         }
-        if !help.contains(&format!("{ty}: qsTr(")) {
+        if !CATALOG.help.contains_key(ty) {
             missing.push(format!("{ty}: no BlockHelp explainer"));
         }
         // A row runs from `Ty: {` to the next row's name; a header must have one.
@@ -151,46 +140,129 @@ fn the_catalog_covers_every_block() {
         let kind = dto_to_instruction(&serde_json::from_value(block.clone()).unwrap())
             .unwrap()
             .kind;
-        let row = catalog
-            .lines()
-            .skip_while(|line| !line.trim_start().starts_with(&format!("{ty}: {{")))
-            .enumerate()
-            .take_while(|(i, line)| {
-                let name = line.trim_start().split(": {").next().unwrap_or("");
-                *i == 0
-                    || !(name.chars().all(|c| c.is_ascii_alphanumeric())
-                        && line.contains(": {")
-                        && name.starts_with(|c: char| c.is_ascii_uppercase()))
-            })
-            .map(|(_, line)| line)
-            .collect::<Vec<_>>()
-            .join("\n");
-        if row.is_empty() {
-            if kind.is_header() && ty != "BlockHeader" {
-                missing.push(format!("{ty}: a header with no catalog row"));
+        if let Some(row) = CATALOG.rows.get(ty) {
+            if (row["shape"] == "header") != kind.is_header() {
+                missing.push(format!("{ty}: its row shape disagrees with is_header"));
             }
-        } else if row.contains("shape: \"header\"") != kind.is_header() {
-            missing.push(format!(
-                "{ty}: its row's `shape: \"header\"` disagrees with is_header"
-            ));
-        }
-    }
-    // Which blocks have rows is checked in QML, against blockstitch's own
-    // lists (tst_host_vocabulary.qml, test_every_block_has_exactly_one_row).
-    let pieces = catalog
-        .split("value(\"")
-        .skip(1)
-        .chain(catalog.split("box(\"").skip(1));
-    for piece in pieces {
-        let field = piece.split('"').next().unwrap();
-        if field
-            .parse::<blockwork_model::macros::fields::FieldId>()
-            .is_err()
-        {
-            missing.push(format!("{field} (a value or box piece) is not a FieldId"));
+        } else if kind.is_header() {
+            missing.push(format!("{ty}: a header with no catalog row"));
         }
     }
     assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
+
+#[test]
+fn all_catalog_conditions_fields_and_sources_resolve() {
+    let blocks: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/wire_blocks.json")).unwrap();
+    let state = serde_json::json!({"start_at_startup": true});
+
+    fn validate_rule(rule: &Condition, instruction: &Value, state: &Value) {
+        match rule {
+            Condition::All { all } | Condition::Any { any: all } => {
+                for rule in all {
+                    validate_rule(rule, instruction, state);
+                }
+            }
+            Condition::Not { not } => validate_rule(not, instruction, state),
+            Condition::Equal { field, .. }
+            | Condition::Greater { field, .. }
+            | Condition::Nonblank { field, .. }
+            | Condition::Truthy { field, .. } => {
+                assert!(
+                    field_value(instruction, field).is_some(),
+                    "{}: unknown condition field {field}",
+                    instruction["type"]
+                );
+            }
+            Condition::State { state: key, .. } => {
+                assert!(
+                    field_value(state, key).is_some(),
+                    "unknown state field {key}"
+                );
+            }
+            Condition::Instruction { .. } => {}
+        }
+        let _ = rule.matches(instruction, state);
+    }
+
+    fn validate(node: &Value, instruction: &Value, state: &Value) {
+        if let Some(items) = node.as_array() {
+            for item in items {
+                validate(item, instruction, state);
+            }
+        }
+        if let Some(object) = node.as_object() {
+            for key in ["when", "present", "condition"] {
+                if let Some(value) = object.get(key) {
+                    let rule = serde_json::from_value(value.clone())
+                        .unwrap_or_else(|e| panic!("{}: {value}: {e}", instruction["type"]));
+                    validate_rule(&rule, instruction, state);
+                }
+            }
+            if node["kind"] == "value" {
+                let field = node["field"].as_str().expect("value piece field");
+                assert!(
+                    field
+                        .parse::<blockwork_model::macros::fields::FieldId>()
+                        .is_ok(),
+                    "unknown value field {field}"
+                );
+            }
+            if let Some(source) = node["$options"]
+                .as_str()
+                .or_else(|| node["options"].as_str())
+            {
+                serde_json::from_value::<OptionSource>(Value::from(source))
+                    .unwrap_or_else(|e| panic!("unknown option source {source}: {e}"));
+            }
+            for child in object.values() {
+                validate(child, instruction, state);
+            }
+        }
+    }
+
+    fn instruction_examples<'a>(node: &'a Value, kind: &str, out: &mut Vec<&'a Value>) {
+        if node["type"] == kind {
+            out.push(node);
+        }
+        match node {
+            Value::Array(items) => {
+                for item in items {
+                    instruction_examples(item, kind, out);
+                }
+            }
+            Value::Object(fields) => {
+                for item in fields.values() {
+                    instruction_examples(item, kind, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    for (kind, row) in &CATALOG.rows {
+        let mut examples = Vec::new();
+        for block in &blocks {
+            instruction_examples(block, kind, &mut examples);
+        }
+        let mut examples = examples.into_iter();
+        let mut fields = examples
+            .next()
+            .unwrap_or_else(|| panic!("{kind}: no wire fixture"))
+            .clone();
+        // Some legacy encodings omit fields shown in another wire fixture.
+        for example in examples {
+            fields
+                .as_object_mut()
+                .unwrap()
+                .extend(example.as_object().unwrap().clone());
+        }
+        validate(row, &fields, &state);
+    }
+    for row in CATALOG.operators.values() {
+        validate(row, &Value::Null, &state);
+    }
 }
 
 /// Every `When...` trigger is a header, has a run-log label, and is named by

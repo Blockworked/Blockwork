@@ -7,3 +7,4 @@ pub mod i18n;
 #[cfg(feature = "desktop")]
 pub mod native_icon;
 pub mod state;
+pub use blockwork_core::frontend::catalog;

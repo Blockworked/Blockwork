@@ -81,6 +81,15 @@ fn main() {
             .prefix("/window")
             .file(QResourceFile::new("qml/window/WindowChrome.qml").alias("WindowChrome.qml")),
     );
+    // CXX-Qt keeps the source directory in QML resource URLs.
+    let resource = qml.strings("editor_scripts").iter().fold(
+        QResource::new().prefix(format!(
+            "/qt/qml/{}/qml",
+            qml.string("uri").replace('.', "/")
+        )),
+        |resource, file| resource.file(QResourceFile::new(format!("qml/{file}")).alias(file)),
+    );
+    resources = resources.resource(resource);
     for (prefix, files) in qml.json["editor_resources"]
         .as_object()
         .expect("`editor_resources` must be an object")

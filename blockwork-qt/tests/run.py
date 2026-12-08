@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory(prefix="blockwork-qml-") as temporary:
         files = list(source.glob("*.qml"))
         if name == "Blockwork":
             files += list((source / "Lucide").glob("*.qml"))
+        for script in source.glob("*.js"):
+            shutil.copyfile(script, destination / script.name)
         entries = [f"module com.blockworked.{name}"]
         for file in files:
             shutil.copyfile(file, destination / file.name)

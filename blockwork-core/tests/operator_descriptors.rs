@@ -50,24 +50,21 @@ fn the_catalog_carries_the_current_table() {
 #[test]
 fn the_catalog_covers_every_reporter() {
     register_blockwork_operators();
-    let catalog = include_str!("../../blockwork-qt/qml/BlockCatalog.qml").replace("\r\n", "\n");
-    let help = include_str!("../../blockwork-qt/qml/BlockHelp.qml").replace("\r\n", "\n");
-    let between = |start: &str, end: &str| {
-        let at = catalog.find(start).unwrap();
-        &catalog[at..at + catalog[at..].find(end).unwrap()]
-    };
-    let rows = between("function operatorRows()", "\n    }\n");
-    let sections = between("paletteSections: [", "\n    ]");
+    let catalog = &*blockwork_core::frontend::catalog::CATALOG;
     let mut missing = Vec::new();
     for d in host_operator_descriptors() {
         let kind = &d.kind;
-        if !rows.contains(&format!(" {kind}: {{")) {
-            missing.push(format!("{kind}: no operatorRows() entry"));
+        if !catalog.operators.contains_key(kind) {
+            missing.push(format!("{kind}: no operator entry"));
         }
-        if !sections.contains(&format!("\"{kind}\"")) {
+        if !catalog
+            .palette_sections
+            .iter()
+            .any(|section| section.items.contains(kind))
+        {
             missing.push(format!("{kind}: no paletteSections entry"));
         }
-        if !help.contains(&format!("{kind}: qsTr(")) {
+        if !catalog.help.contains_key(kind) {
             missing.push(format!("{kind}: no BlockHelp explainer"));
         }
     }

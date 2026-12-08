@@ -3,6 +3,8 @@
 //! website's in-browser editor both speak exactly this, so it lives with the
 //! vocabulary rather than in either host.
 
+pub mod catalog;
+
 use crate::block_packs;
 use crate::input::schedule::TimeSchedule;
 use crate::input::types::{Axis, Coordinate, Direction, InputToken, TextToken};

@@ -102,14 +102,13 @@ other. The rest are listed so nothing is missed.
    and a case in `blockwork-model/tests/fixtures/wire_blocks.json`.
 7. A trigger also needs a watcher in `blockwork-app` (see `watch/system.rs`)
    and a line in `macros/trigger.rs` for the run log.
-8. `blockwork-qt/qml/BlockCatalog.qml`: a palette section entry, a row in
-   its palette category's function (`eventRows`, `inputRows`, ...: label,
-   value and dropdown pieces, icon, and `shape: "header"` for a trigger;
-   `blockwork-model/tests/wire_blocks.rs` lists any block without one and
-   checks the shape against `is_header`), a prefab if a
-   fresh block needs defaults, and its variable dropdowns in
-   `registerVariableFields`.
-9. `blockwork-qt/qml/BlockHelp.qml`: one sentence on what it does.
+8. `blockwork-qt/qml/BlockCatalogData.js`: add the palette entry, row, and
+   help text. Give triggers a `"shape": "header"`. Add prefab defaults in
+   `prefabs` and renameable variable slots in `variableFields`.
+9. Wrap translatable labels as `{"$tr":"Label"}`. Conditions use a field
+   path and a test such as `{"field":"by","eq":"App"}`. Dropdowns can
+   name a source such as `{"$options":"variables"}`. `wire_blocks.rs`
+   checks that conditions and sources resolve.
 10. `just translations`.
 
 ## Adding a reporter
@@ -125,10 +124,9 @@ other. The rest are listed so nothing is missed.
    `capabilities.json` refresh described under adding a block.
 3. `BLESS=1 cargo test -p blockwork-core --test operator_descriptors` to
    regenerate `hostDescriptors`.
-4. `blockwork-qt/qml/BlockCatalog.qml`: a palette section entry and its
-   label pieces and result type in `operatorRows()`; the palette's
-   `extraOperators` list is built from that and the descriptors.
-5. `blockwork-qt/qml/BlockHelp.qml` and `just translations`, as for a block.
+4. `blockwork-qt/qml/BlockCatalogData.js`: add a palette entry, label
+   pieces and result type in `operators`, and an entry in `help`.
+5. `just translations`.
 
 `--test operator_descriptors` fails until steps 3 to 5 are done.
 
