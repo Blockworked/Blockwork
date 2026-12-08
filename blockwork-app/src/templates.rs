@@ -1,19 +1,11 @@
 //! Starter macros the user can pick when making a new one.
 
+use blockwork_client::state::TemplateDto;
 use blockwork_core::input::gamepad::GamepadButton;
 use blockwork_core::input::touch::TouchGestureKind;
 use blockwork_core::input::types::{Direction, InputToken, MacroButton};
 use blockwork_core::input::value::{Op, Value};
 use blockwork_core::macros::{Instruction, InstructionKind, Macro};
-use serde::Serialize;
-
-#[derive(Serialize, Clone)]
-pub(crate) struct TemplateDto {
-    id: &'static str,
-    name: &'static str,
-    description: &'static str,
-    icon: &'static str,
-}
 
 struct Template {
     info: TemplateDto,
@@ -51,10 +43,10 @@ fn templates() -> [Template; 7] {
     [
         Template {
             info: TemplateDto {
-                id: "auto_clicker",
-                name: "Auto clicker",
-                description: "Clicks the left mouse button 10 times a second until you stop it.",
-                icon: "mouse-pointer-click",
+                id: "auto_clicker".into(),
+                name: "Auto clicker".into(),
+                description: "Clicks the left mouse button 10 times a second until you stop it.".into(),
+                icon: "mouse-pointer-click".into(),
             },
             build: || {
                 vec![
@@ -75,10 +67,10 @@ fn templates() -> [Template; 7] {
         },
         Template {
             info: TemplateDto {
-                id: "text_snippet",
-                name: "Text snippet",
-                description: "Type ;thx anywhere and it turns into a saved reply.",
-                icon: "type",
+                id: "text_snippet".into(),
+                name: "Text snippet".into(),
+                description: "Type ;thx anywhere and it turns into a saved reply.".into(),
+                icon: "type".into(),
             },
             build: || {
                 vec![
@@ -99,10 +91,10 @@ fn templates() -> [Template; 7] {
         },
         Template {
             info: TemplateDto {
-                id: "break_reminder",
-                name: "Break reminder",
-                description: "Reminds you to take a break every 30 minutes, counting each one.",
-                icon: "clock",
+                id: "break_reminder".into(),
+                name: "Break reminder".into(),
+                description: "Reminds you to take a break every 30 minutes, counting each one.".into(),
+                icon: "clock".into(),
             },
             build: || {
                 vec![
@@ -138,10 +130,10 @@ fn templates() -> [Template; 7] {
         },
         Template {
             info: TemplateDto {
-                id: "website_watcher",
-                name: "Website watcher",
-                description: "Checks a website every 5 minutes and tells you if it's down.",
-                icon: "cloud",
+                id: "website_watcher".into(),
+                name: "Website watcher".into(),
+                description: "Checks a website every 5 minutes and tells you if it's down.".into(),
+                icon: "cloud".into(),
             },
             build: || {
                 vec![
@@ -175,10 +167,10 @@ fn templates() -> [Template; 7] {
         },
         Template {
             info: TemplateDto {
-                id: "controller_to_keyboard",
-                name: "Controller to keyboard",
-                description: "Holds Space while a controller's bottom face button is held. Turn on controller input in Settings first.",
-                icon: "gamepad-2",
+                id: "controller_to_keyboard".into(),
+                name: "Controller to keyboard".into(),
+                description: "Holds Space while a controller's bottom face button is held. Turn on controller input in Settings first.".into(),
+                icon: "gamepad-2".into(),
             },
             build: || vec![when_south(true), key("Space", Direction::Press)],
             more: || vec![vec![when_south(false), key("Space", Direction::Release)]],
@@ -186,10 +178,10 @@ fn templates() -> [Template; 7] {
         },
         Template {
             info: TemplateDto {
-                id: "touch_swipe",
-                name: "Swipe left",
-                description: "Swipes one finger right to left across the middle of your first screen. Needs touch output (Linux with uinput, or Windows).",
-                icon: "hand",
+                id: "touch_swipe".into(),
+                name: "Swipe left".into(),
+                description: "Swipes one finger right to left across the middle of your first screen. Needs touch output (Linux with uinput, or Windows).".into(),
+                icon: "hand".into(),
             },
             build: || {
                 let n = |v: f64| Box::new(Value::number(v));
@@ -215,10 +207,10 @@ fn templates() -> [Template; 7] {
         },
         Template {
             info: TemplateDto {
-                id: "startup_notice",
-                name: "At login",
-                description: "Runs once each time you log in. Turn on Start at system startup in Settings first.",
-                icon: "power",
+                id: "startup_notice".into(),
+                name: "At login".into(),
+                description: "Runs once each time you log in. Turn on Start at system startup in Settings first.".into(),
+                icon: "power".into(),
             },
             build: || {
                 vec![
@@ -270,7 +262,7 @@ mod tests {
     fn every_template_builds_and_survives_a_save_round_trip() {
         blockwork_core::init();
         for template in list() {
-            let mac = build(template.id).unwrap();
+            let mac = build(&template.id).unwrap();
             let json = serde_json::to_string(&mac).unwrap();
             let back: Macro = serde_json::from_str(&json).unwrap();
             assert_eq!(

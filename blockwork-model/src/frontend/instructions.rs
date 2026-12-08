@@ -446,7 +446,7 @@ wire_blocks! {
     }
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct InvalidFieldDto {
     pub location: ValueLocation,
     pub text: String,

@@ -5,11 +5,11 @@
 use crate::AppHandle;
 use crate::scheduled_run;
 use crate::state::{SharedState, emit_state_updated};
+use blockwork_client::state::WebhookDto;
 use blockwork_core::config::{load_settings, update_settings};
 use blockwork_core::input::value::Evaluated;
 use blockwork_core::macros::InstructionKind;
 use blockwork_core::macros::trigger::fired_message;
-use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -25,14 +25,6 @@ const MAX_HEADER_LINES: usize = 100;
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// Why the server isn't listening, if it should be.
 static PROBLEM: Mutex<String> = Mutex::new(String::new());
-
-#[derive(Serialize, Clone)]
-pub(crate) struct WebhookDto {
-    enabled: bool,
-    port: u16,
-    /// Set when the port couldn't be opened.
-    error: String,
-}
 
 pub(crate) fn dto() -> WebhookDto {
     let settings = load_settings();

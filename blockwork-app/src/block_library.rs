@@ -3,84 +3,11 @@
 //! to the open macro after a review.
 
 use crate::AppHandle;
-use crate::state::{AppState, CapabilityDto, SharedState, emit_state_updated};
+use crate::state::{AppState, SharedState, emit_state_updated};
+pub(crate) use blockwork_client::state::{LibraryDto, PackDto, PackReviewDto, SourceDto};
 use blockwork_core::block_packs::{self, BlockPack, IndexEntry};
 use blockwork_core::config::{load_settings, update_settings};
-use serde::Serialize;
 use std::sync::{Arc, Mutex};
-
-/// One library source as Settings lists it.
-#[derive(Serialize, Clone)]
-pub(crate) struct SourceDto {
-    pub(crate) url: String,
-    pub(crate) name: String,
-    pub(crate) error: String,
-    pub(crate) packs: usize,
-    /// The built-in library, which can't be removed.
-    pub(crate) builtin: bool,
-}
-
-/// One pack the library offers.
-#[derive(Serialize, Clone)]
-pub(crate) struct PackDto {
-    /// `source` and `id` together; what `review_block_pack` takes.
-    pub(crate) key: String,
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) description: String,
-    pub(crate) author: String,
-    pub(crate) version: String,
-    pub(crate) blocks: Vec<String>,
-    pub(crate) source: String,
-    /// Published by the Blockworked team; shows a verified badge.
-    pub(crate) official: bool,
-    /// The version the open macro has, or empty.
-    pub(crate) installed: String,
-    /// Installed, but the library has a different file.
-    pub(crate) update: bool,
-    pub(crate) available: bool,
-    pub(crate) sha256: String,
-    /// What its blocks can do, as the library lists it.
-    pub(crate) capabilities: Vec<CapabilityDto>,
-    /// Milliseconds since 1970, or 0 when the library doesn't say.
-    pub(crate) updated: u64,
-    pub(crate) created: u64,
-    pub(crate) comments: u64,
-    /// From the community site, which has comments and older versions.
-    pub(crate) community: bool,
-    /// The pack's page on the site, or empty.
-    pub(crate) page: String,
-}
-
-#[derive(Serialize, Clone, Default)]
-pub(crate) struct LibraryDto {
-    pub(crate) loaded: bool,
-    pub(crate) loading: bool,
-    pub(crate) sources: Vec<SourceDto>,
-    pub(crate) packs: Vec<PackDto>,
-    /// The key of the pack being downloaded.
-    pub(crate) fetching: String,
-    pub(crate) error: String,
-}
-
-/// What the user reviews before a pack's blocks join the open macro.
-#[derive(Serialize, Clone)]
-pub(crate) struct PackReviewDto {
-    pub(crate) name: String,
-    pub(crate) description: String,
-    pub(crate) author: String,
-    pub(crate) version: String,
-    /// Where it came from: a library's name, or the file.
-    pub(crate) source: String,
-    /// Checked against the hash its library lists.
-    pub(crate) verified: bool,
-    pub(crate) blocks: Vec<String>,
-    /// Blocks the macro already has, which this replaces.
-    pub(crate) replaces: Vec<String>,
-    pub(crate) capabilities: Vec<CapabilityDto>,
-    pub(crate) notes: Vec<String>,
-    pub(crate) macro_name: String,
-}
 
 /// A pack waiting on its review.
 pub(crate) struct PendingPack {

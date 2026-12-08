@@ -8,6 +8,7 @@ use crate::{
     trainer_replay::{self, Case, Report},
     trainer_training,
 };
+use blockwork_client::state::{Feedback, TrainerState};
 use blockwork_core::{
     detect::{Detector, models, onnx::OnnxDetector},
     hotkey_types::{HotkeyAction, key_names_match},
@@ -16,7 +17,6 @@ use blockwork_core::{
     window::{self, CaptureWindow, CaptureWindowState, WindowRef},
 };
 use chrono::Utc;
-use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -94,12 +94,6 @@ struct Armed {
     region: Option<Rect>,
 }
 
-#[derive(Clone, Serialize)]
-struct Feedback {
-    ok: bool,
-    message: String,
-}
-
 pub(crate) struct Trainer {
     arm_epoch: u64,
     source: Arc<dyn Source>,
@@ -134,15 +128,6 @@ impl Default for Trainer {
             feedback: None,
         }
     }
-}
-
-#[derive(Clone, Serialize)]
-pub(crate) struct TrainerState {
-    armed: Option<CaptureWindow>,
-    pending: bool,
-    busy: bool,
-    revision: u64,
-    feedback: Option<Feedback>,
 }
 
 impl Trainer {

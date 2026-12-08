@@ -1,7 +1,7 @@
 //! `blockwork list|run|stop`: drives macros through the daemon without
 //! opening a window, for scripts and launchers.
 
-use crate::daemon_client::connect_or_spawn;
+use blockwork_client::daemon::connect_or_spawn;
 use blockwork_protocol::{ClientMessage, DaemonMessage, DaemonMessageKind, encode};
 use serde_json::{Value, json};
 use std::io;

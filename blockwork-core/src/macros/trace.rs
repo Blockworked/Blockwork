@@ -9,12 +9,12 @@ pub(crate) use history::RunHistory;
 use history::StrandHistory;
 
 use blockstitch_core::diagnostics::{BlockEvent, BlockMarks, CanvasMarks, RunStrand};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActiveBlock {
     pub macro_id: String,
     pub block_id: String,

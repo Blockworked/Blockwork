@@ -11,7 +11,7 @@
 //! Every message and command is listed in the extension repo's PROTOCOL.md;
 //! change it with this file.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -54,7 +54,7 @@ struct Client {
     connected_at: Instant,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Status {
     pub enabled: bool,
     pub port: u16,

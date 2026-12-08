@@ -5,14 +5,14 @@
 use crate::input::value::Evaluated;
 use crate::macros::runner::VariableStore;
 use blockstitch_core::graph::{ListItem, ListStore};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// A strand waiting at a block, with what its variables held then.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PausedStrand {
     pub macro_id: String,
     pub block_id: String,

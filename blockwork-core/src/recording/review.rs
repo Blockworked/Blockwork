@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub const PREVIEW_ROWS: usize = 300;
 
 /// What a recorded block is, for counting and filtering.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
     Key,
@@ -48,7 +48,7 @@ fn wait_ms(kind: &InstructionKind) -> Option<f64> {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
     pub total: usize,
     pub keys: usize,
@@ -69,11 +69,11 @@ pub struct Summary {
 }
 
 /// One listed row. QML words it, so the text stays translatable.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Row {
     pub source: Source,
     /// `press`, `release`, `click` or empty.
-    pub direction: &'static str,
+    pub direction: String,
     /// The key, button, amount or wait, as plain text.
     pub detail: String,
 }
@@ -206,7 +206,7 @@ pub fn rows(instructions: &[Instruction]) -> Vec<Row> {
             };
             Row {
                 source: source(&ins.kind),
-                direction: dir,
+                direction: dir.into(),
                 detail,
             }
         })

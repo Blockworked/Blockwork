@@ -1,0 +1,35 @@
+[package]
+name = "blockwork-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["desktop"]
+desktop = ["dep:blockwork-protocol", "dep:tokio", "dep:libc", "dep:windows-sys", "dep:png", "dep:base64", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
+
+[dependencies]
+blockwork-core = { path = "../blockwork-core", default-features = false }
+blockwork-protocol = { path = "../blockwork-protocol", optional = true }
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+tokio = { workspace = true, optional = true, features = ["rt", "macros", "io-util", "time", "sync"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, optional = true }
+png = { version = "0.18", optional = true }
+base64 = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+base64 = { workspace = true, optional = true }
+objc2 = { version = "0.6", optional = true }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSImage", "NSGraphicsContext", "NSImageRep", "NSBitmapImageRep", "objc2-core-graphics"], optional = true }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSDictionary", "NSGeometry", "NSString"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, optional = true }
+
+[build-dependencies]
+quick-xml = { version = "0.41", features = ["serialize"] }
+serde.workspace = true
+serde_json.workspace = true

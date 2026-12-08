@@ -64,7 +64,7 @@ pub fn dto_to_list_item(item: &ListItemDto) -> ListItem {
     }
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct MacroDto {
     /// Wire format version. `1` is the first frozen agent-facing shape;
     /// unknown future versions are rejected with a hint, never silently accepted.
@@ -95,14 +95,14 @@ pub struct MacroDto {
     pub settings: MacroSettingsDto,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct PackDataDto {
     pub id: String,
     pub name: String,
     pub variables: Vec<PackVariableDto>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct PackVariableDto {
     pub name: String,
     pub label: String,
@@ -110,7 +110,7 @@ pub struct PackVariableDto {
     pub role: block_packs::VariableRole,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct BlockDefinitionDto {
     #[serde(flatten)]
     pub definition: BlockDef,
@@ -119,7 +119,7 @@ pub struct BlockDefinitionDto {
     pub packs: Vec<BlockPackMembershipDto>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct BlockPackMembershipDto {
     pub id: String,
     pub name: String,
@@ -161,7 +161,7 @@ pub fn macro_settings_to_dto(settings: &MacroSettings) -> MacroSettingsDto {
     }
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct StrandDto {
     pub id: String,
     pub x: i32,
@@ -169,7 +169,7 @@ pub struct StrandDto {
     pub instructions: Vec<InstructionDto>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct KeyCaptureDto {
     pub kind: String,
     pub strand_id: Option<String>,

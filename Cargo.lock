@@ -593,6 +593,7 @@ dependencies = [
  "base64 0.23.1",
  "blockstitch-core",
  "blockstitch-ffi",
+ "blockwork-client",
  "blockwork-core",
  "blockwork-protocol",
  "blockwork-web",
@@ -606,6 +607,25 @@ dependencies = [
  "tracing",
  "tract-onnx",
  "uuid",
+]
+
+[[package]]
+name = "blockwork-client"
+version = "0.6.5"
+dependencies = [
+ "base64 0.23.1",
+ "blockwork-core",
+ "blockwork-protocol",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "png",
+ "quick-xml 0.41.0",
+ "serde",
+ "serde_json",
+ "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -730,8 +750,8 @@ dependencies = [
 name = "blockwork-qt"
 version = "0.6.5"
 dependencies = [
- "base64 0.23.1",
  "blockstitch-qml",
+ "blockwork-client",
  "blockwork-protocol",
  "cmake",
  "cxx",
@@ -741,7 +761,6 @@ dependencies = [
  "dirs 7.0.0",
  "libc",
  "lucide-qt",
- "png",
  "qt-build-utils",
  "qt-version",
  "quick-xml 0.41.0",

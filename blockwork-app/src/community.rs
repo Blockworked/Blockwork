@@ -9,6 +9,7 @@
 use crate::AppHandle;
 use crate::state::{SharedState, emit_state_updated};
 use base64::Engine;
+use blockwork_client::state::{CommunityDto, TaskDto, UserDto};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -76,47 +77,6 @@ pub(crate) fn index_url() -> String {
 /// Whether a library index is the community site's, which has pack pages and comments.
 pub(crate) fn serves(index_url: &str) -> bool {
     index_url == self::index_url()
-}
-
-#[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
-pub(crate) struct UserDto {
-    #[serde(default)]
-    pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) avatar: String,
-    /// Public id, as in /authors/<id>.
-    #[serde(default)]
-    pub(crate) id: String,
-    #[serde(default)]
-    pub(crate) page: String,
-    #[serde(default)]
-    pub(crate) official: bool,
-    #[serde(default)]
-    pub(crate) banned: bool,
-}
-
-/// One piece of background work the UI waits on: signing in, posting a
-/// comment, publishing.
-#[derive(Serialize, Clone, Default)]
-pub(crate) struct TaskDto {
-    pub(crate) running: bool,
-    pub(crate) error: String,
-    /// What finished, for a confirmation.
-    pub(crate) message: String,
-    /// Counts finishes, so the UI can tell one from the next.
-    pub(crate) done: u64,
-}
-
-#[derive(Serialize, Clone, Default)]
-pub(crate) struct CommunityDto {
-    pub(crate) site: String,
-    pub(crate) canary: bool,
-    pub(crate) signed_in: bool,
-    pub(crate) user: UserDto,
-    /// The page the browser was sent to, while a sign-in waits.
-    pub(crate) sign_in_url: String,
-    pub(crate) revision: u64,
-    pub(crate) tasks: BTreeMap<String, TaskDto>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

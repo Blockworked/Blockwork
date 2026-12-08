@@ -4,8 +4,6 @@ mod app_bridge;
 mod app_icon;
 mod application;
 mod cli;
-mod daemon_client;
-mod native_icon;
 mod prompt_bridge;
 mod qt_diagnostics;
 mod translations;

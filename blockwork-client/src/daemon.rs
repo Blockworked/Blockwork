@@ -1,9 +1,13 @@
+use crate::state::{AppEntryDto, StateDto};
+use blockwork_core::macros::trace::ActiveBlock;
 use blockwork_protocol::{ClientMessage, DaemonMessage, DaemonMessageKind, encode};
-use serde_json::Value;
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, value::RawValue};
 use std::io;
+use std::marker::PhantomData;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncWriteExt, BufReader};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
 const SPAWN_TIMEOUT: Duration = Duration::from_secs(10);
 const DAEMON_ARG: &str = "--daemon";
@@ -27,27 +31,61 @@ pub enum Request {
     },
 }
 
+/// A wire snapshot exposed as JSON to Qt and decoded on demand by Rust hosts.
+pub struct Payload<T> {
+    raw: Box<RawValue>,
+    data: PhantomData<T>,
+}
+
+impl<T: DeserializeOwned> Payload<T> {
+    fn new(raw: Box<RawValue>) -> Self {
+        Self {
+            raw,
+            data: PhantomData,
+        }
+    }
+
+    fn from_value(value: Value) -> Self {
+        Self::new(serde_json::value::to_raw_value(&value).expect("JSON value serializes"))
+    }
+
+    pub fn json(&self) -> &str {
+        self.raw.get()
+    }
+
+    pub fn decode(&self) -> serde_json::Result<T> {
+        serde_json::from_str(self.json())
+    }
+}
+
+pub struct Reply {
+    pub key: String,
+    /// Absent when the request was rejected locally before being sent.
+    pub data: Option<Value>,
+    pub error: Option<String>,
+}
+
+impl Reply {
+    pub fn decode<'a, T: Deserialize<'a>>(&'a self) -> serde_json::Result<T> {
+        T::deserialize(self.data.as_ref().unwrap_or(&Value::Null))
+    }
+}
+
 pub enum Event {
     Connected,
-    State(String),
+    State(Payload<StateDto>),
     Error(String),
     Focus,
     Quit,
-    Apps(String),
+    Apps(Payload<Vec<AppEntryDto>>),
     AppsError(String),
     Preview {
         key: String,
         text: String,
         error: bool,
     },
-    /// JSON list of the blocks running right now.
-    Trace(String),
-    /// A [`Request::Call`]'s result: JSON data, or an error message.
-    Reply {
-        key: String,
-        json: String,
-        error: String,
-    },
+    Trace(Payload<Vec<ActiveBlock>>),
+    Reply(Reply),
 }
 
 /// Wakes the UI thread to read new events.
@@ -73,13 +111,17 @@ impl EventSink {
 
 pub fn spawn(requests: tokio::sync::mpsc::UnboundedReceiver<Request>, events: EventSink) {
     std::thread::Builder::new()
-        .name("blockwork-qt-ipc".into())
+        .name("blockwork-client-ipc".into())
         .spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .expect("failed to start UI IPC runtime");
-            if let Err(error) = runtime.block_on(run(requests, &events)) {
+            let result = runtime.block_on(async {
+                let connection = connect_or_spawn(false).await?;
+                run(connection, requests, &events).await
+            });
+            if let Err(error) = result {
                 let _ = events.send(Event::Error(error.to_string()));
                 let _ = events.send(Event::Quit);
             }
@@ -88,10 +130,10 @@ pub fn spawn(requests: tokio::sync::mpsc::UnboundedReceiver<Request>, events: Ev
 }
 
 async fn run(
+    connection: impl AsyncRead + AsyncWrite + Unpin,
     mut requests: tokio::sync::mpsc::UnboundedReceiver<Request>,
     events: &EventSink,
 ) -> io::Result<()> {
-    let connection = connect_or_spawn(false).await?;
     let (reader, mut writer) = tokio::io::split(connection);
     let mut reader = BufReader::new(reader);
     writer
@@ -151,7 +193,7 @@ async fn run(
                         next_id = next_id.wrapping_add(1);
                         let line = encode(&ClientMessage::Call { id, cmd: command, args });
                         if line.len() > blockwork_protocol::MAX_MESSAGE_BYTES {
-                            let _ = events.send(Event::Reply { key, json: String::new(), error: "command is too large".into() });
+                            let _ = events.send(Event::Reply(Reply { key, data: None, error: Some("command is too large".into()) }));
                             continue;
                         }
                         pending_calls.insert(id, key);
@@ -170,7 +212,7 @@ async fn run(
                             continue;
                         }
                         pending_apps_id = Some(id);
-                        eprintln!("[blockwork-qt] requesting installed apps (id {id})");
+                        eprintln!("[blockwork-client] requesting installed apps (id {id})");
                         writer.write_all(line.as_bytes()).await?;
                     }
                 }
@@ -187,13 +229,14 @@ async fn run(
                 match message.kind {
                     DaemonMessageKind::State => {
                         if let Some(payload) = message.payload {
-                            let _ = events.send(Event::State(payload.get().to_owned()));
+                            let _ = events.send(Event::State(Payload::new(payload.to_owned())));
                         }
                     }
                     DaemonMessageKind::Reply => {
                         if let Some(key) = message.id.and_then(|id| pending_calls.remove(&id)) {
-                            let json = message.data.map(|d| d.to_string()).unwrap_or_else(|| "null".into());
-                            let _ = events.send(Event::Reply { key, json, error: message.error.unwrap_or_default() });
+                            let _ = events.send(Event::Reply(Reply {
+                                key, data: Some(message.data.unwrap_or(Value::Null)), error: message.error,
+                            }));
                         } else if let Some(key) = message.id.and_then(|id| pending_previews.remove(&id)) {
                             let event = match (message.error, message.data) {
                                 (Some(error), _) => Event::Preview { key, text: error, error: true },
@@ -205,15 +248,15 @@ async fn run(
                         } else if pending_apps_id.is_some_and(|pending| message.id == Some(pending)) {
                             pending_apps_id = None;
                             if let Some(error) = message.error {
-                                eprintln!("[blockwork-qt] installed apps request failed: {error}");
+                                eprintln!("[blockwork-client] installed apps request failed: {error}");
                                 let _ = events.send(Event::AppsError(error));
                             } else if let Some(data) = message.data {
-                                let json = data.to_string();
-                                eprintln!("[blockwork-qt] installed apps reply: {} bytes", json.len());
-                                let _ = events.send(Event::Apps(json));
+                                let payload = Payload::from_value(data);
+                                eprintln!("[blockwork-client] installed apps reply: {} bytes", payload.json().len());
+                                let _ = events.send(Event::Apps(payload));
                             } else {
-                                eprintln!("[blockwork-qt] installed apps reply had no data");
-                                let _ = events.send(Event::Apps("[]".to_owned()));
+                                eprintln!("[blockwork-client] installed apps reply had no data");
+                                let _ = events.send(Event::Apps(Payload::from_value(Value::Array(vec![]))));
                             }
                         } else if let Some(error) = message.error {
                             let _ = events.send(Event::Error(error));
@@ -221,8 +264,8 @@ async fn run(
                     }
                     DaemonMessageKind::Focus => { let _ = events.send(Event::Focus); }
                     DaemonMessageKind::Trace => {
-                        let json = message.data.map(|d| d.to_string()).unwrap_or_else(|| "[]".to_owned());
-                        let _ = events.send(Event::Trace(json));
+                        let data = message.data.unwrap_or_else(|| Value::Array(vec![]));
+                        let _ = events.send(Event::Trace(Payload::from_value(data)));
                     }
                     DaemonMessageKind::Quit => { let _ = events.send(Event::Quit); return Ok(()); }
                     DaemonMessageKind::Hello => {}
@@ -234,9 +277,7 @@ async fn run(
 
 /// Connects to the daemon, starting it first if needed. `background` starts
 /// it like a login autostart, so it stays up with no window open.
-pub(crate) async fn connect_or_spawn(
-    background: bool,
-) -> io::Result<blockwork_protocol::Connection> {
+pub async fn connect_or_spawn(background: bool) -> io::Result<blockwork_protocol::Connection> {
     match blockwork_protocol::connect().await {
         Ok(connection) => Ok(connection),
         Err(error)
@@ -323,4 +364,87 @@ fn spawn_daemon(background: bool) -> io::Result<()> {
     })?;
     std::thread::spawn(move || child.wait());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn daemon_events_keep_reply_keys_and_wire_payloads() {
+        let (ui, daemon) = tokio::io::duplex(8192);
+        let (requests, request_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (events, event_rx) = mpsc::channel();
+        let sink = EventSink::new(events, std::sync::Arc::new(|| {}));
+        let server = async {
+            let mut daemon = BufReader::new(daemon);
+            let hello = blockwork_protocol::read_line(&mut daemon)
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(matches!(
+                serde_json::from_str(&hello).unwrap(),
+                ClientMessage::Hello
+            ));
+            daemon
+                .write_all(encode(&DaemonMessage::hello(true)).as_bytes())
+                .await
+                .unwrap();
+            for data in [
+                json!([{"name":"Editor","command":"editor","window":"Editor","process":"editor","icon":null}]),
+                json!("preview text"),
+                json!({"count":3}),
+            ] {
+                let line = blockwork_protocol::read_line(&mut daemon)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let ClientMessage::Call { id, .. } = serde_json::from_str(&line).unwrap() else {
+                    panic!("expected a call");
+                };
+                let reply = json!({"type":"reply","id":id,"data":data});
+                daemon.write_all(encode(&reply).as_bytes()).await.unwrap();
+            }
+            daemon.write_all(b"{\"type\":\"quit\"}\n").await.unwrap();
+        };
+        requests.send(Request::FetchApps).unwrap();
+        requests
+            .send(Request::Preview {
+                key: "paint".into(),
+                value: Value::Null,
+            })
+            .unwrap();
+        requests
+            .send(Request::Call {
+                key: "count".into(),
+                command: "count".into(),
+                args: Value::Null,
+            })
+            .unwrap();
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(2), async {
+            tokio::join!(run(ui, request_rx, &sink), server)
+        })
+        .await
+        .unwrap();
+        result.unwrap();
+        assert!(matches!(event_rx.try_recv().unwrap(), Event::Connected));
+        let Event::Apps(apps) = event_rx.try_recv().unwrap() else {
+            panic!("expected apps")
+        };
+        assert_eq!(apps.decode().unwrap()[0].command, "editor");
+        let Event::Preview { key, text, error } = event_rx.try_recv().unwrap() else {
+            panic!("expected preview")
+        };
+        assert_eq!(
+            (key.as_str(), text.as_str(), error),
+            ("paint", "preview text", false)
+        );
+        let Event::Reply(reply) = event_rx.try_recv().unwrap() else {
+            panic!("expected reply")
+        };
+        assert_eq!(reply.key, "count");
+        assert_eq!(reply.decode::<Value>().unwrap(), json!({"count":3}));
+        assert!(matches!(event_rx.try_recv().unwrap(), Event::Quit));
+    }
 }

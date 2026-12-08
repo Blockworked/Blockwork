@@ -3,6 +3,7 @@ members = [
     "blockwork-agent",
     "blockwork-qt",
     "blockwork-app",
+    "blockwork-client",
     "blockwork-core",
     "blockwork-daemon",
     "blockwork-ffi",

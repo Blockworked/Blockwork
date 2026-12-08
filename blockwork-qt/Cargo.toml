@@ -11,6 +11,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+blockwork-client = { path = "../blockwork-client" }
 blockwork-protocol = { path = "../blockwork-protocol" }
 blockstitch-qml.workspace = true
 cxx = "1.0"
@@ -39,8 +40,6 @@ winres = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
-png = "0.18"
-base64.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

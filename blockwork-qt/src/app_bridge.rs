@@ -1,4 +1,5 @@
-use crate::{daemon_client, native_icon, window_frame};
+use crate::window_frame;
+use blockwork_client::daemon as daemon_client;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QRect, QString};
 use std::collections::HashMap;
@@ -217,8 +218,8 @@ impl qobject::AppBridge {
             }
             match event {
                 daemon_client::Event::Connected => self.as_mut().set_connected(true),
-                daemon_client::Event::State(json) => {
-                    self.as_mut().set_state_json(QString::from(&json));
+                daemon_client::Event::State(payload) => {
+                    self.as_mut().set_state_json(QString::from(payload.json()));
                 }
                 daemon_client::Event::Error(error) => {
                     self.as_mut().set_last_error(QString::from(&error));
@@ -228,8 +229,9 @@ impl qobject::AppBridge {
                     self.as_mut().set_focus_serial(next);
                 }
                 daemon_client::Event::Quit => self.as_mut().set_should_quit(true),
-                daemon_client::Event::Apps(json) => {
-                    self.as_mut().set_installed_apps_json(QString::from(&json));
+                daemon_client::Event::Apps(payload) => {
+                    self.as_mut()
+                        .set_installed_apps_json(QString::from(payload.json()));
                     self.as_mut().set_installed_apps_loading(false);
                     self.as_mut().set_installed_apps_error(QString::default());
                     let next = self.installed_apps_serial().saturating_add(1);
@@ -242,15 +244,22 @@ impl qobject::AppBridge {
                     let next = self.preview_serial().saturating_add(1);
                     self.as_mut().set_preview_serial(next);
                 }
-                daemon_client::Event::Reply { key, json, error } => {
-                    self.as_mut().set_reply_key(QString::from(&key));
+                daemon_client::Event::Reply(reply) => {
+                    let json = reply
+                        .data
+                        .as_ref()
+                        .map(ToString::to_string)
+                        .unwrap_or_default();
+                    self.as_mut().set_reply_key(QString::from(&reply.key));
                     self.as_mut().set_reply_json(QString::from(&json));
-                    self.as_mut().set_reply_error(QString::from(&error));
+                    self.as_mut()
+                        .set_reply_error(QString::from(reply.error.as_deref().unwrap_or_default()));
                     let next = self.reply_serial().saturating_add(1);
                     self.as_mut().set_reply_serial(next);
                 }
-                daemon_client::Event::Trace(json) => {
-                    self.as_mut().set_active_blocks_json(QString::from(&json));
+                daemon_client::Event::Trace(payload) => {
+                    self.as_mut()
+                        .set_active_blocks_json(QString::from(payload.json()));
                 }
                 daemon_client::Event::AppsError(error) => {
                     self.as_mut().set_installed_apps_loading(false);
@@ -359,7 +368,7 @@ impl qobject::AppBridge {
         if let Some(cached) = self.rust().native_icon_cache.get(&key) {
             return cached.clone();
         }
-        let icon = QString::from(&native_icon::app_icon(&key, SIZE));
+        let icon = QString::from(&native_app_icon(&key, SIZE));
         self.as_mut()
             .rust_mut()
             .native_icon_cache
@@ -400,7 +409,7 @@ impl qobject::AppBridge {
             .name("blockwork-icons".into())
             .spawn(move || {
                 for key in rx {
-                    let icon = native_icon::app_icon(&key, SIZE);
+                    let icon = native_app_icon(&key, SIZE);
                     out.lock().unwrap().push((key, icon));
                     if !flag.swap(true, Ordering::AcqRel) {
                         let _ = thread.queue(|bridge| bridge.take_icons());
@@ -442,3 +451,8 @@ impl qobject::AppBridge {
         self.as_mut().set_native_icons_serial(next);
     }
 }
+
+#[cfg(target_os = "macos")]
+use crate::app_icon::native_app_icon;
+#[cfg(not(target_os = "macos"))]
+use blockwork_client::native_icon::app_icon as native_app_icon;

@@ -1,8 +1,5 @@
-//! Native per-app icons for the "Choose an App" picker and the Open/Close App
-//! blocks. The backend only ships icon data URIs on some platforms (Linux
-//! icon themes); everywhere else the Qt UI resolves the launch target's file
-//! icon itself (currently the Windows shell), which already knows how to
-//! read them. Pure Rust - no C++ needed.
+//! Native file icons for the app picker. Linux listings include theme icons
+//! from the daemon.
 
 /// PNG data: URI for `command`'s native file icon, or an empty string when
 /// none could be resolved. Pure and thread-safe; callers memoize.
@@ -11,10 +8,41 @@ pub fn app_icon(command: &str, size: i32) -> String {
     imp::app_icon(command, size)
 }
 
-/// QFileIconProvider uses the macOS application's native bundle icon.
+/// Resolve a file or app bundle icon from the main thread.
 #[cfg(target_os = "macos")]
 pub fn app_icon(command: &str, size: i32) -> String {
-    crate::app_icon::native_app_icon(command, size)
+    use base64::Engine;
+    use objc2::{AnyThread, MainThreadMarker, rc::autoreleasepool};
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
+    use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+
+    let path = command.trim();
+    let path = path
+        .strip_prefix('"')
+        .and_then(|path| path.strip_suffix('"'))
+        .unwrap_or(path);
+    if MainThreadMarker::new().is_none() || !std::path::Path::new(path).exists() {
+        return String::new();
+    }
+    autoreleasepool(|_| {
+        let image = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path));
+        let pixels = f64::from(size.clamp(1, 512));
+        let mut rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(pixels, pixels));
+        // AppKit selects a representation for the requested size.
+        let image = unsafe { image.CGImageForProposedRect_context_hints(&mut rect, None, None) }?;
+        let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &image);
+        let png = unsafe {
+            bitmap.representationUsingType_properties(
+                NSBitmapImageFileType::PNG,
+                &NSDictionary::new(),
+            )
+        }?;
+        Some(format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png.to_vec())
+        ))
+    })
+    .unwrap_or_default()
 }
 
 /// Linux listings already carry theme icons from the backend.

@@ -1,3 +1,8 @@
+pub(crate) use blockwork_client::state::{
+    AppEntryDto, CapabilityDto, ComboCaptureDto, CustomMacroSettingDto, GlobalDto, HotkeyActionDto,
+    HotkeyBindingDto, ImportReviewDto, LibraryEntryDto, NamedHotkeyDefaultDto,
+    PendingMacroHotkeyDto, RecordingPhaseDto, RecordingReviewDto, StateDto, UpdateCheckStateDto,
+};
 use blockwork_core::config::UpdateChannel;
 use blockwork_core::hotkey_types::{HotkeyAction, HotkeyBinding, KeyCombo};
 use blockwork_core::macros::backend::InputBackend;
@@ -12,7 +17,6 @@ pub(crate) use blockstitch_core::editor::{
 pub(crate) use blockstitch_core::graph::ListItem;
 pub(crate) use blockwork_core::input::value::Evaluated;
 pub(crate) use blockwork_core::macros::Macro;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -146,224 +150,8 @@ pub(crate) struct AppState {
 
 // ─── Serializable DTO ──────────────────────────────────────────────────────
 
-/// A stopped recording waiting on its review; rows list the first
-/// [`blockwork_core::recording::review::PREVIEW_ROWS`] blocks.
-#[derive(Serialize, Clone)]
-pub(crate) struct RecordingReviewDto {
-    pub(crate) macro_name: String,
-    pub(crate) summary: blockwork_core::recording::review::Summary,
-    pub(crate) rows: Vec<blockwork_core::recording::review::Row>,
-}
-
-#[derive(Serialize, Clone)]
-pub(crate) struct StateDto {
-    pub(crate) macro_names: Vec<String>,
-    pub(crate) macro_selected: Option<usize>,
-    pub(crate) current_macro: Option<MacroDto>,
-    pub(crate) global_speed_multiplier: f64,
-    pub(crate) is_looping: bool,
-    pub(crate) ipc_active_port: Option<u16>,
-    pub(crate) ipc_auto_start: bool,
-    pub(crate) close_to_tray: bool,
-    pub(crate) start_at_startup: bool,
-    pub(crate) controller_input_enabled: bool,
-    pub(crate) controller_deadzone: f64,
-    pub(crate) virtual_gamepad_enabled: bool,
-    pub(crate) ui_automation_enabled: bool,
-    pub(crate) agent_enabled: bool,
-    pub(crate) agent_input_allowed: bool,
-
-    pub(crate) onboarding_done: bool,
-    pub(crate) palette_layout: String,
-    pub(crate) key_capture: Option<KeyCaptureDto>,
-    pub(crate) standalone_key: Option<String>,
-    pub(crate) can_undo: bool,
-    pub(crate) can_redo: bool,
-    pub(crate) recording_phase: RecordingPhaseDto,
-    pub(crate) recording_countdown_secs: u8,
-    pub(crate) record_mouse_relative: bool,
-    pub(crate) record_mouse_movement: bool,
-    pub(crate) record_touch: bool,
-    pub(crate) record_controller: bool,
-    pub(crate) review_recordings: bool,
-    /// Whether this platform can record touchscreen contacts at all.
-    pub(crate) touch_recording_supported: bool,
-    pub(crate) recording_review: Option<RecordingReviewDto>,
-    pub(crate) absolute_mouse_position_available: bool,
-    pub(crate) wayland_session: bool,
-    pub(crate) page: String,
-    pub(crate) detector_trainer: crate::detector_trainer::TrainerState,
-    pub(crate) combo_capture: Option<ComboCaptureDto>,
-    pub(crate) hotkey_bindings: Vec<HotkeyBindingDto>,
-    pub(crate) named_hotkey_defaults: Vec<NamedHotkeyDefaultDto>,
-    pub(crate) pending_macro_hotkey: Option<PendingMacroHotkeyDto>,
-    pub(crate) invalid_field_buffers: Vec<InvalidFieldDto>,
-    pub(crate) ipc_port_text: String,
-    pub(crate) ipc_port_invalid: bool,
-    pub(crate) emulator_available: bool,
-    pub(crate) grab_available: bool,
-    pub(crate) razer_permission_warning: bool,
-    pub(crate) update_channel: UpdateChannel,
-    pub(crate) update_download_url: String,
-    pub(crate) supports_self_update: bool,
-    pub(crate) update_check_state: UpdateCheckStateDto,
-    pub(crate) triggers_paused: bool,
-    pub(crate) run_log: Vec<blockwork_core::run_log::Entry>,
-    pub(crate) import_review: Option<ImportReviewDto>,
-    pub(crate) globals: Vec<GlobalDto>,
-    pub(crate) templates: Vec<crate::templates::TemplateDto>,
-    /// Names only; values stay in the keyring.
-    pub(crate) secret_names: Vec<String>,
-    /// Every macro, for the library.
-    pub(crate) library: Vec<LibraryEntryDto>,
-    /// Block ids with a breakpoint in the open macro.
-    pub(crate) breakpoints: Vec<String>,
-    /// Ids of macros paused by the debugger.
-    pub(crate) paused_macros: Vec<String>,
-    /// Strands waiting at a breakpoint or step, with their variables.
-    pub(crate) paused_strands: Vec<blockwork_core::macros::debug::PausedStrand>,
-    /// What the open macro may do without asking; `None` when it's trusted.
-    pub(crate) permissions: Option<Vec<String>>,
-    pub(crate) webhook: crate::webhook::WebhookDto,
-    pub(crate) browser: blockwork_core::browser::Status,
-    /// Whether the open macro has Browser blocks.
-    pub(crate) macro_uses_browser: bool,
-    pub(crate) block_library: crate::block_library::LibraryDto,
-    pub(crate) pack_review: Option<crate::block_library::PackReviewDto>,
-    pub(crate) community: crate::community::CommunityDto,
-    /// UI language code; empty follows the system.
-    pub(crate) language: String,
-    /// UI animation duration multiplier; 0 is instant, 1 normal.
-    pub(crate) animation_speed: f64,
-    /// "12h", "24h", or empty to follow the system locale.
-    pub(crate) clock_format: String,
-    /// "light", "dark", or empty to follow the system appearance.
-    pub(crate) color_scheme: String,
-}
-
-/// One macro as the library lists it.
-#[derive(Serialize, Clone)]
-pub(crate) struct LibraryEntryDto {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) folder: String,
-    pub(crate) always_listen: bool,
-    /// Whether it has trigger strands (anything but When Ran and custom blocks).
-    pub(crate) has_triggers: bool,
-    /// Asks before risky abilities (see `blockwork_core::permissions`).
-    pub(crate) restricted: bool,
-}
-
-/// A global variable as the settings page lists it.
-#[derive(Serialize, Clone)]
-pub(crate) struct GlobalDto {
-    pub(crate) name: String,
-    pub(crate) value: String,
-}
-
 // The canvas's wire shape is shared with the website's editor.
-pub(crate) use blockwork_core::frontend::{InvalidFieldDto, KeyCaptureDto, MacroDto, macro_to_dto};
-
-/// One non-default `MacroSettings` field an import wants confirmed - see
-/// `commands::non_default_macro_settings`.
-#[derive(Serialize, Clone)]
-pub(crate) struct CustomMacroSettingDto {
-    pub(crate) key: String,
-    pub(crate) label: String,
-    pub(crate) enabled: bool,
-}
-
-/// One thing an imported macro can do - see `commands::macro_capabilities`.
-#[derive(Serialize, Clone)]
-pub(crate) struct CapabilityDto {
-    pub(crate) kind: String,
-    pub(crate) label: String,
-    /// Runs commands, goes online or writes files.
-    pub(crate) risky: bool,
-    /// Asks first unless allowed (see `blockwork_core::permissions::GUARDED`).
-    pub(crate) guarded: bool,
-}
-
-/// What the user reviews before the staged `pending_import` macro is added.
-#[derive(Serialize, Clone)]
-pub(crate) struct ImportReviewDto {
-    pub(crate) name: String,
-    /// Every macro in a bundle; one name for a single macro.
-    pub(crate) macros: Vec<String>,
-    /// What upgrading older macros changed.
-    pub(crate) notes: Vec<String>,
-    pub(crate) capabilities: Vec<CapabilityDto>,
-    pub(crate) custom_settings: Vec<CustomMacroSettingDto>,
-}
-
-/// One entry in the "Open App" picker's list - see `installed_apps`.
-/// `command` is the ready-to-launch string an `InstructionKind::OpenApp` stores
-/// as-is; `icon`, when present, is a `data:` URI.
-#[derive(Serialize, Clone)]
-pub(crate) struct AppEntryDto {
-    pub(crate) name: String,
-    pub(crate) command: String,
-    pub(crate) icon: Option<String>,
-    pub(crate) window: String,
-    pub(crate) process: String,
-}
-
-#[derive(Serialize, Clone)]
-pub(crate) struct RecordingPhaseDto {
-    pub(crate) phase: String,
-    pub(crate) countdown: Option<u8>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(tag = "type")]
-pub(crate) enum HotkeyActionDto {
-    RunMacro,
-    StopLoop,
-    EmergencyStop,
-    NextMacro,
-    PrevMacro,
-    StartRecordingImmediate,
-    StopRecording,
-    Undo,
-    Redo,
-    CaptureExample,
-    CaptureNegative,
-    RunSpecificMacro { macro_id: String },
-}
-
-#[derive(Serialize, Clone)]
-pub(crate) struct HotkeyBindingDto {
-    pub(crate) binding_index: usize,
-    pub(crate) action: HotkeyActionDto,
-    pub(crate) combo_display: String,
-    pub(crate) macro_name: Option<String>,
-}
-
-#[derive(Serialize, Clone)]
-pub(crate) struct NamedHotkeyDefaultDto {
-    pub(crate) action: HotkeyActionDto,
-    pub(crate) combo_display: Option<String>,
-}
-
-#[derive(Serialize, Clone)]
-pub(crate) struct ComboCaptureDto {
-    pub(crate) kind: String,
-    pub(crate) action: Option<HotkeyActionDto>,
-    pub(crate) binding_index: Option<usize>,
-}
-
-#[derive(Serialize, Clone)]
-pub(crate) struct PendingMacroHotkeyDto {
-    pub(crate) macro_index: Option<usize>,
-    pub(crate) combo_display: Option<String>,
-}
-
-#[derive(Serialize, Clone)]
-pub(crate) struct UpdateCheckStateDto {
-    pub(crate) state: String,
-    pub(crate) version: Option<String>,
-    pub(crate) error: Option<String>,
-}
+pub(crate) use blockwork_core::frontend::{InvalidFieldDto, KeyCaptureDto, macro_to_dto};
 
 fn hotkey_action_to_dto(action: &HotkeyAction) -> HotkeyActionDto {
     match action {
@@ -701,6 +489,15 @@ mod tests {
     use blockwork_core::frontend::{InstructionDto, dto_to_instruction, instruction_to_dto};
     use blockwork_core::input::value::Value;
     use blockwork_core::macros::{Comment, Instruction, InstructionKind};
+
+    #[test]
+    fn macro_snapshot_decodes_as_frontend_data() {
+        let mac = Macro::new("Fixture".into(), String::new(), vec![]);
+        let json = serde_json::to_value(macro_to_dto(&mac)).unwrap();
+        let decoded: blockwork_core::frontend::MacroDto =
+            serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap(), json);
+    }
 
     #[test]
     fn community_definitions_are_read_only_and_bodies_are_not_sent_to_editor() {

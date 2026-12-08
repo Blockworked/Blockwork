@@ -2,7 +2,7 @@
 //! and errors. Hosts poll [`revision`] and show [`snapshot`].
 
 use blockstitch_core::diagnostics::{BlockEvent, RunStrand};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,7 +12,7 @@ const CAPACITY: usize = 300;
 /// Longer messages (a whole HTTP body, say) are cut to this many chars.
 const MAX_MESSAGE_CHARS: usize = 500;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Level {
     Info,
     Error,
@@ -20,7 +20,7 @@ pub enum Level {
 
 /// Run lifecycle markers, so hosts can tell which entries belong to the
 /// latest run and whether a manual run is still going.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RunEvent {
     /// A manual run began.
     Started,
@@ -53,7 +53,7 @@ impl Source {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
     pub seq: u64,
     /// Unix time in milliseconds.
