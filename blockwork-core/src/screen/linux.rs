@@ -578,10 +578,12 @@ pub(super) fn cursor() -> Result<(i32, i32), String> {
 }
 
 fn run(program: &str, args: &[&str]) -> Result<String, String> {
-    let out = host_command(program)
-        .args(args)
-        .output()
-        .map_err(|e| format!("couldn't run {program}: {e}"))?;
+    let out = if program == "kdotool" {
+        crate::kwin::kdotool(args)
+    } else {
+        host_command(program).args(args).output()
+    }
+    .map_err(|e| format!("couldn't run {program}: {e}"))?;
     if !out.status.success() {
         return Err(format!("{program} failed"));
     }

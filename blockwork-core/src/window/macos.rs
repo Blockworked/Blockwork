@@ -1,6 +1,6 @@
 //! Native window queries and controls. Avoid System Events/Apple Events:
 //! those need a second Automation grant and can stall waiting for its UI.
-use super::{Action, ActiveWindow, MatchBy, Rect};
+use super::{Action, ActiveWindow, MatchBy, Rect, ScreenWindow};
 use core_foundation::{
     array::CFArray,
     base::{CFType, CFTypeRef, TCFType},
@@ -191,6 +191,37 @@ fn windows(on_screen: bool) -> Result<Vec<Window>, String> {
         });
     }
     Ok(result)
+}
+
+pub(crate) fn on_screen() -> Result<Vec<ScreenWindow>, String> {
+    Ok(windows(true)?
+        .into_iter()
+        .map(|w| ScreenWindow {
+            title: w.info.title,
+            app: w.info.app,
+            pid: w.pid as u32,
+            bounds: w.rect,
+        })
+        .collect())
+}
+
+pub(crate) fn screen_title(window: &ScreenWindow) -> String {
+    if !window.title.is_empty() {
+        return window.title.clone();
+    }
+    // WindowServer can omit other apps' titles. Look up only the hit in AX.
+    let title = || {
+        let app = application(window.pid as i32).ok()?;
+        let list = attribute(&app, "AXWindows").ok()?.downcast::<CFArray>()?;
+        for element in list.iter() {
+            let element = unsafe { CFType::wrap_under_get_rule(*element) };
+            if ax_bounds(&element).is_ok_and(|bounds| bounds == window.bounds) {
+                return Some(text_attribute(&element, "AXTitle"));
+            }
+        }
+        None
+    };
+    title().unwrap_or_default()
 }
 
 fn application(pid: i32) -> Result<CFType, String> {

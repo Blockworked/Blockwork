@@ -9,6 +9,7 @@ Item {
     property var calls: []
     property var invoked: []
     property var pickAnswer: null
+    property var windowAnswer: null
     property string pickError: ""
     property var failures: []
     readonly property var hit: ({app: "Calc", window: "Calculator", name: "Plus", role: "push button", enabled: true,
@@ -22,6 +23,7 @@ Item {
             scene.calls = scene.calls.concat([{command: command, args: args}]);
             if (command === "native_ui_element_at") done(scene.hit, "");
             else if (command === "native_ui_pick") done(scene.pickAnswer, scene.pickError);
+            else if (command === "window_at") done(scene.windowAnswer, "");
             else if (command === "native_ui_applications") done(["Calc", "Editor"], "");
             else if (command === "native_ui_inspect") done([
                 {app: "Calc", window: "Calculator", name: "Plus", role: "push button", id: "", enabled: true, text: "app=Calc; name=Plus; role=push button", matches: 1},
@@ -29,6 +31,8 @@ Item {
             else done(null, "unexpected " + command);
         }
         function invoke(command, args) { scene.invoked = scene.invoked.concat([{command: command, args: args}]); }
+        function textValue(text) { return {kind: "Text", value: text}; }
+        function instructionForRequest(request) { return request.instruction; }
         function writeNativeUi(request, text, macroId) { return list.write(request, text, macroId); }
     }
     BlockCatalog { id: catalog; page: page }
@@ -50,7 +54,8 @@ Item {
         when: windowShown
         function init() {
             scene.calls = []; scene.invoked = []; scene.failures = []; scene.pickError = "";
-            scene.pickAnswer = null; pickedSpy.clear(); canceledSpy.clear(); page.macro = {id: "macro"};
+            scene.pickAnswer = null; scene.windowAnswer = null; pickedSpy.clear(); canceledSpy.clear(); page.macro = {id: "macro"};
+            page.appState = {ui_automation_enabled: true};
         }
         function cleanup() { overlay.end(); list.close(); wait(150); }
 
@@ -141,6 +146,42 @@ Item {
             list.choose({text: "app=Calc; name=Plus"});
             verify(list.errorText.length > 0);
             compare(scene.invoked.length, 0);
+        }
+        function test_window_pick_uses_the_overlay_without_native_ui_automation() {
+            page.appState = {ui_automation_enabled: false};
+            const location = {kind: "Field", strand_id: "s", index: [{index: 0}], field_id: "Condition", path: [0]};
+            const point = {x: 110, y: 130};
+            const target = picker.elementOverlay;
+            picker.startTargetPick({location: location}, true);
+            tryCompare(target, "active", true);
+            verify(!target.automationOff);
+            scene.windowAnswer = {title: "", app: "Calc", x: 100, y: 120, width: 300, height: 200};
+            target.lookAt(point);
+            tryVerify(() => target.overlayAt(0) && target.overlayAt(0).boxHere);
+            compare(target.describe(target.hover), "Calc");
+            target.pickAt(point);
+            verify(target.message.length > 0);
+            verify(target.active);
+            compare(scene.invoked.length, 0);
+            scene.windowAnswer = Object.assign({}, scene.windowAnswer, {title: "Calculator"});
+            target.pickAt(point);
+            tryCompare(scene.invoked, "length", 1);
+            compare(scene.invoked[0].command, "put_value");
+            compare(scene.invoked[0].args.location, location);
+            compare(scene.invoked[0].args.value, page.textValue("Calculator"));
+            verify(scene.calls.length >= 3);
+            verify(scene.calls.every(call => call.command === "window_at" && call.args.ignore === target.overlayTitle));
+        }
+        function test_window_pick_preserves_regex_mode_and_escapes_the_title() {
+            const target = picker.elementOverlay;
+            scene.windowAnswer = {title: "Editor [draft].txt", app: "Editor", x: 0, y: 0, width: 300, height: 200};
+            picker.startTargetPick({strandId: "s", path: [{index: 0}], instruction: {id: "w", by: "Regex"}}, true);
+            tryCompare(target, "active", true);
+            target.pickAt({x: 110, y: 130});
+            tryCompare(scene.invoked, "length", 1);
+            compare(scene.invoked[0].command, "put_value");
+            compare(scene.invoked[0].args.location, {kind: "Field", strand_id: "s", index: [{index: 0}], field_id: "WindowPattern", path: []});
+            compare(scene.invoked[0].args.value, page.textValue("^Editor \\[draft\\]\\.txt$"));
         }
     }
 }

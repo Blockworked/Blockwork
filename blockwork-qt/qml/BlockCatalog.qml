@@ -142,6 +142,7 @@ QtObject {
     readonly property var gamepadButtonOptions: ["South", "East", "North", "West", "LeftShoulder", "RightShoulder", "LeftStick", "RightStick", "Select", "Start", "Mode", "DPadUp", "DPadDown", "DPadLeft", "DPadRight"].map(name => ({value: name,label: name}))
     readonly property var gamepadAxisOptions: ["LeftX", "LeftY", "RightX", "RightY", "LeftTrigger", "RightTrigger"].map(name => ({value: name,label: name}))
     function operatorRows() {
+        const windowPicker = { index: 0, action: "pickWindow", icon: "scan" };
         return {
             GamepadConnected: {prefix: qsTr("controller"), suffix: qsTr("connected?"), result: "bool", pickArg: {index: 0, action: "pickController", icon: "gamepad-2"}},
             GamepadButtonDown: {prefix: qsTr("controller"), infix: qsTr("button pressed"), result: "bool", enumArg: {index: 1, options: gamepadButtonOptions}, pickArg: {index: 0, action: "pickController", icon: "gamepad-2"}},
@@ -162,9 +163,9 @@ QtObject {
             CommandExitCode: { prefix: qsTr("exit code of command"), result: "number" },
             ActiveWindowTitle: { prefix: qsTr("active window title"), result: "text" }, ActiveWindowApp: { prefix: qsTr("active app"), result: "text" },
             FormWindowOpen: { prefix: qsTr("form window"), suffix: qsTr("is open?"), result: "bool" },
-            WindowExists: { prefix: qsTr("window"), suffix: qsTr("exists?"), result: "bool" },
+            WindowExists: { prefix: qsTr("window"), suffix: qsTr("exists?"), result: "bool", pickArg: windowPicker },
             WindowList: { prefix: qsTr("window titles"), result: "text" },
-            WindowPid: { prefix: qsTr("process ID of window"), result: "number" },
+            WindowPid: { prefix: qsTr("process ID of window"), result: "number", pickArg: windowPicker },
             LastError: { prefix: qsTr("error message"), result: "text" },
             MacroRunning: { prefix: qsTr("macro"), suffix: qsTr("is running?"), result: "bool" },
             GlobalVariable: { prefix: qsTr("global"), result: "text", enumArg: { index: 0, options: () => page.globalChoices() } },
@@ -181,7 +182,7 @@ QtObject {
             MonitorCount: { prefix: qsTr("number of monitors"), result: "number" },
             MonitorInfo: { prefix: qsTr("monitor"), result: "number",
                 enumArg: { index: 1, options: choices([["x", qsTr("x")], ["y", qsTr("y")], ["width", qsTr("width")], ["height", qsTr("height")]]) } },
-            WindowInfo: { prefix: qsTr("window"), result: "number",
+            WindowInfo: { prefix: qsTr("window"), result: "number", pickArg: windowPicker,
                 enumArg: { index: 1, options: choices([["x", qsTr("x")], ["y", qsTr("y")], ["width", qsTr("width")], ["height", qsTr("height")], ["center x", qsTr("center x")], ["center y", qsTr("center y")]]) } },
             Detection: { infix: qsTr("of detection"), result: "text",
                 enumArg: { index: 0, options: choices([["center x", qsTr("center x")], ["center y", qsTr("center y")], ["x", qsTr("x")], ["y", qsTr("y")], ["width", qsTr("width")], ["height", qsTr("height")], ["score", qsTr("score")], ["label", qsTr("label")], ["id", qsTr("id")], ["record", qsTr("record")]]) } },
@@ -326,12 +327,16 @@ QtObject {
         const value = (field, key) => ({ kind: "value", field: field, key: key });
         // A text slot drawn as a box of its own under the row, for text with several lines.
         const box = (field, key, caption) => ({ kind: "value", field: field, key: key, box: true, boxLabel: caption });
-        // A window blocks' pattern: typed, or the app picker while it matches by app.
-        const windowTarget = (shown) => [
-            Object.assign(value("WindowPattern", "pattern"), { when: i => (!shown || shown(i)) && (!i || i.by !== "App") }),
-            Object.assign(value("WindowPattern", "pattern"), { when: i => (!shown || shown(i)) && !!i && i.by === "App",
-                pick: { action: "pickWindowApp", icon: "app-window", display: t => page.appLabel(t, "window"),
-                        tip: qsTr("Click to choose an app, or drop a reporter here") } })];
+        function windowTarget(shown) {
+            const byTitle = i => (!shown || shown(i)) && (!i || i.by !== "App");
+            return [
+                Object.assign(value("WindowPattern", "pattern"), { when: byTitle }),
+                { kind: "button", action: "pickWindow", icon: "scan", text: qsTr("Pick window"), when: byTitle },
+                Object.assign(value("WindowPattern", "pattern"), { when: i => (!shown || shown(i)) && !!i && i.by === "App",
+                    pick: { action: "pickWindowApp", icon: "app-window", display: t => page.appLabel(t, "window"),
+                            tip: qsTr("Click to choose an app, or drop a reporter here") } })
+            ];
+        }
         // A running program's name, chosen from the installed apps.
         const appPattern = Object.assign(value("AppPattern", "pattern"), { pick: { action: "pickRunningApp", icon: "app-window",
             display: t => page.appLabel(t, "process"), tip: qsTr("Click to choose an app, or drop a reporter here") } });

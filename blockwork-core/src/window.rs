@@ -399,6 +399,8 @@ use windows::{set_opacity, set_title};
 
 #[cfg(target_os = "macos")]
 pub use macos::{act, active, bounds, exists, list_for_agent, place};
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{on_screen, screen_title};
 
 #[cfg(not(any(target_os = "linux", windows)))]
 pub fn list() -> Result<Vec<ScreenWindow>, String> {

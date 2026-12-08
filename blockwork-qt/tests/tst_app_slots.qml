@@ -47,11 +47,22 @@ Item {
                 const byTitle = { type: type, by: "Title", window: true };
                 compare(pieces.filter(p => p.when(byApp)).map(p => !!p.pick), [true], type);
                 compare(pieces.filter(p => p.when(byTitle)).map(p => !!p.pick), [false], type);
+                const picker = BlockRegistry.row(type).head.find(p => p.action === "pickWindow");
+                verify(picker && picker.when(byTitle), type);
+                verify(!picker.when(byApp), type);
+                verify(picker.when({ type: type, by: "Exact", window: true }), type);
+                verify(picker.when({ type: type, by: "Regex", window: true }), type);
             }
             const by = BlockRegistry.row("WhenWindow").head.find(p => p.key === "by");
             compare(by.decode(undefined), "Any");
             compare(by.options[0].value, "Any");
             compare(patternPieces("UseCoordinates").filter(p => p.when({ by: "App", window: false })).length, 0);
+            verify(!BlockRegistry.row("UseCoordinates").head.find(p => p.action === "pickWindow").when({window: false}));
+            for (const op of ["WindowExists", "WindowInfo", "WindowPid"]) {
+                const pick = BlockRegistry.operator(op).pickArg;
+                compare(pick.action, "pickWindow");
+                compare(pick.index, 0);
+            }
         }
         function test_the_slot_shows_the_apps_name() {
             const page = createTemporaryObject(editorComponent, scene);

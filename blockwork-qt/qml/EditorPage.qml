@@ -179,6 +179,7 @@ Item {
         designWindow: request => { if (!request.palette && !root.recordingBusy) windowDesigner.openFor(request); },
         pickController: request => controllerPicker.openFor(request),
         pickNativeUi: request => screenPicker.startElementPick(request),
+        pickWindow: request => screenPicker.startTargetPick(request, true),
         touchPaths: request => touchPathsDialog.openFor(request),
         touchPathsValue: request => root.openTouchPathsValue(request),
         captureImage: request => root.startScreenPick(request),

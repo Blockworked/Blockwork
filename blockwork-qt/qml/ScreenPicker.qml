@@ -45,20 +45,41 @@ Item {
         else win.showNormal();
         win.raise(); win.requestActivate();
     }
-    // Picks another app's element for a native UI block, in the macro it was asked from.
-    property string elementMacro: ""
+    // Picks a native UI element or window in the macro that requested it.
+    property string targetMacro: ""
     readonly property alias elementOverlay: elementOverlay
     function startElementPick(request) {
+        startTargetPick(request, false);
+    }
+    function startTargetPick(request, windowMode) {
         const win = Window.window;
         if (pickRequest || !win) return;
         pickRequest = request;
-        elementMacro = page.macro ? page.macro.id : "";
+        targetMacro = page.macro ? page.macro.id : "";
         savedVisibility = win.visibility;
         win.hide();
         picker.afterUnmap(() => {
-            elementOverlay.begin();
-            elementOverlay.automationOff = !(page.appState && page.appState.ui_automation_enabled === true);
+            elementOverlay.automationOff = !windowMode && !(page.appState && page.appState.ui_automation_enabled === true);
+            elementOverlay.begin(windowMode);
         });
+    }
+    function writeWindow(request, title) {
+        if (!page.macro || page.macro.id !== targetMacro)
+            return qsTr("The macro changed. Pick the window again.");
+        if (page.recordingBusy)
+            return qsTr("Stop recording before changing this input.");
+        let location = request.location;
+        let pattern = title;
+        if (!location) {
+            const current = page.instructionForRequest(request);
+            if (!current || current.by !== request.instruction.by || current.window !== request.instruction.window)
+                return qsTr("The block changed. Pick the window again.");
+            if (current.by === "Regex")
+                pattern = "^" + title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$";
+            location = { kind: "Field", strand_id: request.strandId, index: request.path, field_id: "WindowPattern", path: [] };
+        }
+        page.invoke("put_value", { location: location, value: page.textValue(pattern) });
+        return "";
     }
     ElementPickerOverlay {
         id: elementOverlay
@@ -73,9 +94,14 @@ Item {
         onPicked: pick => {
             const request = picker.pickRequest;
             picker.pickRequest = null; picker.restoreWindow();
+            if (elementOverlay.windowMode) {
+                const error = picker.writeWindow(request, pick.title);
+                if (error) picker.failed(error);
+                return;
+            }
             const node = pick.node;
             if (node && node.matches === 1) {
-                const problem = page.writeNativeUi(request, node.text, picker.elementMacro);
+                const problem = page.writeNativeUi(request, node.text, picker.targetMacro);
                 if (problem) picker.failed(problem);
                 return;
             }

@@ -185,7 +185,7 @@ pub(super) fn bounds_of(window: &crate::window::WindowRef) -> Result<Rect, Strin
 }
 
 pub(super) fn is_focused(window: &crate::window::WindowRef) -> Result<bool, String> {
-    let active = crate::kwin::script(
+    let active = crate::kwin::query(
         "const active = workspace.activeWindow; reply(active ? active.internalId.toString() : '');",
     )?;
     Ok(active == window.id)
@@ -212,7 +212,7 @@ pub(super) fn capture_window_state(
          reply(!w || w.deleted ? 'missing' : workspace.activeWindow && workspace.activeWindow.internalId.toString() === w.internalId.toString() && !w.minimized ? 'focused' : 'unfocused');",
         crate::kwin::js_string(&window.id)
     );
-    match crate::kwin::script(&script)?.as_str() {
+    match crate::kwin::query(&script)?.as_str() {
         "missing" => Ok(Missing),
         "focused" => Ok(Focused),
         "unfocused" => Ok(Unfocused),
@@ -257,10 +257,12 @@ pub(super) fn list_for_agent() -> Result<Vec<crate::window::WindowInfo>, String>
 }
 
 fn run(program: &str, args: &[&str]) -> Result<String, String> {
-    let output = host_command(program)
-        .args(args)
-        .output()
-        .map_err(|e| format!("couldn't run {program}: {e}"))?;
+    let output = if program == "kdotool" {
+        crate::kwin::kdotool(args)
+    } else {
+        host_command(program).args(args).output()
+    }
+    .map_err(|e| format!("couldn't run {program}: {e}"))?;
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
         let err = err.trim();
@@ -744,9 +746,7 @@ pub(super) mod kde {
             let mut args = vec!["search", "--limit", "1"];
             args.extend(*field);
             args.push(&pattern);
-            let out = host_command("kdotool")
-                .args(&args)
-                .output()
+            let out = crate::kwin::kdotool(&args)
                 .map_err(|_| "window control on KDE Wayland needs kdotool installed".to_string())?;
             let id = String::from_utf8_lossy(&out.stdout)
                 .lines()
@@ -807,7 +807,7 @@ pub(super) mod kde {
              reply(g ? [g.x, g.y, g.width, g.height].join(\",\") : \"\");",
             crate::kwin::js_string(id)
         );
-        parse_rect(&crate::kwin::script(&script)?)
+        parse_rect(&crate::kwin::query(&script)?)
     }
 
     fn stacked_data() -> Result<Vec<serde_json::Value>, String> {
@@ -822,7 +822,7 @@ pub(super) mod kde {
                out.push({id: w.internalId.toString(), title: String(w.caption || \"\"), app: String(w.resourceClass || \"\"), pid: w.pid, x: g.x, y: g.y, width: g.width, height: g.height});\n\
              }\n\
              reply(JSON.stringify(out));";
-        serde_json::from_str(&crate::kwin::script(script)?)
+        serde_json::from_str(&crate::kwin::query(script)?)
             .map_err(|e| format!("unexpected KWin window list: {e}"))
     }
 

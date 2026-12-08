@@ -4,10 +4,8 @@ import QtQuick.Window
 import com.blockworked.Blockstitch 1.0
 import com.blockworked.Blockwork 1.0
 
-// A see-through layer over every monitor for picking another app's button,
-// field or slider: the element under the pointer is outlined and named, and a
-// click picks it. The daemon answers in screen coordinates, the same space as
-// ScreenOverlay.toScreen.
+// Outlines and names the window or element under the pointer on every monitor.
+// The daemon answers in screen coordinates, as in ScreenOverlay.toScreen.
 Item {
     id: root
     visible: false
@@ -17,7 +15,9 @@ Item {
     // daemonCall(command, args, done(result, error)).
     property var call: null
     property bool active: false
-    // The element under the pointer, as native_ui_element_at answers it.
+    property bool windowMode: false
+    property int session: 0
+    // The daemon's hit under the pointer, including its screen bounds.
     property var hover: null
     property string message: ""
     property bool picking: false
@@ -29,7 +29,9 @@ Item {
     signal searchInstead()
     signal turnOnAutomation()
 
-    function begin() {
+    function begin(pickWindow) {
+        session++;
+        windowMode = pickWindow === true;
         hover = null; message = ""; picking = false; pending = null; asking = false;
         active = true;
     }
@@ -48,11 +50,14 @@ Item {
         if (!pending || !active || picking || !call) return;
         const point = pending;
         pending = null; asking = true;
-        call("native_ui_element_at", { x: point.x, y: point.y, ignore: overlayTitle }, (hit, error) => {
+        const ticket = session;
+        call(windowMode ? "window_at" : "native_ui_element_at", { x: point.x, y: point.y, ignore: overlayTitle }, (hit, error) => {
+            if (!root.active || ticket !== root.session) return;
             asking = false;
-            if (!root.active) return;
-            if (error) { root.message = error; root.hover = null; }
-            else { root.message = ""; root.hover = hit || null; }
+            if (!root.picking) {
+                if (error) { root.message = error; root.hover = null; }
+                else { root.message = ""; root.hover = hit || null; }
+            }
             throttle.restart();
         });
     }
@@ -61,11 +66,20 @@ Item {
     function pickAt(point) {
         if (picking || !call || automationOff) return;
         picking = true; message = "";
-        call("native_ui_pick", { x: point.x, y: point.y, ignore: overlayTitle }, (pick, error) => {
+        const ticket = session;
+        call(windowMode ? "window_at" : "native_ui_pick", { x: point.x, y: point.y, ignore: overlayTitle }, (pick, error) => {
+            if (!root.active || ticket !== root.session) return;
             picking = false;
-            if (!root.active) return;
             if (error) { root.message = error; return; }
-            if (!pick) { root.message = qsTr("There's no app window there. Point at a control in another app."); return; }
+            if (!pick) {
+                root.message = root.windowMode ? qsTr("There's no window there. Point at an app window.")
+                    : qsTr("There's no app window there. Point at a control in another app.");
+                return;
+            }
+            if (root.windowMode && !pick.title.trim()) {
+                root.message = qsTr("This window has no available title. Choose another window.");
+                return;
+            }
             root.end();
             root.picked(pick);
         });
@@ -90,12 +104,14 @@ Item {
     }
     function describe(hit) {
         if (!hit) return "";
+        if (windowMode) return hit.title || hit.app || qsTr("Untitled window");
         if (hit.window_only) return hit.window || hit.app;
         if (hit.role === "password text") return qsTr("Password field");
         return hit.name || qsTr("Unnamed %1").arg(hit.role || qsTr("element"));
     }
     function detail(hit) {
         if (!hit) return "";
+        if (windowMode) return hit.title && hit.title !== hit.app ? hit.app : "";
         if (hit.window_only) return qsTr("This window doesn't describe its controls to Blockwork");
         if (hit.role === "password text") return qsTr("Password fields can't be picked or read");
         const where = hit.window && hit.window !== hit.app ? hit.app + " · " + hit.window : hit.app;
@@ -176,6 +192,7 @@ Item {
                         }
                         Text {
                             id: tagDetail
+                            visible: !root.windowMode || text.length > 0
                             width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
                             text: root.detail(root.hover)
                             color: Theme.textDim; font.pixelSize: 12
@@ -213,6 +230,7 @@ Item {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.automationOff ? qsTr("Picking elements needs native UI automation, which is off")
+                                    : root.windowMode ? qsTr("Click the window you want to use")
                                     : root.picking ? qsTr("Reading the app…") : qsTr("Click a button, field or slider in another app")
                                 color: Theme.text; font.pixelSize: 13
                             }
@@ -220,7 +238,7 @@ Item {
                                 visible: root.automationOff; primary: true; text: qsTr("Turn on")
                                 onClicked: { root.automationOff = false; root.message = ""; root.turnOnAutomation(); }
                             }
-                            StitchButton { iconName: "list"; text: qsTr("Search a list"); onClicked: { root.end(); root.searchInstead(); } }
+                            StitchButton { visible: !root.windowMode; iconName: "list"; text: qsTr("Search a list"); onClicked: { root.end(); root.searchInstead(); } }
                             StitchButton { text: qsTr("Cancel"); onClicked: root.cancel() }
                         }
                         Text {

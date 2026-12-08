@@ -73,8 +73,11 @@ pub fn at(x: f64, y: f64, ignore: &str, color: bool) -> Inspected {
     }
 }
 
-fn window_at(x: f64, y: f64, ignore: &str) -> Result<Option<InspectedWindow>, String> {
+pub fn window_at(x: f64, y: f64, ignore: &str) -> Result<Option<InspectedWindow>, String> {
     let skip = |title: &str| !ignore.is_empty() && title.starts_with(ignore);
+    #[cfg(target_os = "macos")]
+    let list = crate::window::on_screen()?;
+    #[cfg(not(target_os = "macos"))]
     let list = crate::window::list()?;
     Ok(list
         .into_iter()
@@ -82,6 +85,9 @@ fn window_at(x: f64, y: f64, ignore: &str) -> Result<Option<InspectedWindow>, St
         .map(|w| InspectedWindow {
             mouse_x: x - w.bounds.x,
             mouse_y: y - w.bounds.y,
+            #[cfg(target_os = "macos")]
+            title: crate::window::screen_title(&w),
+            #[cfg(not(target_os = "macos"))]
             title: w.title,
             app: w.app,
             pid: w.pid,

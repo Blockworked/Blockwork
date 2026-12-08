@@ -82,6 +82,17 @@ impl Backend {
                     color.unwrap_or(false),
                 )?)
             }
+            "window_at" => {
+                let x = arg(&args, "x")?;
+                let y = arg(&args, "y")?;
+                let ignore: Option<String> = arg(&args, "ignore")?;
+                let window = tokio::task::spawn_blocking(move || {
+                    blockwork_core::inspect::window_at(x, y, ignore.as_deref().unwrap_or_default())
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                to_json(window)
+            }
             "native_ui_pick" => {
                 let ignore: Option<String> = arg(&args, "ignore")?;
                 to_json(blockwork_core::accessibility::pick(
