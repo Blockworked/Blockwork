@@ -435,6 +435,8 @@ Item {
                 root.trainModelNotice = reply && reply > 0
                     ? qsTr("Removed the training files and freed %1.").arg(root.formatBytes(reply))
                     : qsTr("Training files were already removed.");
+            } else if (command === "detector_preview_window") {
+                regionDialog.openFor(reply);
             } else if (command === "detector_windows") {
                 root.windows = reply;
                 windowPicker.currentIndex = reply.length ? 0 : -1;
@@ -517,6 +519,103 @@ Item {
             iconName: "trash"
             text: qsTr("Delete...")
             onTriggered: root.askDelete(root.projectMenuTarget)
+        }
+    }
+
+    AppDialog {
+        id: regionDialog
+        objectName: "trainerRegionDialog"
+        title: qsTr("Capture region")
+        preferredWidth: 688
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        acceptText: qsTr("Use region")
+
+        property var preview: null
+        property rect selection: Qt.rect(0, 0, 0, 0)
+        readonly property bool canSave: selection.width >= 1 && selection.height >= 1
+
+        function openFor(frame) {
+            preview = frame;
+            const current = root.project?.capture_region;
+            selection = current ? Qt.rect(current.x, current.y, current.width, current.height)
+                : Qt.rect(0, 0, 0, 0);
+            if (selection.x + selection.width > frame.width || selection.y + selection.height > frame.height)
+                selection = Qt.rect(0, 0, 0, 0);
+            open();
+        }
+
+        onOpened: standardButton(Dialog.Ok).enabled = Qt.binding(() => regionDialog.canSave)
+        onAccepted: {
+            if (!canSave) return;
+            const r = selection;
+            root.call("detector_set_capture_region", { region: { x: r.x, y: r.y, width: r.width, height: r.height } });
+        }
+        onClosed: preview = null
+
+        contentItem: ColumnLayout {
+            spacing: 10
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Drag around the part of the window where the object appears.")
+                color: Theme.textDim
+                wrapMode: Text.WordWrap
+                font.pixelSize: 13
+            }
+            Image {
+                id: regionPreview
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(80, Math.min(360, root.height - 180))
+                source: regionDialog.preview?.image ?? ""
+                fillMode: Image.PreserveAspectFit
+                cache: false
+                Item {
+                    id: regionImageArea
+                    anchors.centerIn: parent
+                    width: regionPreview.paintedWidth
+                    height: regionPreview.paintedHeight
+                    visible: regionPreview.status === Image.Ready
+                    readonly property real scaleX: width / (regionDialog.preview?.width || 1)
+                    readonly property real scaleY: height / (regionDialog.preview?.height || 1)
+                    Rectangle {
+                        visible: regionDialog.canSave
+                        x: regionDialog.selection.x * regionImageArea.scaleX
+                        y: regionDialog.selection.y * regionImageArea.scaleY
+                        width: regionDialog.selection.width * regionImageArea.scaleX
+                        height: regionDialog.selection.height * regionImageArea.scaleY
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Theme.accent
+                    }
+                    MouseArea {
+                        objectName: "trainerRegionImage"
+                        anchors.fill: parent
+                        cursorShape: Qt.CrossCursor
+                        property point start: Qt.point(0, 0)
+                        function select(px, py) {
+                            const frame = regionDialog.preview;
+                            const x = Math.min(frame.width, Math.max(0, px / regionImageArea.scaleX));
+                            const y = Math.min(frame.height, Math.max(0, py / regionImageArea.scaleY));
+                            const left = Math.floor(Math.min(start.x, x));
+                            const top = Math.floor(Math.min(start.y, y));
+                            const right = Math.min(frame.width, Math.ceil(Math.max(start.x, x)));
+                            const bottom = Math.min(frame.height, Math.ceil(Math.max(start.y, y)));
+                            regionDialog.selection = Qt.rect(left, top, right - left, bottom - top);
+                        }
+                        onPressed: mouse => {
+                            start = Qt.point(mouse.x / regionImageArea.scaleX, mouse.y / regionImageArea.scaleY);
+                            regionDialog.selection = Qt.rect(0, 0, 0, 0);
+                        }
+                        onPositionChanged: mouse => { if (pressed) select(mouse.x, mouse.y); }
+                        onReleased: mouse => {
+                            if (Math.abs(mouse.x - start.x * regionImageArea.scaleX) >= 3
+                                    && Math.abs(mouse.y - start.y * regionImageArea.scaleY) >= 3)
+                                select(mouse.x, mouse.y);
+                            else
+                                regionDialog.selection = Qt.rect(0, 0, 0, 0);
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1590,6 +1689,37 @@ Item {
                             ToolTip.visible: hovered; ToolTip.text: qsTr("Refresh windows")
                             enabled: !root.armed && !root.request
                             onClicked: root.call("detector_windows")
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !root.allSamples.length || !!root.project?.capture_region
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.project?.capture_region
+                                ? qsTr("Region · %1 × %2").arg(Math.round(root.project.capture_region.width))
+                                    .arg(Math.round(root.project.capture_region.height))
+                                : qsTr("Whole window")
+                            color: Theme.textDim
+                            font.pixelSize: 12
+                        }
+                        StitchButton {
+                            objectName: "trainerPickRegion"
+                            visible: !root.allSamples.length
+                            text: root.project?.capture_region ? qsTr("Edit region") : qsTr("Pick region")
+                            iconName: "square-dashed"
+                            implicitHeight: 30
+                            enabled: !root.armed && !root.request && !root.trainer.busy && windowPicker.currentIndex >= 0
+                            onClicked: root.call("detector_preview_window", { windowId: root.windows[windowPicker.currentIndex].id })
+                        }
+                        StitchButton {
+                            visible: !!root.project?.capture_region && !root.allSamples.length
+                            iconName: "x"
+                            implicitHeight: 30
+                            Accessible.name: qsTr("Capture the whole window")
+                            ToolTip.visible: hovered; ToolTip.text: Accessible.name
+                            enabled: !root.armed && !root.request && !root.trainer.busy
+                            onClicked: root.call("detector_set_capture_region", { region: null })
                         }
                     }
                     Repeater {

@@ -158,6 +158,23 @@ impl Backend {
                     .await
                     .map_err(|e| e.to_string())?
             }
+            "detector_preview_window" => {
+                let window: String = arg(&args, "windowId")?;
+                let state = self.state.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::preview_window(&state, &window)
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            "detector_set_capture_region" => {
+                detector_trainer::set_capture_region(
+                    &self.state,
+                    &self.app,
+                    arg(&args, "region")?,
+                )?;
+                Ok(Value::Null)
+            }
             "detector_arm" => {
                 let window: String = arg(&args, "windowId")?;
                 let backend = self.clone();

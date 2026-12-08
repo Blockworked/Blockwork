@@ -140,9 +140,10 @@ Item {
     }
     function writeNativeUi(request, text, macroId) { return nativeUiPicker.write(request, text, macroId); }
     function startScreenPick(request) { screenPicker.startScreenPick(request); }
-    function setBlockDetector(request, detector) {
+    function setBlockDetector(request, detector, captureRegion) {
         const updated = JSON.parse(JSON.stringify(request.instruction || {}));
         updated.detector = textValue(detector);
+        if (captureRegion && !updated.region) updated.region = captureRegion;
         root.invoke("edit_instruction", { strandId: request.strandId, path: request.path, instruction: updated });
     }
     function setBlockUsb(request, pattern) {

@@ -65,6 +65,21 @@ Item {
             compare(appPick.display("kate"), "Kate");
             compare(BlockRegistry.row("WhenApp").head.find(p => p.key === "pattern").pick.action, "pickRunningApp");
         }
+        function test_model_picker_applies_training_region_to_an_empty_block_region() {
+            const page = createTemporaryObject(editorComponent, scene);
+            const picker = findChild(page, "detectionModelScreen");
+            picker.models = [{ id: "doors", installed: true, about: "Finds door", capture_region: "16,20,320,200" }];
+            for (const [region, expected] of [["", "16,20,320,200"], ["1,2,3,4", "1,2,3,4"]]) {
+                scene.calls = [];
+                picker.request = { strandId: "strand", path: [0], instruction: { type: "ObserveWindow", region } };
+                picker.use("doors");
+                const edit = scene.calls.find(call => call.command === "edit_instruction");
+                verify(!!edit);
+                compare(edit.args.instruction.detector, { kind: "Text", value: "doors" });
+                compare(edit.args.instruction.region, expected);
+            }
+        }
+
         function test_picking_writes_the_matching_name() {
             const page = createTemporaryObject(editorComponent, scene);
             wait(50);

@@ -128,6 +128,47 @@ fn dispatch_capture(
     handle_shortcut(&backend.state, &backend.app, signal.0, signal.1, signal.2)
 }
 
+#[test]
+fn capture_region_survives_reopening_and_crops_frames() {
+    let root = TempProject::new();
+    let mut project = Project::create(&root.0, vec!["target".into()]).unwrap();
+    let region = Some(Rect {
+        x: 2.0,
+        y: 2.0,
+        width: 2.0,
+        height: 2.0,
+    });
+    project.set_capture_region(region).unwrap();
+    let mut project = Project::open(&root.0).unwrap();
+    assert_eq!(project.capture_region(), region);
+
+    let source = Fixture::default();
+    let window = window("selected");
+    let shot = source.capture(&window.window_ref()).unwrap();
+    let larger = Rect {
+        width: 8.0,
+        ..region.unwrap()
+    };
+    assert!(crop_capture(source.capture(&window.window_ref()).unwrap(), Some(larger)).is_err());
+    let shot = crop_capture(shot, project.capture_region()).unwrap();
+    assert_eq!(shot.origin, (-78.0, 14.0));
+    assert_eq!(shot.scale, 1.5);
+    assert_eq!(
+        (shot.image.width, shot.image.height, shot.image.pixel(0, 0)),
+        (3, 3, [0, 0, 0])
+    );
+    let sample = Sample::new(session(0), &shot, Utc::now(), false);
+    project
+        .save_example(sample, &shot.image.to_png().unwrap())
+        .unwrap();
+    assert!(
+        project
+            .set_capture_region(None)
+            .unwrap_err()
+            .contains("already has captures")
+    );
+}
+
 #[tokio::test]
 async fn shortcuts_save_only_the_armed_window_and_reopen_reviewed_project() {
     let root = TempProject::new();
@@ -658,6 +699,12 @@ fn trained_detector_installs_with_low_precision_and_gets_a_unique_model_name() {
         cases: test_cases(&project).unwrap(),
         labels: project.labels().to_vec(),
         name: "Front doors".into(),
+        region: Some(Rect {
+            x: 16.0,
+            y: 20.0,
+            width: 320.0,
+            height: 200.0,
+        }),
         models: Arc::new(FixtureModels(models.clone())),
     };
     let failing = root.0.join("fixture.onnx");
@@ -688,6 +735,7 @@ fn trained_detector_installs_with_low_precision_and_gets_a_unique_model_name() {
     let about: Value =
         serde_json::from_slice(&fs::read(models.join("Front doors 3.json")).unwrap()).unwrap();
     assert!(about["replay"].is_null());
+    assert_eq!(about["capture_region"], json!(test.region));
 }
 
 #[tokio::test]

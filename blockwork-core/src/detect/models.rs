@@ -63,6 +63,8 @@ pub struct ModelEntry {
     /// Whether it can be fetched (a known model that has been published).
     pub downloadable: bool,
     pub megabytes: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capture_region: Option<String>,
 }
 
 /// Known models first, then any other `.onnx` files in the models folder.
@@ -80,17 +82,33 @@ fn catalog_in(dir: &Path) -> Vec<ModelEntry> {
             installed: have.iter().any(|h| h == k.id),
             downloadable: k.url.is_some(),
             megabytes: Some(k.megabytes),
+            capture_region: None,
         })
         .collect();
     for id in have {
         if !KNOWN.iter().any(|k| k.id == id) {
-            let about = about_in(dir, &id).unwrap_or_else(|| "A model file you added".into());
+            let metadata = std::fs::read(dir.join(format!("{id}.json")))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+            let about = metadata
+                .as_ref()
+                .and_then(about_from_metadata)
+                .unwrap_or_else(|| "A model file you added".into());
+            let capture_region = metadata
+                .and_then(|mut meta| {
+                    serde_json::from_value::<crate::screen::Rect>(
+                        meta.get_mut("capture_region")?.take(),
+                    )
+                    .ok()
+                })
+                .map(|r| format!("{},{},{},{}", r.x, r.y, r.width, r.height));
             rows.push(ModelEntry {
                 id,
                 about,
                 installed: true,
                 downloadable: false,
                 megabytes: None,
+                capture_region,
             });
         }
     }
@@ -98,9 +116,7 @@ fn catalog_in(dir: &Path) -> Vec<ModelEntry> {
 }
 
 /// The description an installed model's `<id>.json` gives, if any.
-fn about_in(dir: &Path, id: &str) -> Option<String> {
-    let text = std::fs::read(dir.join(format!("{id}.json"))).ok()?;
-    let value: serde_json::Value = serde_json::from_slice(&text).ok()?;
+fn about_from_metadata(value: &serde_json::Value) -> Option<String> {
     if let Some(about) = value.get("about").and_then(|a| a.as_str()) {
         return Some(about.to_string());
     }
@@ -327,11 +343,21 @@ mod tests {
             import_in(&dir, &src.join("mine.onnx").display().to_string()),
             Ok("mine".to_string())
         );
+        std::fs::write(
+            dir.join("mine.json"),
+            br#"{"labels":["door"],"capture_region":{"x":16,"y":20,"width":320,"height":200}}"#,
+        )
+        .unwrap();
         let rows = catalog_in(&dir);
         assert_eq!(rows[0].id, "mc-player-320-v1");
         assert!(!rows[0].installed);
         assert!(rows[0].downloadable);
         assert_eq!(rows[0].megabytes, Some(12));
+        assert!(rows[0].capture_region.is_none());
+        assert_eq!(
+            rows.last().unwrap().capture_region.as_deref(),
+            Some("16,20,320,200")
+        );
         assert_eq!(
             rows.last().map(|r| (r.id.as_str(), r.installed)),
             Some(("mine", true))

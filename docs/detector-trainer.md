@@ -10,10 +10,13 @@ Projects stay on your computer. Nothing is uploaded.
 
 1. Create a project in an empty folder and enter its labels.
 2. Set the Capture example and Capture negative shortcuts.
-3. Pick the target window and arm capture. Each arm starts a new capture
-   session. Disarming, or the window closing, ends it.
-4. With the armed window in front, press a shortcut to queue a frame.
-5. Review each frame: drag boxes over every object, then approve it, or
+3. Pick the target window. For small targets, use **Pick region** to draw
+   around the area where they appear. Choose before taking your first capture,
+   so all examples in the project use the same framing.
+4. Start capturing. Each start opens a new capture session. Stopping, or
+   the window closing, ends it.
+5. With the armed window in front, press a shortcut to queue a frame.
+6. Review each frame: drag boxes over every object, then approve it, or
    discard it. Only approved examples are exported or tested.
 
 Capture negative is for frames where the target is absent or only something
@@ -39,9 +42,10 @@ if the detector misses small objects.
 
 Blockwork exports the approved examples, tests the trained model on the
 held-out split at a minimum detection score of 0.25, and installs the model
-automatically. Pick it in the Observe window block. You can review predictions
-on the test examples, test the model again, or improve the project and train
-another.
+automatically. Pick it in the Observe window block. If you trained on a capture
+region, picking the model fills in the same region on blocks whose region is
+empty. You can review predictions on the test examples, test the model again,
+or improve the project and train another.
 
 ## Export
 

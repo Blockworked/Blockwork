@@ -21,7 +21,11 @@ AppDialog {
         page.daemonCall("list_models", {}, (list, error) => { if (list) models = list; else failed(error); });
         open();
     }
-    function use(id) { page.setBlockDetector(request, id); close(); }
+    function use(id) {
+        const model = models.find(row => row.id === id);
+        page.setBlockDetector(request, id, model?.capture_region || "");
+        close();
+    }
     function download(id) {
         busy = true;
         page.daemonCall("download_model", { id: id }, (done, error) => {
@@ -40,7 +44,8 @@ AppDialog {
                 RowLayout { anchors.fill: parent; anchors.margins: 10; spacing: 10
                     Column { Layout.fillWidth: true; spacing: 2
                         Text { width: parent.width; text: modelData.id; color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                        Text { width: parent.width; text: modelData.about; color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideRight }
+                        Text { width: parent.width; text: modelData.capture_region && !modelDialog.request?.instruction?.region
+                            ? qsTr("%1 · Uses its training region").arg(modelData.about) : modelData.about; color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideRight }
                     }
                     StitchButton {
                         enabled: !modelDialog.busy && (modelData.installed || modelData.downloadable)

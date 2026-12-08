@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import com.blockworked.Blockwork 1.0
 
@@ -19,6 +20,10 @@ Item {
         answers: ({
             detector_project: { path: "/fixtures/trainer", labels: ["target"], splits: {}, samples: [scene.example] },
             detector_windows: [scene.windowData],
+            detector_preview_window: {
+                image: Qt.resolvedUrl("../../res/icons/blockwork.png").toString(),
+                width: 512, height: 512
+            },
             detector_export_dataset: { folder: "/fixtures/dataset", images: [6, 2, 2], sessions: [3, 1, 1], negatives: 4, boxes: 6 },
             list_models: [
                 { id: "mc-player-320-v1", installed: false },
@@ -104,6 +109,33 @@ Item {
             });
             // The queue moves on; with nothing left it shows the empty state.
             compare(page.sampleId, "");
+        }
+
+        function test_pick_capture_region_from_preview() {
+            const page = createTemporaryObject(component, scene);
+            tryCompare(page, "sampleId", "sample");
+            const pick = findChild(page, "trainerPickRegion");
+            verify(!pick.visible);
+            page.project = Object.assign({}, page.project, { samples: [] });
+            page.call("detector_windows");
+            verify(pick.visible && pick.enabled);
+            pick.clicked();
+
+            const dialog = findChild(page, "trainerRegionDialog");
+            tryCompare(dialog, "opened", true);
+            const draw = findChild(dialog, "trainerRegionImage");
+            tryVerify(() => draw.visible && draw.width > 10);
+            const accept = dialog.standardButton(Dialog.Ok);
+            verify(!accept.enabled);
+            mouseDrag(draw, draw.width / 4, draw.height / 4, draw.width / 2, draw.height / 2);
+            verify(accept.enabled);
+            accept.clicked();
+            const saved = bridge.calls[bridge.calls.length - 1];
+            compare(saved.command, "detector_set_capture_region");
+            verify(Math.abs(saved.args.region.x - 128) <= 2);
+            verify(Math.abs(saved.args.region.y - 128) <= 2);
+            verify(Math.abs(saved.args.region.width - 256) <= 3);
+            verify(Math.abs(saved.args.region.height - 256) <= 3);
         }
 
         function test_default_folder_and_review_order() {

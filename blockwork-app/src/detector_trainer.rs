@@ -1,4 +1,4 @@
-//! The trainer only requests frames in response to its armed capture hotkeys.
+//! Captures a selected window for preview and hotkey-triggered training examples.
 
 use crate::{
     AppHandle,
@@ -12,7 +12,7 @@ use blockwork_core::{
     detect::{Detector, models, onnx::OnnxDetector},
     hotkey_types::{HotkeyAction, key_names_match},
     recording,
-    screen::{self, Shot},
+    screen::{self, Rect, Shot},
     window::{self, CaptureWindow, CaptureWindowState, WindowRef},
 };
 use chrono::Utc;
@@ -91,6 +91,7 @@ impl Models for InstalledModels {
 struct Armed {
     generation: u64,
     session: Session,
+    region: Option<Rect>,
 }
 
 #[derive(Clone, Serialize)]
@@ -172,10 +173,12 @@ impl Trainer {
     }
 
     fn arm(&mut self, window: CaptureWindow) {
+        let region = self.project.as_ref().and_then(Project::capture_region);
         static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
         let generation = NEXT_GENERATION.fetch_add(1, Ordering::Relaxed);
         self.armed = Some(Armed {
             generation,
+            region,
             session: Session {
                 id: Uuid::new_v4().to_string(),
                 armed_at: Utc::now(),
@@ -331,6 +334,79 @@ pub(crate) fn list_windows(state: &SharedState) -> Result<Value, String> {
     s.trainer.candidates.clear();
     s.trainer.candidates = candidates?;
     Ok(json!(s.trainer.candidates))
+}
+
+pub(crate) fn preview_window(state: &SharedState, id: &str) -> Result<Value, String> {
+    let (window, source, epoch) = {
+        let s = state.lock().map_err(|e| e.to_string())?;
+        if s.page != Page::DetectorTrainer
+            || s.trainer.project.is_none()
+            || s.trainer.armed.is_some()
+        {
+            return Err(
+                "Open a detector project and stop capturing before previewing a window.".into(),
+            );
+        }
+        let window = s
+            .trainer
+            .candidates
+            .iter()
+            .find(|window| window.id == id)
+            .ok_or("Refresh the window list and select a window.")?;
+        (
+            window.window_ref(),
+            Arc::clone(&s.trainer.source),
+            s.trainer.arm_epoch,
+        )
+    };
+    let shot = source.capture(&window)?;
+    let preview = json!({
+        "image": shot.image.downscale(960).to_data_uri()?,
+        "width": f64::from(shot.image.width) / shot.scale,
+        "height": f64::from(shot.image.height) / shot.scale,
+    });
+    let s = state.lock().map_err(|e| e.to_string())?;
+    if s.trainer.arm_epoch != epoch {
+        return Err("The capture setup changed. Preview the window again.".into());
+    }
+    Ok(preview)
+}
+
+pub(crate) fn set_capture_region(
+    state: &SharedState,
+    app: &AppHandle,
+    region: Option<Rect>,
+) -> Result<(), String> {
+    let mut s = state.lock().map_err(|e| e.to_string())?;
+    if s.page != Page::DetectorTrainer || s.trainer.armed.is_some() || s.trainer.busy {
+        return Err(
+            "Stop capturing and wait for the current job before changing the capture region."
+                .into(),
+        );
+    }
+    open_project_mut(&mut s.trainer)?.set_capture_region(region)?;
+    s.trainer.arm_epoch += 1;
+    s.trainer.revision += 1;
+    emit_state_updated(app, &s);
+    Ok(())
+}
+
+fn crop_capture(shot: Shot, region: Option<Rect>) -> Result<Shot, String> {
+    let Some(region) = region else {
+        return Ok(shot);
+    };
+    let width = f64::from(shot.image.width) / shot.scale;
+    let height = f64::from(shot.image.height) / shot.scale;
+    if region.x + region.width > width + 1e-6 || region.y + region.height > height + 1e-6 {
+        return Err(
+            "The capture region no longer fits. Restore the window size and try again.".into(),
+        );
+    }
+    shot.crop(Rect {
+        x: shot.origin.0 + region.x,
+        y: shot.origin.1 + region.y,
+        ..region
+    })
 }
 
 fn check_arm(s: &AppState) -> Result<(), String> {
@@ -523,6 +599,7 @@ pub(crate) fn train(
             cases: test_cases(project)?,
             labels: project.labels().to_vec(),
             name: project.name().to_owned(),
+            region: project.capture_region(),
             models,
         };
         let path = project.root().to_path_buf();
@@ -569,6 +646,7 @@ pub(crate) struct TrainingTest {
     cases: Vec<Case>,
     labels: Vec<String>,
     name: String,
+    region: Option<Rect>,
     models: Arc<dyn Models>,
 }
 
@@ -605,7 +683,7 @@ impl TrainingTest {
             {
                 continue;
             }
-            install_model_file(self.models.as_ref(), path, report, &candidate)?;
+            install_model_file(self.models.as_ref(), path, report, &candidate, self.region)?;
             return Ok(candidate);
         }
         unreachable!()
@@ -727,17 +805,21 @@ fn reserved_model_name(name: &str) -> bool {
 
 /// Copies the last replay's model into the models folder under `name`.
 pub(crate) fn install_model(state: &SharedState, name: &str) -> Result<Value, String> {
-    let (report, models) = {
+    let (report, models, region) = {
         let s = state.lock().map_err(|e| e.to_string())?;
         let report = s
             .trainer
             .replay
             .clone()
             .ok_or("Replay a model on the test split before installing it here.")?;
-        (report, Arc::clone(&s.trainer.models))
+        (
+            report,
+            Arc::clone(&s.trainer.models),
+            s.trainer.project.as_ref().and_then(Project::capture_region),
+        )
     };
     let name = name.trim();
-    install_model_file(models.as_ref(), &report.model, Some(&report), name)?;
+    install_model_file(models.as_ref(), &report.model, Some(&report), name, region)?;
     Ok(json!(name))
 }
 
@@ -746,6 +828,7 @@ fn install_model_file(
     path: &Path,
     report: Option<&Report>,
     name: &str,
+    region: Option<Rect>,
 ) -> Result<(), String> {
     if !valid_model_name(name) {
         return Err(
@@ -779,6 +862,7 @@ fn install_model_file(
         "source": "Blockwork detector trainer",
         "sha256": digest,
         "labels": labels,
+        "capture_region": region,
         "replay": report.map(|report| json!({
             "hits": report.hits,
             "misses": report.misses,
@@ -871,6 +955,7 @@ pub(crate) fn handle_shortcut(
                 return Err("The window returned an old frame. Press the shortcut again.".into());
             }
             let captured_at = Utc::now() - shot.age();
+            let shot = crop_capture(shot, armed.region)?;
             let sample = Sample::new(armed.session, &shot, captured_at, negative);
             Ok((sample, shot.image.to_png()?))
         })();

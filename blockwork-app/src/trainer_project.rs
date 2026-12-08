@@ -1,6 +1,9 @@
 //! Local detector project storage and image-space annotations.
 
-use blockwork_core::{screen::Shot, window::CaptureWindow};
+use blockwork_core::{
+    screen::{Rect, Shot},
+    window::CaptureWindow,
+};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
@@ -19,16 +22,29 @@ const RECENT: &str = ".recent-projects.json";
 const RECENT_LIMIT: usize = 24;
 const FORMAT_VERSION: u32 = 1;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Manifest {
     version: u32,
     /// Shown in the project list; defaults to the labels for older projects.
     #[serde(default)]
     name: String,
     labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    capture_region: Option<Rect>,
     /// Each reviewed example's split, from the last export.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     splits: BTreeMap<String, Split>,
+}
+
+fn valid_capture_region(r: Rect) -> bool {
+    r.x.is_finite()
+        && r.y.is_finite()
+        && r.width.is_finite()
+        && r.height.is_finite()
+        && r.x >= 0.0
+        && r.y >= 0.0
+        && r.width >= 1.0
+        && r.height >= 1.0
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -113,6 +129,7 @@ pub(crate) struct View<'a> {
     /// Where training exports the dataset when no folder is chosen.
     dataset_folder: PathBuf,
     labels: &'a [String],
+    capture_region: Option<Rect>,
     splits: &'a BTreeMap<String, Split>,
     samples: Vec<SampleView<'a>>,
 }
@@ -363,10 +380,8 @@ impl Project {
         let mut labels = self.manifest.labels.clone();
         labels[index] = to.to_owned();
         let manifest = Manifest {
-            version: FORMAT_VERSION,
-            name: self.manifest.name.clone(),
             labels,
-            splits: self.manifest.splits.clone(),
+            ..self.manifest.clone()
         };
         write_json(&self.root.join(MANIFEST), &manifest)?;
         self.manifest = manifest;
@@ -476,6 +491,7 @@ impl Project {
             version: FORMAT_VERSION,
             name: labels.join(", "),
             labels,
+            capture_region: None,
             splits: BTreeMap::new(),
         };
         if let Err(error) = write_json(&manifest_path, &manifest) {
@@ -496,6 +512,12 @@ impl Project {
             return Err(
                 "This detector project has an unsupported format or invalid labels.".into(),
             );
+        }
+        if manifest
+            .capture_region
+            .is_some_and(|region| !valid_capture_region(region))
+        {
+            return Err("This detector project has an invalid capture region.".into());
         }
         let folder = root.join(SAMPLES);
         if !folder.symlink_metadata().is_ok_and(|m| m.is_dir()) {
@@ -538,6 +560,7 @@ impl Project {
             path: &self.root,
             dataset_folder: self.dataset_folder(),
             labels: &self.manifest.labels,
+            capture_region: self.capture_region(),
             splits: &self.manifest.splits,
             samples: self
                 .samples
@@ -560,6 +583,29 @@ impl Project {
 
     pub(crate) fn image_path(&self, sample: &Sample) -> PathBuf {
         self.root.join(SAMPLES).join(&sample.id).join(IMAGE)
+    }
+
+    pub(crate) fn capture_region(&self) -> Option<Rect> {
+        self.manifest.capture_region
+    }
+
+    pub(crate) fn set_capture_region(&mut self, region: Option<Rect>) -> Result<(), String> {
+        if self.capture_region() == region {
+            return Ok(());
+        }
+        if !self.samples.is_empty() {
+            return Err("This project already has captures. Create a new project to change the capture region.".into());
+        }
+        if region.is_some_and(|region| !valid_capture_region(region)) {
+            return Err("Draw a region inside the window preview.".into());
+        }
+        let manifest = Manifest {
+            capture_region: region,
+            ..self.manifest.clone()
+        };
+        write_json(&self.root.join(MANIFEST), &manifest)?;
+        self.manifest = manifest;
+        Ok(())
     }
 
     pub(crate) fn split_of(&self, sample: &Sample) -> Option<Split> {
@@ -591,10 +637,8 @@ impl Project {
             return Ok(());
         }
         let manifest = Manifest {
-            version: FORMAT_VERSION,
-            name: self.manifest.name.clone(),
-            labels: self.manifest.labels.clone(),
             splits,
+            ..self.manifest.clone()
         };
         write_json(&self.root.join(MANIFEST), &manifest)?;
         self.manifest = manifest;

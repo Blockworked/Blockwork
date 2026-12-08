@@ -20,6 +20,7 @@ struct Entry {
 /// What to write, snapshotted under the state lock so copying runs outside it.
 pub(crate) struct Plan {
     labels: Vec<String>,
+    capture_region: Option<blockwork_core::screen::Rect>,
     entries: Vec<Entry>,
 }
 
@@ -93,6 +94,7 @@ pub(crate) fn plan(project: &Project) -> Result<Plan, String> {
     }
     Ok(Plan {
         labels: labels.to_vec(),
+        capture_region: project.capture_region(),
         entries,
     })
 }
@@ -180,6 +182,7 @@ fn write_into(plan: &Plan, folder: &Path) -> Result<Summary, String> {
     let manifest = json!({
         "format": 1,
         "labels": plan.labels,
+        "capture_region": plan.capture_region,
         "splits": {
             "train": summary.images[Split::Train as usize],
             "val": summary.images[Split::Val as usize],
