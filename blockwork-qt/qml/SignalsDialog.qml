@@ -11,8 +11,8 @@ AppDialog {
     // Asks the page for its "New signal" picker.
     signal newSignalRequested()
     signal renameRequested(string name)
-    Column {
-        width: 400; spacing: 10
+    contentItem: Column {
+        spacing: 10
         Text { width: parent.width; text: qsTr("Named signals in this macro. Expressions can also send and receive names outside this list."); wrapMode: Text.WordWrap; color: Theme.textDim }
         ScrollView {
             width: parent.width; height: Math.min(300, signalRows.implicitHeight)

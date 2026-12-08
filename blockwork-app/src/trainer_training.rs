@@ -3,6 +3,7 @@
 //! The first setup creates a venv under the config folder and installs
 //! Ultralytics there, so the user's own Python packages never change.
 
+use crate::{detector_trainer::TrainingTest, trainer_replay::Report};
 use blockwork_core::config::config_root;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -29,7 +30,12 @@ pub(crate) struct JobView {
     done: bool,
     cancelled: bool,
     error: Option<String>,
+    project: Option<PathBuf>,
     model: Option<PathBuf>,
+    report: Option<Report>,
+    installed_model: Option<String>,
+    test_error: Option<String>,
+    completion_error: Option<String>,
     log: Vec<String>,
 }
 
@@ -43,10 +49,19 @@ struct Job {
     done: bool,
     cancelled: bool,
     error: Option<String>,
-    model: Option<PathBuf>,
+    project: Option<PathBuf>,
+    result: Option<TrainingResult>,
     child: Option<Child>,
     last_epoch: Option<u32>,
     log: Vec<String>,
+}
+
+struct TrainingResult {
+    model: PathBuf,
+    report: Option<Report>,
+    installed_model: Option<String>,
+    test_error: Option<String>,
+    completion_error: Option<String>,
 }
 
 impl Job {
@@ -61,7 +76,24 @@ impl Job {
             done: self.done,
             cancelled: self.cancelled,
             error: self.error.clone(),
-            model: self.model.clone(),
+            project: self.project.clone(),
+            model: self.result.as_ref().map(|result| result.model.clone()),
+            report: self
+                .result
+                .as_ref()
+                .and_then(|result| result.report.clone()),
+            installed_model: self
+                .result
+                .as_ref()
+                .and_then(|result| result.installed_model.clone()),
+            test_error: self
+                .result
+                .as_ref()
+                .and_then(|result| result.test_error.clone()),
+            completion_error: self
+                .result
+                .as_ref()
+                .and_then(|result| result.completion_error.clone()),
             log: self.log[start..].to_vec(),
         }
     }
@@ -106,7 +138,10 @@ pub(crate) fn status() -> Result<Value, String> {
 }
 
 pub(crate) fn cancel() {
-    if let Some(job) = job_lock().as_mut().filter(|job| job.running) {
+    if let Some(job) = job_lock()
+        .as_mut()
+        .filter(|job| job.running && job.stage != "install")
+    {
         job.cancelled = true;
         job.message = "Stopping...".into();
         if let Some(child) = job.child.as_mut() {
@@ -116,27 +151,35 @@ pub(crate) fn cancel() {
 }
 
 pub(crate) fn setup() -> Result<(), String> {
-    start("venv", "Preparing training...")?;
-    thread::spawn(|| finish(install()));
+    start("venv", "Preparing training...", None)?;
+    thread::spawn(|| finish(install().map(|()| None)));
     Ok(())
+}
+
+pub(crate) fn running() -> bool {
+    job_lock().as_ref().is_some_and(|job| job.running)
 }
 
 /// Delete the private environment. Projects and trained models are separate,
 /// so this only removes downloaded packages.
 pub(crate) fn remove() -> Result<u64, String> {
-    let running = job_lock().as_ref().is_some_and(|job| job.running);
-    if running {
+    let mut job = job_lock();
+    if job.as_ref().is_some_and(|job| job.running) {
         return Err("Stop training before removing its files.".into());
     }
     let root = training_root()?;
-    if !root.is_dir() {
-        *job_lock() = None;
-        return Ok(0);
+    let bytes = if root.is_dir() {
+        let bytes = directory_size(&root);
+        fs::remove_dir_all(&root)
+            .map_err(|error| format!("Couldn't remove the training files. {error}"))?;
+        bytes
+    } else {
+        0
+    };
+    // The latest model result is kept for the project even after cleanup.
+    if job.as_ref().is_some_and(|job| job.result.is_none()) {
+        *job = None;
     }
-    let bytes = directory_size(&root);
-    fs::remove_dir_all(&root)
-        .map_err(|error| format!("Couldn't remove the training files. {error}"))?;
-    *job_lock() = None;
     Ok(bytes)
 }
 
@@ -160,19 +203,15 @@ fn directory_size(path: &Path) -> u64 {
 }
 
 pub(crate) fn train(
-    dataset: &Path,
-    base: &str,
+    project: PathBuf,
+    base: String,
     epochs: u32,
     image_size: u32,
+    export: impl FnOnce() -> Result<(PathBuf, TrainingTest), String> + Send + 'static,
 ) -> Result<(), String> {
     let venv = venv_dir()?;
     if !venv.join(MARKER).is_file() {
         return Err("Set up training before starting it.".into());
-    }
-    if !dataset.join("data.yaml").is_file() {
-        return Err(
-            "Choose the folder Blockwork exported the dataset to (it has data.yaml).".into(),
-        );
     }
     if !(1..=500).contains(&epochs) {
         return Err("Set epochs between 1 and 500.".into());
@@ -180,33 +219,36 @@ pub(crate) fn train(
     if !(128..=1280).contains(&image_size) || !image_size.is_multiple_of(32) {
         return Err("Choose an image size between 128 and 1280.".into());
     }
-    if !["yolov8n.pt", "yolov8s.pt", "yolov8m.pt"].contains(&base) {
+    if !["yolov8n.pt", "yolov8s.pt", "yolov8m.pt"].contains(&base.as_str()) {
         return Err("Choose a supported base model.".into());
     }
-    let dataset = dataset.to_path_buf();
-    let base = base.to_owned();
-    start("train", "Starting training...")?;
-    thread::spawn(move || finish(train_job(&dataset, &base, epochs, image_size)));
+    start("dataset", "Exporting approved examples...", Some(project))?;
+    thread::spawn(move || {
+        finish(export().and_then(|(dataset, test)| {
+            let model = train_job(&dataset, &base, epochs, image_size)?;
+            Ok(Some(complete_training(model, &test)?))
+        }));
+    });
     Ok(())
 }
 
-fn install() -> Result<Option<PathBuf>, String> {
+fn install() -> Result<(), String> {
     let venv = venv_dir()?;
     let python = venv_python(&venv);
     if !python.is_file() {
-        set_stage("venv", "Creating the Python environment...");
+        set_stage("venv", "Creating the Python environment...")?;
         let system = system_python()?;
         let mut command = Command::new(&system[0]);
         command.args(&system[1..]).arg("-m").arg("venv").arg(&venv);
         run(command, "Python")?;
     }
-    set_stage("pip", "Preparing pip...");
+    set_stage("pip", "Preparing pip...")?;
     let pip = pip_command(&python, &["-m", "pip", "install", "--upgrade", "pip"]);
     run(pip, "pip")?;
     set_stage(
         "packages",
         "Downloading PyTorch and Ultralytics. The first setup is about 1 GB.",
-    );
+    )?;
     let mut install = pip_command(
         &python,
         &[
@@ -226,19 +268,15 @@ fn install() -> Result<Option<PathBuf>, String> {
         .env("NO_COLOR", "1");
     run(install, "pip")?;
     fs::write(venv.join(MARKER), b"ok").map_err(|e| format!("Couldn't finish setup. {e}"))?;
-    Ok(None)
+    Ok(())
 }
 
-fn train_job(
-    dataset: &Path,
-    base: &str,
-    epochs: u32,
-    image_size: u32,
-) -> Result<Option<PathBuf>, String> {
+fn train_job(dataset: &Path, base: &str, epochs: u32, image_size: u32) -> Result<PathBuf, String> {
     let venv = venv_dir()?;
     let yolo = venv_bin(&venv, "yolo");
     let runs = dataset.join("runs");
-    set_stage("train", "Training the model...");
+    let run_name = format!("train-{}", uuid::Uuid::new_v4());
+    set_stage("train", "Training the model...")?;
     let mut command = Command::new(&yolo);
     command
         .current_dir(dataset)
@@ -249,17 +287,14 @@ fn train_job(
         .arg(format!("imgsz={image_size}"))
         .arg(format!("epochs={epochs}"))
         .arg(format!("project={}", runs.display()))
-        .arg("name=train")
-        .arg("exist_ok=True");
+        .arg(format!("name={run_name}"));
     run(command, "Training")?;
-    let best = runs.join("train").join("weights").join("best.pt");
+    let best = runs.join(run_name).join("weights").join("best.pt");
     if !best.is_file() {
         return Err("Training finished without best.pt: check the log below.".into());
     }
-    set_stage("export", "Exporting the ONNX model...");
+    set_stage("export", "Exporting the ONNX model...")?;
     let onnx = best.with_extension("onnx");
-    // A previous run leaves best.onnx next to the new best.pt.
-    let _ = fs::remove_file(&onnx);
     let mut export = Command::new(&yolo);
     export
         .current_dir(dataset)
@@ -272,7 +307,27 @@ fn train_job(
     if !onnx.is_file() {
         return Err("The export finished without best.onnx: check the log below.".into());
     }
-    Ok(Some(onnx))
+    Ok(onnx)
+}
+
+fn complete_training(model: PathBuf, test: &TrainingTest) -> Result<TrainingResult, String> {
+    set_stage("test", "Testing the model on held-out examples...")?;
+    let (report, test_error) = match test.evaluate(&model) {
+        Ok(report) => (Some(report), None),
+        Err(error) => (None, Some(error)),
+    };
+    set_stage("install", "Installing the model in Blockwork...")?;
+    let (installed_model, completion_error) = match test.install(&model, report.as_ref()) {
+        Ok(name) => (Some(name), None),
+        Err(error) => (None, Some(error)),
+    };
+    Ok(TrainingResult {
+        model,
+        report,
+        installed_model,
+        test_error,
+        completion_error,
+    })
 }
 
 /// pip hides its bar when stdout is a pipe. On Linux `script` gives it a
@@ -458,17 +513,21 @@ fn push_log(line: &str) {
     }
 }
 
-fn set_stage(stage: &str, message: &str) {
+fn set_stage(stage: &str, message: &str) -> Result<(), String> {
     if let Some(job) = job_lock().as_mut() {
+        if job.cancelled {
+            return Err("Training was stopped.".into());
+        }
         job.stage = stage.to_owned();
         job.message = message.to_owned();
         job.detail = None;
         job.progress = None;
         job.last_epoch = None;
     }
+    Ok(())
 }
 
-fn start(stage: &str, message: &str) -> Result<(), String> {
+fn start(stage: &str, message: &str, project: Option<PathBuf>) -> Result<(), String> {
     let mut guard = job_lock();
     if guard.as_ref().is_some_and(|job| job.running) {
         return Err("Training is already running.".into());
@@ -477,25 +536,30 @@ fn start(stage: &str, message: &str) -> Result<(), String> {
         stage: stage.to_owned(),
         message: message.to_owned(),
         running: true,
+        project,
         log: Vec::new(),
         ..Job::default()
     });
     Ok(())
 }
 
-fn finish(result: Result<Option<PathBuf>, String>) {
+fn finish(result: Result<Option<TrainingResult>, String>) {
     let mut guard = job_lock();
     let Some(job) = guard.as_mut() else { return };
     job.running = false;
     job.done = true;
     job.child = None;
+    if job.cancelled {
+        job.message = "Training stopped.".into();
+        return;
+    }
     match result {
-        Ok(model) => {
+        Ok(result) => {
             job.stage = "done".into();
             job.progress = Some(1.0);
             job.detail = None;
-            job.model = model;
-            job.message = if job.model.is_some() {
+            job.result = result;
+            job.message = if job.result.is_some() {
                 "Training finished.".into()
             } else {
                 "Training is ready to use.".into()
@@ -503,11 +567,7 @@ fn finish(result: Result<Option<PathBuf>, String>) {
         }
         Err(error) => {
             job.error = Some(error.clone());
-            job.message = if job.cancelled {
-                "Training stopped.".into()
-            } else {
-                error
-            };
+            job.message = error;
         }
     }
 }

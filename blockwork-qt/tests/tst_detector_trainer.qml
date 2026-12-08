@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import com.blockworked.Blockwork 1.0
 
@@ -19,6 +20,10 @@ Item {
         answers: ({
             detector_project: { path: "/fixtures/trainer", labels: ["target"], splits: {}, samples: [scene.example] },
             detector_windows: [scene.windowData],
+            detector_preview_window: {
+                image: Qt.resolvedUrl("../../res/icons/blockwork.png").toString(),
+                width: 512, height: 512
+            },
             detector_export_dataset: { folder: "/fixtures/dataset", images: [6, 2, 2], sessions: [3, 1, 1], negatives: 4, boxes: 6 },
             list_models: [
                 { id: "mc-player-320-v1", installed: false },
@@ -26,7 +31,7 @@ Item {
             ],
             detector_replay: {
                 hits: 1, misses: 1, false_detections: 0, recall: 0.5, precision: 1, median_ms: 12.4, slowest_ms: 30.2,
-                passed: true,
+                passed: false,
                 samples: [{
                     id: "sample", latency_ms: 12.4, false_detections: [],
                     hits: [{ label: "target", x: 10, y: 10, width: 100, height: 100, score: 0.9 }],
@@ -106,6 +111,33 @@ Item {
             compare(page.sampleId, "");
         }
 
+        function test_pick_capture_region_from_preview() {
+            const page = createTemporaryObject(component, scene);
+            tryCompare(page, "sampleId", "sample");
+            const pick = findChild(page, "trainerPickRegion");
+            verify(!pick.visible);
+            page.project = Object.assign({}, page.project, { samples: [] });
+            page.call("detector_windows");
+            verify(pick.visible && pick.enabled);
+            pick.clicked();
+
+            const dialog = findChild(page, "trainerRegionDialog");
+            tryCompare(dialog, "opened", true);
+            const draw = findChild(dialog, "trainerRegionImage");
+            tryVerify(() => draw.visible && draw.width > 10);
+            const accept = dialog.standardButton(Dialog.Ok);
+            verify(!accept.enabled);
+            mouseDrag(draw, draw.width / 4, draw.height / 4, draw.width / 2, draw.height / 2);
+            verify(accept.enabled);
+            accept.clicked();
+            const saved = bridge.calls[bridge.calls.length - 1];
+            compare(saved.command, "detector_set_capture_region");
+            verify(Math.abs(saved.args.region.x - 128) <= 2);
+            verify(Math.abs(saved.args.region.y - 128) <= 2);
+            verify(Math.abs(saved.args.region.width - 256) <= 3);
+            verify(Math.abs(saved.args.region.height - 256) <= 3);
+        }
+
         function test_default_folder_and_review_order() {
             const page = createTemporaryObject(component, scene);
             tryCompare(page, "sampleId", "sample");
@@ -145,7 +177,7 @@ Item {
             verify(!exportButton.enabled);
         }
 
-        function test_replay_shows_results_and_installs_a_passing_model() {
+        function test_replay_shows_results_and_installs_with_low_recall() {
             const page = createTemporaryObject(component, scene);
             tryCompare(page, "sampleId", "sample");
             tryCompare(page, "request", "");
@@ -332,11 +364,9 @@ Item {
                 });
                 start.clicked();
                 tryVerify(() => page.trainingRunning);
-                const exported = bridge.calls.filter(call => call.command === "detector_export_dataset").pop();
-                compare(exported.args, {});
                 const train = bridge.calls.filter(call => call.command === "detector_train_model").pop();
                 compare(train.args, {
-                    dataset: "/fixtures/dataset", base: "yolov8n.pt", epochs: 10, imageSize: 320
+                    base: "yolov8n.pt", epochs: 10, imageSize: 320
                 });
             } finally {
                 bridge.answers = saved;
@@ -397,6 +427,8 @@ Item {
                 remove.clicked();
                 const confirm = findChild(page, "trainerRemoveTraining");
                 tryCompare(confirm, "opened", true);
+                compare(confirm.width, 444);
+                compare(confirm.contentItem.width, confirm.availableWidth);
                 bridge.answers = Object.assign({}, bridge.answers, {
                     detector_training_status: { ready: false, installed: false, venv: "/fixtures/venv", job: null }
                 });
@@ -459,44 +491,49 @@ Item {
         function test_finished_training_can_restart() {
             const saved = bridge.answers;
             try {
-                const doneJob = {
-                    stage: "done", message: "Training finished.", detail: null, progress: 1,
-                    running: false, done: true, cancelled: false, error: null,
-                    model: "/fixtures/best.onnx", log: []
+                const runningJob = {
+                    project: "/fixtures/trainer", stage: "test", message: "Testing the model",
+                    running: true, done: false, progress: null, log: []
                 };
+                const doneJob = Object.assign({}, runningJob, {
+                    stage: "done", running: false, done: true, model: "/fixtures/best.onnx",
+                    installed_model: "Front doors", report: saved.detector_replay
+                });
                 bridge.answers = Object.assign({}, saved, {
-                    detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: doneJob }
+                    detector_training_status: { ready: true, installed: true, job: runningJob }
                 });
                 const page = createTemporaryObject(component, scene);
                 tryCompare(page, "sampleId", "sample");
                 page.project = Object.assign({}, page.project, {
-                    samples: ["a", "b", "c"].map(id => Object.assign({}, scene.example, { id: id, review: "reviewed" }))
+                    samples: ["sample", "b", "c"].map(id => Object.assign({}, scene.example, { id: id, review: "reviewed" }))
                 });
                 page.openTraining();
                 const dialog = findChild(page, "trainerTrainModel");
                 tryCompare(dialog, "opened", true);
-                tryVerify(() => !!page.training && !!page.training.job);
-
-                // An old finished job opens on the settings, not the result.
-                compare(dialog.finished, false);
-                tryCompare(findChild(dialog, "trainerTrainStart"), "visible", true);
-                tryCompare(findChild(dialog, "trainerTrainLast"), "visible", true);
-
-                const runningJob = Object.assign({}, doneJob, {
-                    stage: "train", message: "Training...", detail: "Epoch 1 of 10",
-                    progress: 0.2, running: true, done: false, model: null
-                });
-                bridge.answers = Object.assign({}, bridge.answers, {
-                    detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: runningJob }
-                });
-                findChild(dialog, "trainerTrainEpochs").text = "10";
-                findChild(dialog, "trainerTrainStart").clicked();
                 tryVerify(() => page.trainingRunning);
 
+                const close = findChild(dialog, "trainerTrainingClose");
+                compare(close.text, "Run in background");
+                close.clicked();
+                tryCompare(dialog, "visible", false);
                 bridge.answers = Object.assign({}, bridge.answers, {
-                    detector_training_status: { ready: true, installed: true, venv: "/fixtures/venv", job: doneJob }
+                    detector_training_status: { ready: true, installed: true, job: doneJob }
                 });
-                tryVerify(() => dialog.finished, 4000);
+                tryVerify(() => !page.trainingRunning);
+                page.openTraining();
+                tryCompare(dialog, "opened", true);
+                compare(dialog.installedName, "Front doors");
+                compare(dialog.finished, true);
+                verify(findChild(dialog, "trainerTrainingResult").visible);
+                verify(findChild(dialog, "trainerTrainTest").visible);
+
+                close.clicked();
+                page.openTraining();
+                tryCompare(dialog, "opened", true);
+                tryCompare(findChild(dialog, "trainerTrainStart"), "visible", true);
+                findChild(dialog, "trainerTrainLast").clicked();
+                compare(dialog.finished, true);
+
                 const trains = bridge.calls.filter(call => call.command === "detector_train_model").length;
                 findChild(dialog, "trainerTrainAgain").clicked();
                 compare(dialog.finished, false);

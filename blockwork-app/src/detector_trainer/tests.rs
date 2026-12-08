@@ -128,6 +128,47 @@ fn dispatch_capture(
     handle_shortcut(&backend.state, &backend.app, signal.0, signal.1, signal.2)
 }
 
+#[test]
+fn capture_region_survives_reopening_and_crops_frames() {
+    let root = TempProject::new();
+    let mut project = Project::create(&root.0, vec!["target".into()]).unwrap();
+    let region = Some(Rect {
+        x: 2.0,
+        y: 2.0,
+        width: 2.0,
+        height: 2.0,
+    });
+    project.set_capture_region(region).unwrap();
+    let mut project = Project::open(&root.0).unwrap();
+    assert_eq!(project.capture_region(), region);
+
+    let source = Fixture::default();
+    let window = window("selected");
+    let shot = source.capture(&window.window_ref()).unwrap();
+    let larger = Rect {
+        width: 8.0,
+        ..region.unwrap()
+    };
+    assert!(crop_capture(source.capture(&window.window_ref()).unwrap(), Some(larger)).is_err());
+    let shot = crop_capture(shot, project.capture_region()).unwrap();
+    assert_eq!(shot.origin, (-78.0, 14.0));
+    assert_eq!(shot.scale, 1.5);
+    assert_eq!(
+        (shot.image.width, shot.image.height, shot.image.pixel(0, 0)),
+        (3, 3, [0, 0, 0])
+    );
+    let sample = Sample::new(session(0), &shot, Utc::now(), false);
+    project
+        .save_example(sample, &shot.image.to_png().unwrap())
+        .unwrap();
+    assert!(
+        project
+            .set_capture_region(None)
+            .unwrap_err()
+            .contains("already has captures")
+    );
+}
+
 #[tokio::test]
 async fn shortcuts_save_only_the_armed_window_and_reopen_reviewed_project() {
     let root = TempProject::new();
@@ -626,8 +667,79 @@ impl Models for FixtureModels {
     }
 }
 
+#[test]
+fn trained_detector_installs_with_low_precision_and_gets_a_unique_model_name() {
+    let root = TempProject::new();
+    let folder = root.0.join("project");
+    fs::create_dir_all(&folder).unwrap();
+    let mut project = Project::create(&folder, vec!["door".into()]).unwrap();
+    // The newest two examples make up the held-out tenth.
+    for index in 0..19 {
+        add(
+            &mut project,
+            &session(index),
+            10,
+            false,
+            Review::Reviewed,
+            vec![door()],
+        );
+    }
+    add(
+        &mut project,
+        &session(19),
+        100,
+        true,
+        Review::Reviewed,
+        vec![],
+    );
+    project.assign_splits().unwrap();
+
+    let models = root.0.join("models");
+    let test = TrainingTest {
+        cases: test_cases(&project).unwrap(),
+        labels: project.labels().to_vec(),
+        name: "Front doors".into(),
+        region: Some(Rect {
+            x: 16.0,
+            y: 20.0,
+            width: 320.0,
+            height: 200.0,
+        }),
+        models: Arc::new(FixtureModels(models.clone())),
+    };
+    let failing = root.0.join("fixture.onnx");
+    fixture_onnx(&failing);
+    let report = test.evaluate(&failing).unwrap();
+    assert_eq!(report.samples.len(), 2);
+    assert!(!report.passed);
+    fs::create_dir(&models).unwrap();
+    fs::write(models.join("Front doors.onnx"), b"original").unwrap();
+    assert_eq!(
+        test.install(&failing, Some(&report)).unwrap(),
+        "Front doors 2"
+    );
+    assert_eq!(
+        fs::read(models.join("Front doors.onnx")).unwrap(),
+        b"original"
+    );
+    assert_eq!(
+        fs::read(models.join("Front doors 2.onnx")).unwrap(),
+        fs::read(&failing).unwrap()
+    );
+    let about: Value =
+        serde_json::from_slice(&fs::read(models.join("Front doors 2.json")).unwrap()).unwrap();
+    assert_eq!(about["replay"]["precision"], json!(report.precision));
+
+    // A test that couldn't finish still allows installing a loadable model.
+    assert_eq!(test.install(&failing, None).unwrap(), "Front doors 3");
+    let about: Value =
+        serde_json::from_slice(&fs::read(models.join("Front doors 3.json")).unwrap()).unwrap();
+    assert!(about["replay"].is_null());
+    assert_eq!(about["capture_region"], json!(test.region));
+}
+
 #[tokio::test]
-async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
+async fn replay_scores_the_test_split_and_installs_regardless_of_score() {
     let root = TempProject::new();
     let folder = root.0.join("project");
     let models = root.0.join("models");
@@ -727,12 +839,6 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
         json!({ "label": "door", "x": 10.0, "y": 5.0, "width": 20.0, "height": 10.0, "score": 0.8999999761581421 })
     );
     assert!(hit["latency_ms"].as_f64().unwrap() > 0.0);
-    let failing = backend
-        .dispatch("detector_install_model", json!({ "name": "doors" }))
-        .await
-        .unwrap_err();
-    assert!(failing.contains("passing result"), "{failing}");
-
     // A higher bar hides every box, so both doors are missed.
     let strict = call(
         &backend,
@@ -742,6 +848,18 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
     .await;
     assert_eq!((&strict["hits"], &strict["misses"]), (&json!(0), &json!(2)));
     assert_eq!(strict["precision"], Value::Null);
+    assert_eq!(before, (tree(&folder), tree(&models), tree(&dataset)));
+    let id = call(
+        &backend,
+        "detector_install_model",
+        json!({ "name": "strict doors" }),
+    )
+    .await;
+    assert_eq!(id, "strict doors");
+    assert_eq!(
+        fs::read(models.join("strict doors.onnx")).unwrap(),
+        fs::read(&onnx).unwrap()
+    );
 
     let report = call(
         &backend,
@@ -761,7 +879,7 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
         (&report["recall"], &report["passed"]),
         (&json!(1.0), &json!(true))
     );
-    assert_eq!(before, (tree(&folder), tree(&models), tree(&dataset)));
+    assert_eq!((before.0, before.2), (tree(&folder), tree(&dataset)));
     assert!(!backend.state.lock().unwrap().trainer.busy);
 
     for (name, error) in [
@@ -793,7 +911,7 @@ async fn replay_scores_the_test_split_and_installs_only_a_passing_model() {
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(files.len(), 3, "{files:?}");
+    assert_eq!(files.len(), 5, "{files:?}");
 
     // Installed models replay by name, and a changed file can't be installed.
     let by_name = call(

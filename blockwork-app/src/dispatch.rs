@@ -158,6 +158,23 @@ impl Backend {
                     .await
                     .map_err(|e| e.to_string())?
             }
+            "detector_preview_window" => {
+                let window: String = arg(&args, "windowId")?;
+                let state = self.state.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::preview_window(&state, &window)
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            "detector_set_capture_region" => {
+                detector_trainer::set_capture_region(
+                    &self.state,
+                    &self.app,
+                    arg(&args, "region")?,
+                )?;
+                Ok(Value::Null)
+            }
             "detector_arm" => {
                 let window: String = arg(&args, "windowId")?;
                 let backend = self.clone();
@@ -227,11 +244,15 @@ impl Backend {
             }
             "detector_training_remove" => Ok(json!(trainer_training::remove()?)),
             "detector_train_model" => {
-                let dataset: std::path::PathBuf = arg(&args, "dataset")?;
                 let base: String = arg(&args, "base")?;
                 let epochs: u32 = arg(&args, "epochs")?;
                 let image_size: u32 = arg(&args, "imageSize")?;
-                trainer_training::train(&dataset, &base, epochs, image_size)?;
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    detector_trainer::train(&backend.state, &backend.app, base, epochs, image_size)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
                 Ok(Value::Null)
             }
             "detector_review_sample" => {

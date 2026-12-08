@@ -120,24 +120,30 @@ AppDialog {
         onActivated: index => changedTo(values[index])
     }
 
-    Column {
-        width: 470; spacing: 16
+    preferredWidth: 514
+    contentItem: Column {
+        spacing: 16
 
         // The four ways to set it, as separate buttons; the chosen one fills in.
         Row {
+            id: modes
+            width: parent.width
             spacing: 8
             Repeater {
                 model: root.modes
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool on: root.mode === modelData.id
-                    width: (470 - 3 * 8) / root.modes.length; height: 38; radius: 8
+                    width: Math.max(0, (modes.width + modes.spacing) / root.modes.length - modes.spacing)
+                    height: 38; radius: 8
                     color: on ? Theme.accent : modeMouse.containsMouse ? Theme.hover : Theme.panelRaised
                     border.color: on ? Theme.accentHover : modeMouse.containsMouse ? Theme.accent : Theme.border
                     Behavior on color { enabled: Motion.enabled; ColorAnimation { duration: Motion.quick } }
                     Behavior on border.color { enabled: Motion.enabled; ColorAnimation { duration: Motion.quick } }
                     Text {
-                        anchors.centerIn: parent; text: modelData.label
+                        anchors.fill: parent; leftPadding: 4; rightPadding: 4
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        text: modelData.label; elide: Text.ElideRight
                         color: on ? "white" : Theme.text; font.pixelSize: 13; font.weight: on ? Font.DemiBold : Font.Normal
                     }
                     MouseArea {
@@ -210,6 +216,8 @@ AppDialog {
                     visible: root.mode === "repeat" || root.mode === "daily"; width: parent.width; spacing: 8
                     SectionLabel { text: qsTr("On these days") }
                     Row {
+                        id: weekdays
+                        width: parent.width
                         spacing: 6
                         Repeater {
                             // Sunday first.
@@ -217,7 +225,8 @@ AppDialog {
                             delegate: Rectangle {
                                 required property int modelData
                                 readonly property bool on: root.days[modelData]
-                                width: 52; height: 34; radius: 17
+                                width: Math.max(0, Math.min(52, (weekdays.width - 6 * weekdays.spacing) / 7))
+                                height: 34; radius: 17
                                 color: on ? Theme.accent : dayMouse.containsMouse ? Theme.hover : Theme.field
                                 border.color: on ? Theme.accentHover : Theme.border
                                 Behavior on color { enabled: Motion.enabled; ColorAnimation { duration: Motion.quick } }

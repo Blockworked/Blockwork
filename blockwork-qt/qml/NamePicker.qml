@@ -55,9 +55,9 @@ AppDialog {
         });
     }
     onClosed: { selection = null; requestSerial++; }
-    Column {
-        width: 400; spacing: 12
-        Text { visible: !root.creating && root.scopeText.length > 0; text: root.scopeText; color: Theme.textDim; font.pixelSize: 13 }
+    contentItem: Column {
+        spacing: 12
+        Text { visible: !root.creating && root.scopeText.length > 0; width: parent.width; wrapMode: Text.Wrap; text: root.scopeText; color: Theme.textDim; font.pixelSize: 13 }
         StitchTextField {
             id: search; objectName: "namePickerSearch"; width: parent.width; visible: !root.creating
             placeholderText: qsTr("Search names")
