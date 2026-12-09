@@ -50,7 +50,7 @@ pub(crate) fn key_capture_event(
     app: &AppHandle,
     keys: Vec<(String, String)>,
 ) -> Result<(), String> {
-    use blockwork_core::input::key_names::{format_key_combo, match_key};
+    use blockwork_core::input::key_names::match_key;
     let mut combo: Vec<blockwork_core::input::types::MacroKey> = Vec::new();
     for (code, key) in &keys {
         let parsed = blockwork_core::key_mapping::web_code_to_macro_key(code)
@@ -61,6 +61,20 @@ pub(crate) fn key_capture_event(
             combo.push(mk);
         }
     }
+    apply_key_capture_combo(state, app, combo)
+}
+
+/// Writes a captured combo into the slot the capture is for. The UI capture
+/// calls this with the keys Qt saw; the key-capture watcher
+/// (`watch::key_capture`) calls it with modifiers the global hook saw,
+/// for taps Qt's window never hears the release of (a lone Super on
+/// Windows). Whichever lands first takes the capture; the other no-ops.
+pub(crate) fn apply_key_capture_combo(
+    state: &SharedState,
+    app: &AppHandle,
+    combo: Vec<blockwork_core::input::types::MacroKey>,
+) -> Result<(), String> {
+    use blockwork_core::input::key_names::format_key_combo;
     if combo.is_empty() {
         return Ok(());
     }

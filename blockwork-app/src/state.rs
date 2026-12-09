@@ -476,7 +476,12 @@ fn library_entry(mac: &Macro) -> LibraryEntryDto {
 }
 
 pub(crate) fn emit_state_updated(app: &AppHandle, s: &AppState) {
-    blockwork_core::recording::set_hotkeys_suspended(s.combo_capture.is_some());
+    // Both pickers are capturing: no bound hotkey or block/remap rule may
+    // take a key the user is trying to record (and a rule taking it would
+    // keep it from the picker's window entirely).
+    blockwork_core::recording::set_hotkeys_suspended(
+        s.combo_capture.is_some() || s.key_capture.is_some(),
+    );
     crate::watch::key_rules::refresh(s);
     crate::watch::tray::refresh(app, s);
     let dto = build_state_dto(s);

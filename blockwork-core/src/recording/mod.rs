@@ -281,6 +281,19 @@ pub fn arm_pending_record_start(mods_mask: u8, trigger_key: MacroKey) {
     }
 }
 
+/// Like `arm_pending_record_start`, for a modifier-only tap that fired on
+/// its release: the trigger key is already up, so only the combo's other
+/// modifiers (if any) still have to release before recording starts.
+fn arm_pending_record_start_released(mods_mask: u8, trigger_key: MacroKey) {
+    arm_pending_record_start(mods_mask, trigger_key.clone());
+    if let Ok(mut g) = PENDING_RECORD_START.get_or_init(|| Mutex::new(None)).lock()
+        && let Some(pending) = g.as_mut()
+        && pending.trigger_key == trigger_key
+    {
+        pending.trigger_released = true;
+    }
+}
+
 /// Called on every KeyRelease (all platforms) to check whether an armed
 /// `StartRecordingImmediate` combo has now been fully released.
 fn check_pending_record_start(key: &MacroKey, held_mods: u8) {
@@ -353,11 +366,21 @@ pub fn set_trainer_capture_generation(generation: u64) {
 
 pub fn set_hotkeys_suspended(suspended: bool) {
     HOTKEYS_SUSPENDED.store(suspended, Ordering::Relaxed);
+    if suspended {
+        // A tap pressed before suspension must not fire on its release
+        // while a picker owns the keys.
+        if let Ok(mut tap) = modifier_tap().lock() {
+            tap.clear();
+        }
+    }
 }
 
 pub fn update_hotkey_table(bindings: Vec<HotkeyBinding>) {
     // Matching happens in start_grab_thread's capture callback rather than via
     // OS-level hotkey registration, since StopRecording must only fire while recording.
+    if let Ok(mut tap) = modifier_tap().lock() {
+        tap.clear();
+    }
     let table = HOTKEY_TABLE.get_or_init(|| RwLock::new(vec![]));
     if let Ok(mut t) = table.write() {
         *t = bindings;
@@ -590,6 +613,17 @@ fn elapsed_since_session_start(ts: CaptureTimestamp) -> Duration {
     }
 }
 
+/// Whether a binding may fire through the ordinary hotkey paths (as opposed
+/// to StopRecording, which only fires while recording, and trainer captures,
+/// which need a live trainer generation).
+fn hotkey_binding_active(binding: &HotkeyBinding, trainer_generation: u64) -> bool {
+    !matches!(binding.action, HotkeyAction::StopRecording)
+        && !(matches!(
+            binding.action,
+            HotkeyAction::CaptureExample | HotkeyAction::CaptureNegative
+        ) && trainer_generation == 0)
+}
+
 fn check_hotkey(mods: u8, key_name: &str, trainer_generation: u64) -> Option<HotkeyAction> {
     if HOTKEYS_SUSPENDED.load(Ordering::Relaxed) {
         return None;
@@ -600,12 +634,7 @@ fn check_hotkey(mods: u8, key_name: &str, trainer_generation: u64) -> Option<Hot
             // StopRecording is handled directly in start_grab_thread's
             // RECORDING_ACTIVE branch; skip it here or its unmodified key would
             // be swallowed system-wide whenever the app is running.
-            if matches!(binding.action, HotkeyAction::StopRecording)
-                || (matches!(
-                    binding.action,
-                    HotkeyAction::CaptureExample | HotkeyAction::CaptureNegative
-                ) && trainer_generation == 0)
-            {
+            if !hotkey_binding_active(binding, trainer_generation) {
                 continue;
             }
             if binding.combo.modifiers == mods
@@ -618,6 +647,113 @@ fn check_hotkey(mods: u8, key_name: &str, trainer_generation: u64) -> Option<Hot
     None
 }
 
+/// The action a modifier-only binding asks for at these held modifier bits:
+/// the binding's key names one of the modifiers it requires, so whichever
+/// modifier completes the set matches it, in any press order. Which side of
+/// the keyboard the key is on is deliberately ignored: capture canonicalizes
+/// sides (a right-Ctrl tap is stored as `LeftControl`), and the backends
+/// don't report which side Meta is on at all. Pure, so the matching rules can
+/// be tested without a hook.
+fn modifier_only_action(
+    bindings: &[HotkeyBinding],
+    mods: u8,
+    trainer_generation: u64,
+) -> Option<HotkeyAction> {
+    if HOTKEYS_SUSPENDED.load(Ordering::Relaxed) || mods == 0 {
+        return None;
+    }
+    bindings
+        .iter()
+        .find(|binding| {
+            hotkey_binding_active(binding, trainer_generation)
+                && binding.combo.modifiers == mods
+                && crate::hotkey_types::modifier_bit_for_key_name(&binding.combo.key) != 0
+        })
+        .map(|binding| binding.action.clone())
+}
+
+fn check_modifier_hotkey(mods: u8, trainer_generation: u64) -> Option<HotkeyAction> {
+    let table = HOTKEY_TABLE.get_or_init(|| RwLock::new(vec![]));
+    let bindings = table.try_read().ok()?;
+    modifier_only_action(&bindings, mods, trainer_generation)
+}
+
+/// A modifier-only (``tap'') binding in progress: modifiers pressed and not
+/// yet released, and the binding the currently held bits complete, if any.
+///
+/// Firing is deferred to the release that ends the tap, not the press that
+/// completes the bits: on the press, a lone Super is indistinguishable from
+/// the start of a Super+<key> chord (or an OS shortcut), and firing then
+/// would swallow the Super that chord needs. The press therefore reaches the
+/// focused app as usual; any non-modifier joining the gesture cancels the
+/// candidate, and releasing a modifier with modifiers alone still down fires
+/// it (swallowing that release, best-effort, so the OS doesn't also act on
+/// the tap). Key repeats of a held modifier just re-press the same
+/// normalized key and can't re-fire it.
+#[derive(Default)]
+struct ModifierTapTracker {
+    /// Normalized keys of the current gesture, modifiers and others.
+    keys: Vec<MacroKey>,
+    /// The binding the held bits completed at the latest modifier press,
+    /// with those bits. A later press recomputes it (extra modifiers can
+    /// cancel it by changing the bits), a non-modifier press cancels it.
+    candidate: Option<(HotkeyAction, u8)>,
+}
+
+impl ModifierTapTracker {
+    fn clear(&mut self) {
+        self.keys.clear();
+        self.candidate = None;
+    }
+
+    fn press(&mut self, key: &MacroKey, candidate: Option<HotkeyAction>, mods: u8) {
+        let key = crate::input::key_names::match_key(key);
+        let is_modifier = key.is_modifier();
+        if !self.keys.contains(&key) {
+            self.keys.push(key);
+        }
+        self.candidate = if is_modifier {
+            candidate.map(|action| (action, mods))
+        } else {
+            None
+        };
+    }
+
+    /// On the release that ends a modifier-only tap, the action to fire.
+    fn release(&mut self, key: &MacroKey) -> Option<(HotkeyAction, u8)> {
+        let key = crate::input::key_names::match_key(key);
+        let pure_modifiers = self.keys.iter().all(|k| k.is_modifier());
+        if pure_modifiers && self.keys.contains(&key) {
+            if let Some(candidate) = self.candidate.take() {
+                self.clear();
+                return Some(candidate);
+            }
+        }
+        self.keys.retain(|k| k != &key);
+        if self.keys.is_empty() {
+            self.candidate = None;
+        }
+        None
+    }
+}
+
+static MODIFIER_TAP: OnceLock<Mutex<ModifierTapTracker>> = OnceLock::new();
+
+fn modifier_tap() -> &'static Mutex<ModifierTapTracker> {
+    MODIFIER_TAP.get_or_init(|| Mutex::new(ModifierTapTracker::default()))
+}
+
+fn stop_key_of(bindings: &[HotkeyBinding]) -> Option<String> {
+    bindings
+        .iter()
+        .find(|b| matches!(b.action, HotkeyAction::StopRecording))
+        // A modifier can never be the stop key: pressing it mid-recording
+        // (e.g. Shift for a capital) stopping the recording would be a trap,
+        // and capture no longer offers modifier-only stop keys.
+        .filter(|b| crate::hotkey_types::modifier_bit_for_key_name(&b.combo.key) == 0)
+        .map(|b| b.combo.key.clone())
+}
+
 /// Looks up the configured `StopRecording` binding's key name, if any. It's
 /// always combo-less (enforced at capture time), so matching only compares the key.
 fn stop_recording_key() -> Option<String> {
@@ -625,12 +761,10 @@ fn stop_recording_key() -> Option<String> {
         return None;
     }
     let table = HOTKEY_TABLE.get_or_init(|| RwLock::new(vec![]));
-    table.try_read().ok().and_then(|bindings| {
-        bindings
-            .iter()
-            .find(|b| matches!(b.action, HotkeyAction::StopRecording))
-            .map(|b| b.combo.key.clone())
-    })
+    table
+        .try_read()
+        .ok()
+        .and_then(|bindings| stop_key_of(&bindings))
 }
 
 /// Builds the same capture callback `start_grab_thread()` installs on the
@@ -688,6 +822,11 @@ pub fn build_capture_callback()
         }
 
         if RECORDING_ACTIVE.load(Ordering::Relaxed) {
+            // A tap begun before recording started must not fire on a
+            // release that is now being recorded.
+            if let Ok(mut tap) = modifier_tap().lock() {
+                tap.clear();
+            }
             // The configured (combo-less) StopRecording key stops recording.
             // Escape has no special status - it's just the shipped default binding.
             if let CaptureEvent::KeyPress(key) = &event {
@@ -785,29 +924,85 @@ pub fn build_capture_callback()
 
         // Hotkey detection (only when not recording), against the physical
         // keys the backend reports - no OS-level hotkey registration involved.
-        if let CaptureEvent::KeyPress(key) = &event
-            && !key.is_modifier()
-            && let Some(name) = key.hotkey_name()
-        {
+        // A plain key completes a binding by name, as before. A modifier
+        // press only *arms* a modifier-only binding (see ModifierTapTracker):
+        // it fires on its release if no other key joined the gesture.
+        if let CaptureEvent::KeyPress(key) = &event {
             let mods = HELD_MODS.load(Ordering::Relaxed);
             let generation = TRAINER_GENERATION.load(Ordering::Acquire);
-            if let Some(action) = check_hotkey(mods, &name, generation) {
+            if key.is_modifier() {
+                let candidate = check_modifier_hotkey(mods, generation);
+                if let Ok(mut tap) = modifier_tap().lock() {
+                    tap.press(key, candidate, mods);
+                }
+            } else {
+                if let Ok(mut tap) = modifier_tap().lock() {
+                    tap.press(key, None, mods);
+                }
+                if let Some(action) = key
+                    .hotkey_name()
+                    .and_then(|name| check_hotkey(mods, &name, generation))
+                {
+                    backend::note_hotkey_matched();
+                    match action {
+                        HotkeyAction::CaptureExample | HotkeyAction::CaptureNegative => {
+                            push_queue_signal(QueueSignal::TrainerCapture {
+                                negative: action == HotkeyAction::CaptureNegative,
+                                generation,
+                                pressed: Instant::now(),
+                            });
+                        }
+                        HotkeyAction::StartRecordingImmediate => {
+                            arm_pending_record_start(mods, key.clone())
+                        }
+                        _ => push_queue_signal(QueueSignal::Hotkey(action)),
+                    }
+                    // Swallow the trigger so the combo doesn't also reach
+                    // whatever has focus; backends suppress the key-up too.
+                    return CaptureDecision::Suppress;
+                }
+            }
+        }
+
+        if let CaptureEvent::KeyRelease(key) = &event {
+            let fired = if HOTKEYS_SUSPENDED.load(Ordering::Relaxed) {
+                if let Ok(mut tap) = modifier_tap().lock() {
+                    tap.clear();
+                }
+                None
+            } else {
+                modifier_tap()
+                    .lock()
+                    .ok()
+                    .and_then(|mut tap| tap.release(key))
+            };
+            if let Some((action, mods)) = fired {
                 backend::note_hotkey_matched();
                 match action {
                     HotkeyAction::CaptureExample | HotkeyAction::CaptureNegative => {
                         push_queue_signal(QueueSignal::TrainerCapture {
                             negative: action == HotkeyAction::CaptureNegative,
-                            generation,
+                            generation: TRAINER_GENERATION.load(Ordering::Acquire),
                             pressed: Instant::now(),
                         });
                     }
                     HotkeyAction::StartRecordingImmediate => {
-                        arm_pending_record_start(mods, key.clone())
+                        if HELD_MODS.load(Ordering::Relaxed) & mods == 0 {
+                            // The whole combo is already up: start now (the
+                            // pending-start check only runs on a release).
+                            push_queue_signal(QueueSignal::Hotkey(
+                                HotkeyAction::StartRecordingImmediate,
+                            ));
+                        } else {
+                            arm_pending_record_start_released(mods, key.clone());
+                        }
                     }
                     _ => push_queue_signal(QueueSignal::Hotkey(action)),
                 }
-                // Swallow the trigger so the combo doesn't also reach
-                // whatever has focus; backends suppress the key-up too.
+                // Swallow the release that completed the tap, so the OS
+                // doesn't also act on it (e.g. opening the Start menu for a
+                // lone Super). The press already reached the focused app;
+                // that is the unavoidable cost of telling a tap from a chord.
                 return CaptureDecision::Suppress;
             }
         }
@@ -926,6 +1121,119 @@ fn capture_event_to_instruction(
 mod tests {
     use super::*;
     use crate::hotkey_types::{MOD_CTRL, MOD_SHIFT};
+
+    #[test]
+    fn lone_modifier_bindings_match_the_held_bits() {
+        use crate::hotkey_types::{HotkeyBinding, KeyCombo, MOD_META};
+        set_hotkeys_suspended(false);
+        let meta_tap = HotkeyBinding {
+            action: HotkeyAction::RunMacro,
+            combo: KeyCombo {
+                modifiers: MOD_META,
+                key: "MetaLeft".into(),
+            },
+        };
+        let meta_t = HotkeyBinding {
+            action: HotkeyAction::Undo,
+            combo: KeyCombo {
+                modifiers: MOD_META,
+                key: "KeyT".into(),
+            },
+        };
+        let bindings = vec![meta_t, meta_tap];
+        // A lone Super press (only the Meta bit held) matches the tap, and
+        // nothing else matches it: no bits held, extra bits, or a plain key.
+        assert_eq!(
+            modifier_only_action(&bindings, MOD_META, 0),
+            Some(HotkeyAction::RunMacro)
+        );
+        assert_eq!(modifier_only_action(&bindings, 0, 0), None);
+        assert_eq!(
+            modifier_only_action(&bindings, MOD_META | MOD_CTRL, 0),
+            None
+        );
+        set_hotkeys_suspended(true);
+        assert_eq!(modifier_only_action(&bindings, MOD_META, 0), None);
+        set_hotkeys_suspended(false);
+    }
+
+    #[test]
+    fn modifier_tap_fires_on_release_not_on_press_or_chord() {
+        use crate::hotkey_types::MOD_META;
+        let mut tap = ModifierTapTracker::default();
+        // Lone Super: press arms, release fires once with the press-time bits.
+        tap.press(&MacroKey::Meta, Some(HotkeyAction::RunMacro), MOD_META);
+        assert_eq!(
+            tap.release(&MacroKey::Meta),
+            Some((HotkeyAction::RunMacro, MOD_META))
+        );
+        // A release with nothing armed does not fire again.
+        assert_eq!(tap.release(&MacroKey::Meta), None);
+
+        // Super then a letter is a chord: the letter cancels the candidate,
+        // neither release fires, and a fresh tap afterwards still works.
+        tap.press(&MacroKey::Meta, Some(HotkeyAction::RunMacro), MOD_META);
+        tap.press(&MacroKey::Unicode('t'), None, MOD_META);
+        assert_eq!(tap.release(&MacroKey::Unicode('t')), None);
+        assert_eq!(tap.release(&MacroKey::Meta), None);
+        tap.press(&MacroKey::Meta, Some(HotkeyAction::RunMacro), MOD_META);
+        assert_eq!(
+            tap.release(&MacroKey::Meta),
+            Some((HotkeyAction::RunMacro, MOD_META))
+        );
+
+        // An extra modifier whose bits complete no binding cancels a lone
+        // candidate; releasing it does not resurrect the lone tap.
+        tap.press(&MacroKey::Meta, Some(HotkeyAction::RunMacro), MOD_META);
+        tap.press(&MacroKey::LControl, None, MOD_META | MOD_CTRL);
+        assert_eq!(tap.release(&MacroKey::LControl), None);
+        assert_eq!(tap.release(&MacroKey::Meta), None);
+
+        // A chord tap: the press that completes the bits arms it, and the
+        // first release (either modifier) fires it.
+        tap.press(&MacroKey::LControl, None, MOD_CTRL);
+        tap.press(
+            &MacroKey::Meta,
+            Some(HotkeyAction::Undo),
+            MOD_CTRL | MOD_META,
+        );
+        assert_eq!(
+            tap.release(&MacroKey::Meta),
+            Some((HotkeyAction::Undo, MOD_CTRL | MOD_META))
+        );
+        assert_eq!(tap.release(&MacroKey::LControl), None);
+
+        // Key repeats of a held modifier stay one press; holding a letter
+        // through a Super press makes the Super release a chord release.
+        tap.press(&MacroKey::Meta, Some(HotkeyAction::RunMacro), MOD_META);
+        tap.press(&MacroKey::Meta, Some(HotkeyAction::RunMacro), MOD_META);
+        assert_eq!(
+            tap.release(&MacroKey::Meta),
+            Some((HotkeyAction::RunMacro, MOD_META))
+        );
+        tap.press(&MacroKey::Unicode('t'), None, 0);
+        tap.press(&MacroKey::Meta, Some(HotkeyAction::RunMacro), MOD_META);
+        assert_eq!(tap.release(&MacroKey::Meta), None);
+        assert_eq!(tap.release(&MacroKey::Unicode('t')), None);
+    }
+
+    #[test]
+    fn a_modifier_stop_key_is_never_the_stop_key() {
+        use crate::hotkey_types::{HotkeyBinding, KeyCombo};
+        let stop = |key: &str| {
+            vec![HotkeyBinding {
+                action: HotkeyAction::StopRecording,
+                combo: KeyCombo {
+                    modifiers: 0,
+                    key: key.into(),
+                },
+            }]
+        };
+        assert_eq!(stop_key_of(&stop("Escape")).unwrap(), "Escape");
+        assert_eq!(stop_key_of(&stop("MetaLeft")), None);
+        assert_eq!(stop_key_of(&stop("LeftShift")), None);
+        assert_eq!(stop_key_of(&[]), None);
+    }
 
     #[test]
     fn releasing_one_shift_keeps_the_other_in_hotkey_state() {

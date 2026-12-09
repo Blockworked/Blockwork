@@ -12,6 +12,7 @@ pub(crate) mod clipboard;
 pub(crate) mod controllers;
 pub(crate) mod file;
 pub(crate) mod key;
+pub(crate) mod key_capture;
 pub(crate) mod key_rules;
 pub(crate) mod mouse;
 pub(crate) mod native_ui;

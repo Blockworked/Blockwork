@@ -11,19 +11,36 @@ pub struct KeyCombo {
     pub key: String,
 }
 
+/// The modifier bit a stored key name stands for, or 0 for a plain key. A
+/// modifier-only combo stores the modifier as its key (`Meta` with key
+/// `MetaLeft`), so this is how those are recognized.
+pub fn modifier_bit_for_key_name(name: &str) -> u8 {
+    match name {
+        "LeftControl" | "RightControl" | "Control" => MOD_CTRL,
+        "LeftShift" | "RightShift" | "Shift" => MOD_SHIFT,
+        "Alt" | "AltGr" | "Option" | "LeftAlt" | "RightAlt" | "LMenu" => MOD_ALT,
+        "MetaLeft" | "MetaRight" | "Meta" | "Super" => MOD_META,
+        _ => 0,
+    }
+}
+
 impl KeyCombo {
     pub fn format(&self) -> String {
+        // A modifier-only combo's key names one of its own modifiers
+        // (`MetaLeft` with MOD_META): the key part already says it, so the
+        // matching modifier label is not repeated.
+        let key_bit = modifier_bit_for_key_name(&self.key);
         let mut parts: Vec<String> = vec![];
-        if self.modifiers & MOD_CTRL != 0 {
+        if self.modifiers & MOD_CTRL != 0 && key_bit != MOD_CTRL {
             parts.push("Ctrl".to_string());
         }
-        if self.modifiers & MOD_SHIFT != 0 {
+        if self.modifiers & MOD_SHIFT != 0 && key_bit != MOD_SHIFT {
             parts.push("Shift".to_string());
         }
-        if self.modifiers & MOD_ALT != 0 {
+        if self.modifiers & MOD_ALT != 0 && key_bit != MOD_ALT {
             parts.push("Alt".to_string());
         }
-        if self.modifiers & MOD_META != 0 {
+        if self.modifiers & MOD_META != 0 && key_bit != MOD_META {
             parts.push("Meta".to_string());
         }
         parts.push(rdev_key_name_to_display(&self.key));
@@ -52,6 +69,10 @@ fn rdev_key_name_to_display(name: &str) -> String {
         "Quote" => "'",
         "LeftBracket" => "[",
         "RightBracket" => "]",
+        "MetaLeft" | "MetaRight" | "Meta" | "Super" => "Meta",
+        "LeftControl" | "RightControl" | "Control" => "Ctrl",
+        "LeftShift" | "RightShift" | "Shift" => "Shift",
+        "Alt" | "AltGr" | "Option" | "LMenu" => "Alt",
         other => other,
     }
     .to_string()
@@ -101,7 +122,48 @@ pub fn key_names_match(configured: &str, captured: &str) -> bool {
 
 #[cfg(test)]
 mod keyboard_alias_tests {
-    use super::key_names_match;
+    use super::{
+        KeyCombo, MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, key_names_match,
+        modifier_bit_for_key_name,
+    };
+
+    #[test]
+    fn lone_modifier_combos_name_themselves_once() {
+        let meta = KeyCombo {
+            modifiers: MOD_META,
+            key: "MetaLeft".into(),
+        };
+        assert_eq!(meta.format(), "Meta");
+        let ctrl_shift = KeyCombo {
+            modifiers: MOD_CTRL | MOD_SHIFT,
+            key: "LeftShift".into(),
+        };
+        assert_eq!(ctrl_shift.format(), "Ctrl+Shift");
+        let plain = KeyCombo {
+            modifiers: MOD_META,
+            key: "KeyT".into(),
+        };
+        assert_eq!(plain.format(), "Meta+T");
+        assert_eq!(modifier_bit_for_key_name("MetaLeft"), MOD_META);
+        assert_eq!(modifier_bit_for_key_name("AltGr"), MOD_ALT);
+        assert_eq!(modifier_bit_for_key_name("KeyT"), 0);
+        // Generic (side-less) stored names display like the sided ones.
+        let generic = KeyCombo {
+            modifiers: MOD_CTRL,
+            key: "Control".into(),
+        };
+        assert_eq!(generic.format(), "Ctrl");
+        let generic_meta = KeyCombo {
+            modifiers: MOD_META,
+            key: "Super".into(),
+        };
+        assert_eq!(generic_meta.format(), "Meta");
+        let altgr = KeyCombo {
+            modifiers: MOD_ALT,
+            key: "AltGr".into(),
+        };
+        assert_eq!(altgr.format(), "Alt");
+    }
 
     #[test]
     fn pc_key_hotkeys_follow_the_platform_keyboard_translation() {

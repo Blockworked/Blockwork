@@ -80,38 +80,65 @@ pub(crate) fn combo_capture_event(
     code: String,
     modifiers: u8,
 ) -> Result<(), String> {
-    let mut s = state.lock().map_err(|e| e.to_string())?;
     let key_name = match blockwork_core::key_mapping::web_code_to_rdev_name(&code) {
         Some(n) => n,
         None => return Ok(()),
     };
-    let combo = KeyCombo {
-        modifiers,
-        key: key_name,
-    };
+    apply_combo_capture(
+        state,
+        app,
+        KeyCombo {
+            modifiers,
+            key: key_name,
+        },
+    )
+}
+
+/// Writes a captured hotkey combo to the binding being set. The UI capture
+/// calls this when a non-modifier is pressed; the key-capture watcher
+/// (`watch::key_capture`) calls it when a modifier-only tap (a lone Super)
+/// is released, which the UI filter excludes by design. Whichever lands
+/// first takes the capture; the other no-ops.
+pub(crate) fn apply_combo_capture(
+    state: &SharedState,
+    app: &AppHandle,
+    combo: KeyCombo,
+) -> Result<(), String> {
+    let mut s = state.lock().map_err(|e| e.to_string())?;
 
     match s.combo_capture.take() {
         Some(ComboCapture::Named(action)) => {
             // StopRecording must never require a combo: modifier keys held
             // while it fires would themselves have already been captured as
-            // macro steps before the trigger key arrives.
-            let combo = if matches!(action, HotkeyAction::StopRecording) {
-                KeyCombo {
-                    modifiers: 0,
-                    ..combo
+            // macro steps before the trigger key arrives. A modifier-only
+            // tap from the key-capture watcher is refused outright (the
+            // capture still ends, the previous binding stays): a modifier
+            // as the stop key would end recordings on any Shift press.
+            let is_modifier_only =
+                blockwork_core::hotkey_types::modifier_bit_for_key_name(&combo.key) != 0;
+            if !(matches!(action, HotkeyAction::StopRecording) && is_modifier_only) {
+                let combo = if matches!(action, HotkeyAction::StopRecording) {
+                    KeyCombo {
+                        modifiers: 0,
+                        ..combo
+                    }
+                } else {
+                    combo
+                };
+                if let Some(existing) = s.hotkey_bindings.iter_mut().find(|b| b.action == action) {
+                    existing.combo = combo;
+                } else {
+                    s.hotkey_bindings.push(HotkeyBinding { action, combo });
                 }
-            } else {
-                combo
-            };
-            if let Some(existing) = s.hotkey_bindings.iter_mut().find(|b| b.action == action) {
-                existing.combo = combo;
-            } else {
-                s.hotkey_bindings.push(HotkeyBinding { action, combo });
+                save_hotkey_bindings_impl(&mut s);
             }
-            save_hotkey_bindings_impl(&mut s);
         }
         Some(ComboCapture::Binding(index)) => {
-            if let Some(existing) = s.hotkey_bindings.get_mut(index) {
+            let stop_refused = s.hotkey_bindings.get(index).is_some_and(|existing| {
+                matches!(existing.action, HotkeyAction::StopRecording)
+                    && blockwork_core::hotkey_types::modifier_bit_for_key_name(&combo.key) != 0
+            });
+            if !stop_refused && let Some(existing) = s.hotkey_bindings.get_mut(index) {
                 existing.combo = combo;
                 save_hotkey_bindings_impl(&mut s);
             }

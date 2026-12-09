@@ -161,6 +161,18 @@ impl MacroKey {
             MacroKey::F23 => "F23".into(),
             MacroKey::F24 => "F24".into(),
             MacroKey::CapsLock => "CapsLock".into(),
+            // Modifiers get names too, so a modifier-only hotkey (a lone
+            // Super tap) has a key to match against. Meta is canonicalized
+            // to MetaLeft, the name `web_code_to_rdev_name` already used for
+            // both Windows keys; the backends don't report which side Meta
+            // is on.
+            MacroKey::Meta => "MetaLeft".into(),
+            MacroKey::LControl | MacroKey::Control => "LeftControl".into(),
+            MacroKey::RControl => "RightControl".into(),
+            MacroKey::LShift | MacroKey::Shift => "LeftShift".into(),
+            MacroKey::RShift => "RightShift".into(),
+            MacroKey::Alt | MacroKey::Option | MacroKey::LMenu => "Alt".into(),
+            MacroKey::AltGr => "AltGr".into(),
             MacroKey::NumLock => "NumLock".into(),
             MacroKey::ScrollLock => "ScrollLock".into(),
             MacroKey::Pause => "Pause".into(),
