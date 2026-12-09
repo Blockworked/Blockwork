@@ -404,16 +404,6 @@ impl Backend {
                     port,
                 )?)
             }
-            "set_community_canary" => {
-                let enabled: bool = arg(&args, "enabled")?;
-                let backend = self.clone();
-                tokio::task::spawn_blocking(move || {
-                    crate::community::set_canary(&backend.state, &backend.app, enabled)
-                })
-                .await
-                .map_err(|e| e.to_string())??;
-                Ok(Value::Null)
-            }
             "refresh_block_library" => {
                 to_json(crate::block_library::refresh(&self.state, &self.app)?)
             }

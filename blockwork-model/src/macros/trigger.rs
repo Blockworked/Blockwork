@@ -24,24 +24,69 @@ fn bare(value: &Value) -> String {
     }
 }
 
+/// Which Copilot-chord part a combo piece names: 0 Shift, 1 Meta, 2 F23.
+fn copilot_part(piece: &str) -> Option<u8> {
+    let name = piece
+        .strip_suffix('+')
+        .unwrap_or(piece)
+        .trim()
+        .to_ascii_lowercase();
+    match name.as_str() {
+        "shift" | "leftshift" | "rightshift" => Some(0),
+        "meta" | "super" | "metaleft" | "metaright" | "windows" => Some(1),
+        "f23" => Some(2),
+        _ => None,
+    }
+}
+
 /// A key combo as the key chips show it: one-letter keys in capitals, so "r"
-/// and "R" read as the same key.
+/// and "R" read as the same key. A spelled-out Copilot chord
+/// (Shift+Meta+F23, however it was saved) reads as `Copilot`.
 fn key_combo(value: &Value) -> String {
     let Value::Text { value } = value else {
         return show(value);
     };
-    let parts: Vec<String> = value
-        .split_inclusive('+')
-        .map(|p| {
-            let key = p.strip_suffix('+').filter(|k| !k.is_empty()).unwrap_or(p);
-            if key.chars().count() == 1 {
-                p.to_uppercase()
-            } else {
-                p.to_string()
+    let pieces: Vec<&str> = value.split_inclusive('+').collect();
+    let mut copilot: [Option<usize>; 3] = [None, None, None];
+    for (i, piece) in pieces.iter().enumerate() {
+        if let Some(which) = copilot_part(piece)
+            && copilot[usize::from(which)].is_none()
+        {
+            copilot[usize::from(which)] = Some(i);
+        }
+    }
+    let chord: Vec<usize> = copilot.into_iter().flatten().collect();
+    let mut shown: Vec<String> = Vec::new();
+    let mut collapsed = false;
+    for (i, piece) in pieces.iter().enumerate() {
+        if chord.len() == 3 && chord.contains(&i) {
+            if !collapsed {
+                // Keep the separator only when another piece follows.
+                let more = pieces
+                    .iter()
+                    .enumerate()
+                    .skip(i + 1)
+                    .any(|(j, _)| !chord.contains(&j));
+                shown.push(if more {
+                    "Copilot+".to_string()
+                } else {
+                    "Copilot".to_string()
+                });
+                collapsed = true;
             }
-        })
-        .collect();
-    format!("\"{}\"", parts.concat())
+            continue;
+        }
+        let key = piece
+            .strip_suffix('+')
+            .filter(|k| !k.is_empty())
+            .unwrap_or(piece);
+        shown.push(if key.chars().count() == 1 {
+            piece.to_uppercase()
+        } else {
+            piece.to_string()
+        });
+    }
+    format!("\"{}\"", shown.concat())
 }
 
 fn weekday(day: Weekday) -> &'static str {
@@ -267,6 +312,27 @@ mod tests {
         assert_eq!(
             combo.trigger_label().unwrap(),
             "when key \"Control+Alt+O\" is pressed"
+        );
+        // A saved-out Copilot chord reads as the one key, with or without
+        // another key held with it.
+        let remap = InstructionKind::RemapKey {
+            from: Value::text("LeftShift+Meta+F23"),
+            to: Value::text("Escape"),
+            only_when: None,
+        };
+        assert_eq!(
+            remap.trigger_label().unwrap(),
+            "remap key \"Copilot\" to \"Escape\""
+        );
+        let chord = InstructionKind::when_key(Value::text("Shift+Meta+F23+a"), Direction::Press);
+        assert_eq!(
+            chord.trigger_label().unwrap(),
+            "when key \"Copilot+A\" is pressed"
+        );
+        let partial = InstructionKind::when_key(Value::text("Meta+F23"), Direction::Press);
+        assert_eq!(
+            partial.trigger_label().unwrap(),
+            "when key \"Meta+F23\" is pressed"
         );
         assert_eq!(InstructionKind::WhenRan.trigger_label(), None);
         let double = InstructionKind::WhenKey {

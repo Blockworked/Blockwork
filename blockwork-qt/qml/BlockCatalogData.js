@@ -4201,7 +4201,7 @@ var data = {
       "$tr": "Runs when a key or key combo (like Control+Shift+K) is pressed or released, in any app. Click counts as press. Name a side, like RightControl, to only match that key. With the + you can block the key so other apps don't get it, let other keys be held too, wait for a double press or a long press, or only run while a condition is true."
     },
     "RemapKey": {
-      "$tr": "Turns one key into another, like CapsLock into Escape, in every app while this macro listens. The first key is blocked and the second is pressed and released in its place; keys held with it, like Shift, still apply. The Copilot key works too: press it in the key field (it shows as Shift+Meta+F23) or type Copilot. Blocks under it run on each press. Add 'only when' with the + to remap only while a condition is true, like a window being focused."
+      "$tr": "Turns one key into another, like CapsLock into Escape, in every app while this macro listens. The first key is blocked and the second is pressed and released in its place; keys held with it, like Shift, still apply. The Copilot key works too: press it in the key field (it shows as Copilot) or type Copilot. Blocks under it run on each press. Add 'only when' with the + to remap only while a condition is true, like a window being focused."
     },
     "SetWindow": {
       "$tr": "Changes a window: how see-through it is (100 is solid), its title, or which monitor it's on (counting from 1). Some desktops don't allow every change; KDE, GNOME and Hyprland don't let apps rename windows, COSMIC allows none of these changes, and macOS only allows moving."
@@ -5272,7 +5272,7 @@ function translationSources() {
     qsTranslate("BlockHelp", "The whole list as a JSON array, like [1,\"two\"]. Handy for sending in a web request.");
     qsTranslate("BlockHelp", "True when both sides are true.");
     qsTranslate("BlockHelp", "True when either side is true.");
-    qsTranslate("BlockHelp", "Turns one key into another, like CapsLock into Escape, in every app while this macro listens. The first key is blocked and the second is pressed and released in its place; keys held with it, like Shift, still apply. The Copilot key works too: press it in the key field (it shows as Shift+Meta+F23) or type Copilot. Blocks under it run on each press. Add 'only when' with the + to remap only while a condition is true, like a window being focused.");
+    qsTranslate("BlockHelp", "Turns one key into another, like CapsLock into Escape, in every app while this macro listens. The first key is blocked and the second is pressed and released in its place; keys held with it, like Shift, still apply. The Copilot key works too: press it in the key field (it shows as Copilot) or type Copilot. Blocks under it run on each press. Add 'only when' with the + to remap only while a condition is true, like a window being focused.");
     qsTranslate("BlockHelp", "Turns the mouse wheel by this many notches. Positive scrolls up (or right), negative down (or left).");
     qsTranslate("BlockHelp", "Type text");
     qsTranslate("BlockHelp", "Types the text as keystrokes into whatever app has focus. Without the typing speed option, typing goes at full speed, with keystrokes spaced about 0.5 ms apart so apps don't drop any. Add the option to wait per character, or give the whole text a total time divided evenly across it. For long text, a paste block is faster and more reliable.");

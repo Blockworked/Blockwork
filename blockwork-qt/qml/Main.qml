@@ -105,14 +105,44 @@ ApplicationWindow {
         codes[Qt.Key_Apostrophe]="Quote"; codes[Qt.Key_Comma]="Comma"; codes[Qt.Key_Period]="Period"; codes[Qt.Key_Slash]="Slash";
         return codes[event.key] || "";
     }
-    // Keys held during a key capture, in press order; sent together when one is released.
+    // Keys seen during a key capture, in press order, and the codes still
+    // held; sent together when one is released - except a Copilot chord,
+    // whose F23 taps out while Shift and Meta stay held, so its capture
+    // waits until the whole gesture is released and a key pressed after
+    // Copilot (Copilot+A) still joins it.
     property var heldCaptureKeys: []
+    property var heldCaptureCodes: []
     function captureCode(event) {
         if (event.key === Qt.Key_Control) return "Control";
         if (event.key === Qt.Key_Shift) return "Shift";
         if (event.key === Qt.Key_Alt) return "Alt";
         if (event.key === Qt.Key_Meta) return "Meta";
         return root.webCode(event);
+    }
+    // One captured key as the preview pill shows it: Ctrl for Control,
+    // letters in capitals.
+    function previewName(pair) {
+        const code = pair[0], key = pair[1];
+        if (code === "Control") return "Ctrl";
+        if (code === "Meta") return Qt.platform.os === "windows" ? "Windows" : "Super";
+        if (code === "Shift" || code === "Alt") return code;
+        return key.length === 1 ? key.toUpperCase() : key;
+    }
+    // The combo being captured, live: keys seen so far joined with " + ",
+    // a Copilot chord collapsed to the one key, and a trailing " +" while
+    // keys are still held ("Ctrl +" with only Ctrl down).
+    function capturePreview() {
+        const names = root.heldCaptureKeys.map(pair => root.previewName(pair));
+        const codes = root.heldCaptureKeys.map(pair => pair[0]);
+        const chord = [codes.indexOf("Shift"), codes.indexOf("Meta"), codes.indexOf("F23")];
+        let parts = names;
+        if (chord.every(i => i >= 0)) {
+            parts = names.filter((_, i) => chord.indexOf(i) < 0);
+            parts.splice(Math.min.apply(null, chord), 0, "Copilot");
+        }
+        let text = parts.join(" + ");
+        if (root.heldCaptureCodes.length > 0) text += " +";
+        return text;
     }
     // Ctrl turns event.text into a control character, so letters come from the key code.
     function captureChar(event) {
@@ -127,16 +157,30 @@ ApplicationWindow {
             if (!code.length && !key.length) return;
             if (!root.heldCaptureKeys.some(k => k[0] === code && k[1] === key))
                 root.heldCaptureKeys = root.heldCaptureKeys.concat([[code, key]]);
+            if (root.heldCaptureCodes.indexOf(code) < 0)
+                root.heldCaptureCodes = root.heldCaptureCodes.concat([code]);
             return;
         }
         if (root.appState.combo_capture !== null && root.appState.combo_capture !== undefined) {
-            if (event.key === Qt.Key_Escape) root.invoke("cancel_combo_capture");
-            else if ([Qt.Key_Control,Qt.Key_Shift,Qt.Key_Alt,Qt.Key_Meta].indexOf(event.key)<0) {
+            if (event.isAutoRepeat) { event.accepted = true; return; }
+            if (event.key === Qt.Key_Escape) {
+                root.invoke("cancel_combo_capture");
+                root.heldCaptureKeys = []; root.heldCaptureCodes = [];
+            } else if ([Qt.Key_Control,Qt.Key_Shift,Qt.Key_Alt,Qt.Key_Meta].indexOf(event.key) >= 0) {
+                // Track held modifiers so the preview can show the combo
+                // building ("Ctrl +") before its key lands.
+                const name = root.captureCode(event);
+                if (!root.heldCaptureKeys.some(k => k[0] === name))
+                    root.heldCaptureKeys = root.heldCaptureKeys.concat([[name, name]]);
+                if (root.heldCaptureCodes.indexOf(name) < 0)
+                    root.heldCaptureCodes = root.heldCaptureCodes.concat([name]);
+            } else {
                 const code = root.webCode(event);
                 if (code.length) {
                     const modifiers = ((event.modifiers & Qt.ControlModifier)?1:0) | ((event.modifiers & Qt.ShiftModifier)?2:0)
                             | ((event.modifiers & Qt.AltModifier)?4:0) | ((event.modifiers & Qt.MetaModifier)?8:0);
                     root.invoke("combo_capture_event", { code: code, modifiers: modifiers });
+                    root.heldCaptureKeys = []; root.heldCaptureCodes = [];
                 }
             }
             event.accepted = true;
@@ -152,7 +196,8 @@ ApplicationWindow {
                 root.initialStateReceived = true;
             }
             catch (error) { console.warn("Invalid Blockwork state", error); }
-            if (root.appState.key_capture === null || root.appState.key_capture === undefined) root.heldCaptureKeys = [];
+            if ((root.appState.key_capture === null || root.appState.key_capture === undefined)
+                    && (root.appState.combo_capture === null || root.appState.combo_capture === undefined)) { root.heldCaptureKeys = []; root.heldCaptureCodes = []; }
             if (root.appState.key_capture !== null || root.appState.combo_capture !== null) contentRoot.forceActiveFocus();
         }
         onShouldQuitChanged: if (shouldQuit) Qt.quit()
@@ -161,6 +206,8 @@ ApplicationWindow {
     Component.onCompleted: {
         // Before any page draws: icons resolve once, so the shared set needs Blockwork's first.
         Stitch.Icons.add(Bw.Icons.paths);
+        // The capturing key field shows the combo building ("Ctrl +").
+        BlockRegistry.capturePreview = Qt.binding(() => root.capturePreview());
         bridge.start();
         bridge.setWindowFrameMargin(shadowMargin);
         if (customChrome) bridge.setWindowInputRegion(frameInputRect);
@@ -195,9 +242,23 @@ ApplicationWindow {
         Keys.onReleased:event=>{
             if (event.isAutoRepeat || root.heldCaptureKeys.length === 0) return;
             if (root.appState.key_capture !== null && root.appState.key_capture !== undefined) {
+                const code = root.captureCode(event);
+                root.heldCaptureCodes = root.heldCaptureCodes.filter(c => c !== code);
+                // A Copilot chord's F23 release must not end the capture
+                // while its Shift and Meta are still held: a key pressed
+                // after Copilot joins the combo instead.
+                if (root.heldCaptureCodes.length > 0 && root.heldCaptureKeys.some(k => k[0] === "F23")) return;
                 const keys = root.heldCaptureKeys;
                 root.heldCaptureKeys = [];
+                root.heldCaptureCodes = [];
                 root.invoke("key_capture_event", { keys: keys });
+                event.accepted = true;
+            } else if (root.appState.combo_capture !== null && root.appState.combo_capture !== undefined) {
+                // Combo previews track held modifiers only; nothing commits
+                // on a modifier release.
+                const code = root.captureCode(event);
+                root.heldCaptureCodes = root.heldCaptureCodes.filter(c => c !== code);
+                root.heldCaptureKeys = root.heldCaptureKeys.filter(k => k[0] !== code);
                 event.accepted = true;
             }
         }
@@ -278,7 +339,7 @@ ApplicationWindow {
     }
     Component { id: onboardingComponent; OnboardingPage { appState: root.appState; invoke: root.invoke } }
     // Distinct IDs avoid resolving a page's injected property to itself.
-    Component { id: settingsComponent; SettingsPage { appState: root.appState; invoke: root.invoke; appBridge: bridge; translator: sharedTranslator; kwinPluginDialog: kwinPlugin } }
+    Component { id: settingsComponent; SettingsPage { appState: root.appState; invoke: root.invoke; appBridge: bridge; translator: sharedTranslator; kwinPluginDialog: kwinPlugin; capturePreview: root.capturePreview() } }
     Component {
         id: trainerComponent
         DetectorTrainerPage { appState: root.appState; appBridge: bridge; invoke: root.invoke }

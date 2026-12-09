@@ -14,7 +14,10 @@
 //! modifier-only tap — press, then release, with no other key in between —
 //! into whichever capture is running. Anything involving a non-modifier
 //! stays with the UI capture, which reads the user's keyboard layout for
-//! letters and punctuation; this watcher never commits those.
+//! letters and punctuation; this watcher never commits those. The one
+//! exception is the Copilot key's tap (Shift+Meta+F23): F23 carries no
+//! layout, and its Meta is the release Qt may never hear, so the watcher
+//! mirrors that chord too.
 
 use crate::AppHandle;
 use crate::commands::{apply_combo_capture, apply_key_capture_combo};
@@ -94,13 +97,34 @@ fn run(shared_state: SharedState, app: AppHandle, rx: std::sync::mpsc::Receiver<
     }
 }
 
+/// Whether `keys` are exactly the Copilot key's chord: Shift and Meta held
+/// down by the key itself, then F23.
+fn is_copilot_chord(keys: &[MacroKey]) -> bool {
+    keys.len() == 3 && has_copilot_chord(keys)
+}
+
+/// Whether `keys` include the Copilot key's chord, with anything else held
+/// too (the key itself, then A, say).
+fn has_copilot_chord(keys: &[MacroKey]) -> bool {
+    [MacroKey::Shift, MacroKey::Meta, MacroKey::F23]
+        .iter()
+        .all(|want| keys.iter().any(|k| match_key(k) == match_key(want)))
+}
+
 /// The stored hotkey combo for a modifier-only tap: every held modifier's
 /// bit, with the last one pressed as the key (`MetaLeft` for Super, the
-/// name the matcher in `recording` looks up).
+/// name the matcher in `recording` looks up). A Copilot tap stores the
+/// same bits with `F23` as the key.
 fn modifier_only_combo(keys: &[MacroKey]) -> Option<KeyCombo> {
     let modifiers = keys.iter().fold(0, |bits, k| bits | k.modifier_bit());
     if modifiers == 0 {
         return None;
+    }
+    if is_copilot_chord(keys) {
+        return Some(KeyCombo {
+            modifiers,
+            key: "F23".into(),
+        });
     }
     let key = match match_key(keys.last()?) {
         MacroKey::Meta => "MetaLeft",
@@ -115,46 +139,49 @@ fn modifier_only_combo(keys: &[MacroKey]) -> Option<KeyCombo> {
     })
 }
 
-/// Keys pressed since the current gesture began, and whether a
-/// non-modifier has taken part in it. A gesture commits only while it is
-/// modifiers alone: the moment a letter joins (Super+T), the UI capture
-/// owns the gesture and this watcher stays out of it.
+/// Keys held now, and every key pressed since the current gesture began.
+/// A gesture commits when the last held key comes up, and only if what it
+/// saw was modifiers alone: the moment a letter joins (Super+T), the UI
+/// capture owns the gesture and this watcher stays out of it. The Copilot
+/// key's chord is the exception: F23 taps out while Shift and Meta stay
+/// held, so committing on its release would end the gesture before a key
+/// pressed after Copilot (Copilot+A) can join it. A gesture whose keys
+/// include the chord commits whole, at its end.
 #[derive(Default)]
 struct Accumulator {
-    keys: Vec<MacroKey>,
-    had_non_modifier: bool,
+    held: Vec<MacroKey>,
+    seen: Vec<MacroKey>,
 }
 
 impl Accumulator {
     fn clear(&mut self) {
-        self.keys.clear();
-        self.had_non_modifier = false;
+        self.held.clear();
+        self.seen.clear();
     }
 
     fn press(&mut self, key: &MacroKey) {
-        if !key.is_modifier() {
-            self.had_non_modifier = true;
-        }
-        if !self.keys.iter().any(|k| match_key(k) == match_key(key)) {
-            self.keys.push(key.clone());
+        for list in [&mut self.held, &mut self.seen] {
+            if !list.iter().any(|k| match_key(k) == match_key(key)) {
+                list.push(key.clone());
+            }
         }
     }
 
-    /// On the release that ends a modifier-only tap, the tapped keys.
+    /// On the release that ends a committable gesture, every key it saw.
     fn release(&mut self, key: &MacroKey) -> Option<Vec<MacroKey>> {
-        if !self.keys.iter().any(|k| match_key(k) == match_key(key)) {
+        if !self.held.iter().any(|k| match_key(k) == match_key(key)) {
             return None;
         }
-        if !self.had_non_modifier && self.keys.iter().all(|k| k.is_modifier()) {
-            let keys = std::mem::take(&mut self.keys);
-            self.had_non_modifier = false;
-            return Some(keys);
+        self.held.retain(|k| match_key(k) != match_key(key));
+        if !self.held.is_empty() {
+            return None;
         }
-        self.keys.retain(|k| match_key(k) != match_key(key));
-        if self.keys.is_empty() {
-            self.had_non_modifier = false;
+        let seen = std::mem::take(&mut self.seen);
+        if seen.iter().all(|k| k.is_modifier()) || has_copilot_chord(&seen) {
+            Some(seen)
+        } else {
+            None
         }
-        None
     }
 }
 
@@ -210,9 +237,65 @@ mod tests {
         let mut acc = Accumulator::default();
         acc.press(&MacroKey::LControl);
         acc.press(&MacroKey::Meta);
+        // The gesture commits when the last key comes up, with all of them.
+        assert_eq!(acc.release(&MacroKey::Meta), None);
         assert_eq!(
-            acc.release(&MacroKey::Meta),
+            acc.release(&MacroKey::LControl),
             Some(vec![MacroKey::LControl, MacroKey::Meta])
+        );
+    }
+
+    #[test]
+    fn a_copilot_tap_commits_when_its_gesture_ends() {
+        // The Copilot key holds Shift and Meta, then taps F23: that early
+        // F23 release must not end the gesture, or a key pressed after
+        // Copilot while it is still held could never join the combo.
+        let mut acc = Accumulator::default();
+        acc.press(&MacroKey::LShift);
+        acc.press(&MacroKey::Meta);
+        acc.press(&MacroKey::F23);
+        assert_eq!(acc.release(&MacroKey::F23), None);
+        assert_eq!(acc.release(&MacroKey::Meta), None);
+        assert_eq!(
+            acc.release(&MacroKey::LShift),
+            Some(vec![MacroKey::LShift, MacroKey::Meta, MacroKey::F23])
+        );
+        // A plain F23 tap is the UI capture's, like any other non-modifier.
+        assert_eq!(tap(&mut acc, MacroKey::F23), None);
+    }
+
+    #[test]
+    fn a_key_pressed_after_copilot_joins_its_combo() {
+        let mut acc = Accumulator::default();
+        acc.press(&MacroKey::LShift);
+        acc.press(&MacroKey::Meta);
+        acc.press(&MacroKey::F23);
+        acc.release(&MacroKey::F23);
+        acc.press(&MacroKey::Unicode('a'));
+        assert_eq!(acc.release(&MacroKey::Unicode('a')), None);
+        assert_eq!(acc.release(&MacroKey::Meta), None);
+        assert_eq!(
+            acc.release(&MacroKey::LShift),
+            Some(vec![
+                MacroKey::LShift,
+                MacroKey::Meta,
+                MacroKey::F23,
+                MacroKey::Unicode('a')
+            ])
+        );
+    }
+
+    #[test]
+    fn a_copilot_combo_is_shift_meta_f23() {
+        let copilot =
+            modifier_only_combo(&[MacroKey::LShift, MacroKey::Meta, MacroKey::F23]).unwrap();
+        assert_eq!(copilot.modifiers, MOD_SHIFT | MOD_META);
+        assert_eq!(copilot.key, "F23");
+        assert_eq!(copilot.format(), "Copilot");
+        // Shift+Meta and another key is a chord for the UI picker, not Copilot.
+        assert_eq!(
+            modifier_only_combo(&[MacroKey::LShift, MacroKey::Meta, MacroKey::F24]),
+            None
         );
     }
 

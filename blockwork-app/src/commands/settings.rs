@@ -476,6 +476,8 @@ pub(crate) fn set_update_channel(
         s.update_check_state = UpdateCheckState::Idle;
         emit_state_updated(app, &s);
     }
+    // The canary Community site follows the channel and keeps its own sign-in.
+    crate::community::channel_changed(state, app)?;
     start_update_check(state, app, true)
 }
 

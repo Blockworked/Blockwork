@@ -8,8 +8,9 @@ use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END,
-    VK_ESCAPE, VK_F1, VK_F10, VK_F11, VK_F12, VK_HOME, VK_INSERT, VK_LCONTROL, VK_LEFT, VK_LMENU,
-    VK_LSHIFT, VK_LWIN, VK_MENU, VK_NEXT, VK_NUMLOCK, VK_NUMPAD0, VK_NUMPAD1, VK_NUMPAD2,
+    VK_ESCAPE, VK_F1, VK_F10, VK_F11, VK_F12, VK_F13, VK_F14, VK_F15, VK_F16, VK_F17, VK_F18,
+    VK_F19, VK_F20, VK_F21, VK_F22, VK_F23, VK_F24, VK_HOME, VK_INSERT, VK_LCONTROL, VK_LEFT,
+    VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NEXT, VK_NUMLOCK, VK_NUMPAD0, VK_NUMPAD1, VK_NUMPAD2,
     VK_NUMPAD3, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD6, VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD9, VK_PAUSE,
     VK_PRIOR, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SCROLL, VK_SHIFT,
     VK_SNAPSHOT, VK_SPACE, VK_TAB, VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
@@ -660,6 +661,20 @@ pub(crate) fn vk_to_macro_key(vk: VIRTUAL_KEY) -> Option<MacroKey> {
         VK_F10 => MacroKey::F10,
         VK_F11 => MacroKey::F11,
         VK_F12 => MacroKey::F12,
+        VK_F13 => MacroKey::F13,
+        VK_F14 => MacroKey::F14,
+        VK_F15 => MacroKey::F15,
+        VK_F16 => MacroKey::F16,
+        VK_F17 => MacroKey::F17,
+        VK_F18 => MacroKey::F18,
+        VK_F19 => MacroKey::F19,
+        VK_F20 => MacroKey::F20,
+        VK_F21 => MacroKey::F21,
+        VK_F22 => MacroKey::F22,
+        // The Copilot key reports as Shift+Meta+F23, so the hook has to
+        // name F23 for a Copilot rule to take it.
+        VK_F23 => MacroKey::F23,
+        VK_F24 => MacroKey::F24,
         VK_NUMPAD0 => MacroKey::Numpad0,
         VK_NUMPAD1 => MacroKey::Numpad1,
         VK_NUMPAD2 => MacroKey::Numpad2,
@@ -739,7 +754,27 @@ pub fn prepare_for_macro_execution(backend: &Arc<Mutex<dyn InputBackend>>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize, wheel_notches};
+    use super::{normalize, vk_to_macro_key, wheel_notches};
+    use crate::input::types::MacroKey;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        VK_F1, VK_F13, VK_F20, VK_F21, VK_F23, VK_F24,
+    };
+
+    #[test]
+    fn extended_function_keys_report_by_name_not_as_other() {
+        // F13-F24 are VK_F1+12..=VK_F1+23; the Copilot key's F23 must
+        // arrive as F23, not Other(0x86), or no Copilot rule can take it.
+        for (vk, want) in [
+            (VK_F1, MacroKey::F1),
+            (VK_F13, MacroKey::F13),
+            (VK_F20, MacroKey::F20),
+            (VK_F21, MacroKey::F21),
+            (VK_F23, MacroKey::F23),
+            (VK_F24, MacroKey::F24),
+        ] {
+            assert_eq!(vk_to_macro_key(vk), Some(want), "vk {vk:#x}");
+        }
+    }
 
     #[test]
     fn wheel_fractions_add_up_to_notches() {

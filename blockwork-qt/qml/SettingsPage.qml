@@ -8,6 +8,8 @@ Item {
     id: root
     required property var appState
     required property var invoke
+    // The combo a shortcut capture is building ("Ctrl +"), while it lasts.
+    property string capturePreview: ""
     property var appBridge: null
     property var translator: null
     function capturingBinding(index){return !!appState.combo_capture&&appState.combo_capture.kind==="Binding"&&appState.combo_capture.binding_index===index}
@@ -28,7 +30,7 @@ Item {
             width: 380
             wrapMode: Text.WordWrap
             color: Theme.text
-            text: qsTr("When you open Canary, it converts your macros to a newer format. Older Stable releases cannot load the converted macros. Back up your macros before switching.")
+            text: qsTr("When you open Canary, it converts your macros to a newer format. Older Stable releases cannot load the converted macros. Back up your macros before switching. Canary also switches the Community site to its in-development copy, which has its own sign-in.")
         }
         onAccepted: root.invoke("set_update_channel", { channel: "nightly", confirmed: true })
     }
@@ -225,8 +227,8 @@ Item {
                                 visible: !!appState.update_channel
                                 title: qsTr("Version channel")
                                 detail: appState.supports_self_update
-                                    ? qsTr("Choose which releases Blockwork checks for.")
-                                    : qsTr("Choose which releases to get from the Blockwork website.")
+                                    ? qsTr("Choose which releases Blockwork checks for. Canary also switches the Community site to its in-development copy.")
+                                    : qsTr("Choose which releases to get from the Blockwork website. Canary also switches the Community site to its in-development copy.")
                                 StitchComboBox {
                                     id: updateChannel
                                     objectName: "updateChannel"
@@ -303,7 +305,7 @@ Item {
                                     readonly property bool capturing: root.capturingAction(modelData.action)
                                     readonly property bool atDefault: modelData.combo_display == null || (binding ? binding.combo_display : null) === modelData.combo_display
                                     StitchButton {
-                                        text: hotkeyRow.capturing ? qsTr("Press shortcut...") : (hotkeyRow.binding ? hotkeyRow.binding.combo_display : qsTr("Not set"))
+                                        text: hotkeyRow.capturing ? (root.capturePreview || qsTr("Press shortcut...")) : (hotkeyRow.binding ? hotkeyRow.binding.combo_display : qsTr("Not set"))
                                         primary: hotkeyRow.capturing; implicitWidth: 190; implicitHeight: 36
                                         onClicked: if (!hotkeyRow.capturing) root.invoke("start_combo_capture", { action: hotkeyRow.modelData.action })
                                     }
@@ -333,7 +335,7 @@ Item {
                                     title: modelData.macro_name || qsTr("Macro")
                                     readonly property bool capturing: root.capturingBinding(modelData.binding_index)
                                     StitchButton {
-                                        text: macroRow.capturing ? qsTr("Press shortcut...") : macroRow.modelData.combo_display
+                                        text: macroRow.capturing ? (root.capturePreview || qsTr("Press shortcut...")) : macroRow.modelData.combo_display
                                         primary: macroRow.capturing; implicitWidth: 190; implicitHeight: 36
                                         onClicked: if (!macroRow.capturing) root.invoke("start_binding_combo_capture", { index: macroRow.modelData.binding_index })
                                     }
@@ -346,7 +348,7 @@ Item {
                             Text { text: qsTr("Add a macro shortcut"); color: Theme.textDim; font.pixelSize: 12; Layout.topMargin: 18; Layout.bottomMargin: 8 }
                             Flow { Layout.fillWidth: true; spacing: 8
                                 StitchComboBox { id: macroBox; model: appState.macro_names || []; width: Math.min(210, parent.width); onActivated: index => root.invoke("set_pending_macro_idx", { index: index }) }
-                                StitchButton { text: appState.combo_capture&&appState.combo_capture.kind==="Pending"?qsTr("Press shortcut..."):qsTr("Set combo"); primary:!!appState.combo_capture&&appState.combo_capture.kind==="Pending"; onClicked: root.invoke("start_pending_combo_capture") }
+                                StitchButton { text: appState.combo_capture&&appState.combo_capture.kind==="Pending"?(root.capturePreview||qsTr("Press shortcut...")):qsTr("Set combo"); primary:!!appState.combo_capture&&appState.combo_capture.kind==="Pending"; onClicked: root.invoke("start_pending_combo_capture") }
                                 StitchButton { iconName: "plus"; text: qsTr("Add"); onClicked: root.invoke("add_macro_hotkey") }
                             }
                         }
@@ -370,15 +372,6 @@ Item {
                         }
                         SettingsSection {
                             SettingsRow { first: true; title: qsTr("Block library") }
-                            SettingsRow {
-                                title: qsTr("Use the canary Community site")
-                                detail: qsTr("Try in-development Community features from community.canary.blockworked.com. It has its own accounts and listings.")
-                                StitchSwitch {
-                                    objectName: "communityCanary"
-                                    checked: appState.community ? appState.community.canary === true : false
-                                    onToggled: checked => root.invoke("set_community_canary", { enabled: checked })
-                                }
-                            }
                             Repeater {
                                 model: appState.block_library ? appState.block_library.sources : []
                                 delegate: RowLayout {

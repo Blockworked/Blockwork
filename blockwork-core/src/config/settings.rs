@@ -108,9 +108,6 @@ pub struct AppSettings {
     /// Set once a browser has paired; the Browser palette category stays shown after.
     #[serde(default)]
     pub browser_unlocked: Option<bool>,
-    /// Talk to community.canary.blockworked.com, the in-development Community site.
-    #[serde(default)]
-    pub community_canary: Option<bool>,
     /// Block library index addresses. The built-in one is always used, saved or not.
     #[serde(default)]
     pub block_library_sources: Option<Vec<String>>,

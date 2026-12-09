@@ -14,7 +14,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - Choose Stable or Nightly in Settings > General. Installers and app bundles that support in-app updates check the selected channel. Other packages link to that channel's download page.
 - Detector trainer (Macro actions > Detector trainer): capture examples from one window with a shortcut, review them in a queue that moves on after each approval, with number keys for labels and Enter or X to approve or discard, export a YOLO dataset, and replay a model on the held-out test split. Local training explains model sizes and epochs, then tests the finished model and installs it for Observe window ([docs](docs/detector-trainer.md)). Pick a window region to keep small objects larger during training and replay.
 - Community macros and models: browse the Community site's macros from the macro list and import an exact version through the import review, or install a detection model from the model picker. Downloads are checked against their published size and SHA-256, and a model must load and match its listed labels before it's installed.
-- Settings > Block library can switch to the canary Community site to try in-development features, with its own sign-in.
+- Choosing the Canary version channel also switches the Community site to its in-development copy at community.canary.blockworked.com, with its own sign-in.
 - Detection reporters can return one structured observation or a list of observations with labels, confidence scores, and screen bounds.
 - Custom blocks can have dropdown choices and buttons opening their own settings screens, including inputs shown only on those screens.
 - Built-in block menus and pickers use the same shared UI framework.
@@ -64,6 +64,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - The "key held?" reporter records its key or combo with a click, like the Key block, instead of a text field.
 
 ### Fixed
+- F13-F24 work everywhere keys are picked up: on Windows the global key hook now reports them by name instead of as unknown keys, so hotkeys, triggers and recordings can use them, and the Copilot key (Shift+Meta+F23) is taken properly - including when it is pressed into a key field while a capture is running.
 - Macro imports grant permissions only when you select them in the import review.
 - Toolbar buttons such as Hide sidebar work again with Qt 6.12.
 - Mouse button blocks set to Click register reliably: the button is held for 10 ms instead of being released in the same instant, which Linux dropped and games missed.

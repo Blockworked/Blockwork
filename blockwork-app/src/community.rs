@@ -43,9 +43,14 @@ pub(crate) fn site() -> String {
         .to_string()
 }
 
-/// Whether Settings points the app at the canary site.
+/// Whether the app points at the canary site. It follows the version channel,
+/// so trying the next release's Community features needs no second setting.
 pub(crate) fn canary() -> bool {
-    !cfg!(test) && blockwork_core::config::load_settings().community_canary == Some(true)
+    !cfg!(test)
+        && blockwork_core::config::load_settings()
+            .update_channel
+            .unwrap_or_else(blockwork_core::updater::installed_channel)
+            == blockwork_core::config::UpdateChannel::Nightly
 }
 
 /// The sign-in is kept per site, so canary never signs the real account out.
@@ -57,16 +62,12 @@ fn token_name() -> String {
     }
 }
 
-/// Switches between the real and canary sites, then reloads what each keeps.
-pub(crate) fn set_canary(
-    state: &SharedState,
-    app: &AppHandle,
-    enabled: bool,
-) -> Result<(), String> {
-    blockwork_core::config::update_settings(|s| s.community_canary = Some(enabled));
+/// Follows a version channel change: the canary site keeps its own sign-in
+/// and library, so drop what was loaded from the other one and reload.
+pub(crate) fn channel_changed(state: &SharedState, app: &AppHandle) -> Result<(), String> {
     with(|c| *c = Cache::default());
     changed(state, app);
-    crate::block_library::refresh(state, app).map(|_| ())
+    crate::block_library::refresh(state, app)
 }
 
 /// The built-in library's index: the community site's.

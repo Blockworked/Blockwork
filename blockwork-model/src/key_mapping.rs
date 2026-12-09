@@ -85,6 +85,10 @@ pub fn web_code_to_rdev_name(code: &str) -> Option<String> {
         "F18" => "F18",
         "F19" => "F19",
         "F20" => "F20",
+        "F21" => "F21",
+        "F22" => "F22",
+        "F23" => "F23",
+        "F24" => "F24",
         "ArrowLeft" => "LeftArrow",
         "ArrowRight" => "RightArrow",
         "ArrowUp" => "UpArrow",
@@ -127,6 +131,23 @@ pub fn web_code_to_rdev_name(code: &str) -> Option<String> {
         _ => return None,
     };
     Some(name.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extended_function_keys_map_by_name() {
+        // The Settings hotkey picker reads codes through
+        // `web_code_to_rdev_name`, so F21-F24 (and the Copilot key's F23)
+        // must not come back empty there.
+        for number in 13..=24 {
+            let code = format!("F{number}");
+            assert_eq!(web_code_to_rdev_name(&code).as_deref(), Some(code.as_str()));
+            assert!(web_code_to_macro_key(&code).is_some(), "{code}");
+        }
+    }
 }
 
 pub fn is_modifier_code(code: &str) -> bool {

@@ -156,9 +156,29 @@ pub fn parse_key_name(name: &str) -> Option<MacroKey> {
     string_to_key(name.trim()).ok()
 }
 
-/// Joins keys into a combo string such as `Control+Alt+O`.
+/// Joins keys into a combo string such as `Control+Alt+O`. The Copilot
+/// key's Shift+Meta+F23 collapses to the one part `Copilot`, wherever it
+/// sits: `Copilot+A` for that chord with A held too. `parse_key_combo`
+/// expands it back to the three keys.
 pub fn format_key_combo(keys: &[MacroKey]) -> String {
-    keys.iter().map(key_name).collect::<Vec<_>>().join("+")
+    let folded: Vec<MacroKey> = keys.iter().map(match_key).collect();
+    let copilot: Option<Vec<usize>> = [MacroKey::Shift, MacroKey::Meta, MacroKey::F23]
+        .iter()
+        .map(|want| folded.iter().position(|k| k == want))
+        .collect();
+    let mut names: Vec<String> = Vec::new();
+    let mut collapsed = false;
+    for (i, key) in keys.iter().enumerate() {
+        if copilot.as_ref().is_some_and(|at| at.contains(&i)) {
+            if !collapsed {
+                names.push(COPILOT.to_string());
+                collapsed = true;
+            }
+            continue;
+        }
+        names.push(key_name(key));
+    }
+    names.join("+")
 }
 
 /// Splits a combo string on `+`. A `+` with nothing before it is the key
@@ -398,6 +418,39 @@ mod combo_tests {
             );
         }
         assert_eq!(parse_key_name("PrintScreen"), Some(MacroKey::PrintScr));
+    }
+
+    #[test]
+    fn a_captured_copilot_chord_formats_as_copilot() {
+        let chord = [MacroKey::LShift, MacroKey::Meta, MacroKey::F23];
+        assert_eq!(format_key_combo(&chord), "Copilot");
+        // Either Shift, and the chord with another key held, collapses too,
+        // and the result parses back to the same keys.
+        let with_a = [
+            MacroKey::RShift,
+            MacroKey::Meta,
+            MacroKey::F23,
+            MacroKey::Unicode('a'),
+        ];
+        assert_eq!(format_key_combo(&with_a), "Copilot+a");
+        assert_eq!(
+            parse_key_combo(&format_key_combo(&with_a)),
+            vec![
+                MacroKey::LShift,
+                MacroKey::Meta,
+                MacroKey::F23,
+                MacroKey::Unicode('a')
+            ]
+        );
+        // Missing any one of the three is an ordinary combo.
+        assert_eq!(
+            format_key_combo(&[MacroKey::Meta, MacroKey::F23]),
+            "Meta+F23"
+        );
+        assert_eq!(
+            format_key_combo(&[MacroKey::LShift, MacroKey::F23]),
+            "LeftShift+F23"
+        );
     }
 
     #[test]

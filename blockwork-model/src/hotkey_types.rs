@@ -26,6 +26,10 @@ pub fn modifier_bit_for_key_name(name: &str) -> u8 {
 
 impl KeyCombo {
     pub fn format(&self) -> String {
+        // The Copilot key's chord reads as the one key it is.
+        if self.modifiers == MOD_SHIFT | MOD_META && self.key == "F23" {
+            return "Copilot".to_string();
+        }
         // A modifier-only combo's key names one of its own modifiers
         // (`MetaLeft` with MOD_META): the key part already says it, so the
         // matching modifier label is not repeated.
@@ -144,6 +148,17 @@ mod keyboard_alias_tests {
             key: "KeyT".into(),
         };
         assert_eq!(plain.format(), "Meta+T");
+        let copilot = KeyCombo {
+            modifiers: MOD_SHIFT | MOD_META,
+            key: "F23".into(),
+        };
+        assert_eq!(copilot.format(), "Copilot");
+        // Any other modifier with F23 is an ordinary combo.
+        let meta_f23 = KeyCombo {
+            modifiers: MOD_META,
+            key: "F23".into(),
+        };
+        assert_eq!(meta_f23.format(), "Meta+F23");
         assert_eq!(modifier_bit_for_key_name("MetaLeft"), MOD_META);
         assert_eq!(modifier_bit_for_key_name("AltGr"), MOD_ALT);
         assert_eq!(modifier_bit_for_key_name("KeyT"), 0);
