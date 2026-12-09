@@ -1,5 +1,7 @@
 #include "application.h"
 
+#include "window_frame.h"
+
 #include "cxx-qt-lib/qcoreapplication.h"
 #include <QtGui/QFont>
 #include <QtGui/QFontDatabase>
@@ -37,6 +39,7 @@ std::unique_ptr<QGuiApplication> blockwork_new_application(const QVector<QByteAr
     auto app = std::make_unique<QApplication>(argsData->size(), argsData->data());
     argsData->setParent(app.get());
     argsData.release();
+    blockwork_install_system_button_cursor_filter(*app);
     blockwork_use_bundled_font(*app);
     return app;
 }

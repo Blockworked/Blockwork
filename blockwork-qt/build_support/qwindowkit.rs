@@ -1,9 +1,30 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 
 pub fn build() -> PathBuf {
     println!("cargo:rerun-if-changed=native/CMakeLists.txt");
     println!("cargo:rerun-if-env-changed=BLOCKWORK_QWINDOWKIT_SOURCE_DIR");
     println!("cargo:rerun-if-env-changed=CARGO_NET_OFFLINE");
+
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("qwindowkit");
+    let cache = out.join("build/CMakeCache.txt");
+    if let Ok(text) = fs::read_to_string(&cache) {
+        // A toolchain move (e.g. pointing QMAKE/cc at a new VS install)
+        // leaves CMakeCache pointing at compilers that no longer exist;
+        // CMake then fails instead of re-detecting. Drop the cache (and
+        // its CMakeFiles state) so it reconfigures from scratch. Check
+        // both compilers: either one going stale breaks the configure.
+        let var_is_stale = |var: &str| {
+            text.lines()
+                .find_map(|line| line.strip_prefix(&format!("{var}:FILEPATH=")))
+                .is_some_and(|compiler| !Path::new(compiler).is_file())
+        };
+        if var_is_stale("CMAKE_CXX_COMPILER") || var_is_stale("CMAKE_C_COMPILER") {
+            fs::remove_file(&cache).ok();
+            fs::remove_dir_all(out.join("build/CMakeFiles")).ok();
+        }
+    }
+
     let mut config = cmake::Config::new("native");
     if let Some(source) = std::env::var_os("BLOCKWORK_QWINDOWKIT_SOURCE_DIR") {
         let source = PathBuf::from(source)
@@ -39,7 +60,7 @@ pub fn build() -> PathBuf {
     );
 
     config
-        .out_dir(PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("qwindowkit"))
+        .out_dir(out)
         // conf.cmake looks Qt up as "QT" first, which Qt6_DIR alone doesn't answer.
         .define("QT_VERSION_MAJOR", "6")
         .define("QT_DIR", &qt_cmake)
