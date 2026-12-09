@@ -32,9 +32,12 @@ AUR: `blockwork`
 just install
 ```
 
-This builds before installing. On Windows it builds, signs, and installs a local
-MSIX package (certificate installation requires elevation); on macOS it installs
-the app bundle into `/Applications`.
+This builds before installing. On Windows it builds and silently installs a local
+Inno Setup package; on macOS it installs the app bundle into `/Applications`.
+
+`just replace` builds, uninstalls, and reinstalls that same install. On Windows,
+`just replace-msix` builds, signs, and installs a local MSIX package instead
+(certificate installation requires elevation).
 
 To build and launch from the checkout, use `just run`. On Windows this stages the
 editor, daemon, and Qt runtime in `dist/windows-local` before launching.
@@ -49,7 +52,8 @@ GitHub release. To build one locally:
    ```powershell
    pwsh -File scripts/build-installer.ps1
    ```
-   This produces `dist\blockwork-windows-x86_64-setup.exe`.
+   This produces `dist\blockwork-windows-x86_64-0.6.2-setup.exe` (with the
+   version from `Cargo.toml`).
 
 ## Linux
 

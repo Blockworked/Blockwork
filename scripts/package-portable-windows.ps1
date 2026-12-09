@@ -1,7 +1,7 @@
 # Zips a staged Windows app (scripts/deploy-qt-windows.ps1) as the portable
 # download: one top-level Blockwork folder holding the exe, the Qt runtime and
 # the MSVC runtime, so it runs straight after unzipping.
-# Usage: scripts/package-portable-windows.ps1 -Target x86_64-pc-windows-msvc -Output blockwork-windows-x86_64.zip
+# Usage: scripts/package-portable-windows.ps1 -Target x86_64-pc-windows-msvc -Output blockwork-windows-x86_64-<version>.zip
 param(
   [string]$Target = "x86_64-pc-windows-msvc",
   [Parameter(Mandatory = $true)][string]$Output
@@ -28,7 +28,7 @@ Set-Content -LiteralPath (Join-Path $folder "README.txt") -Encoding utf8 -Value 
   "the DLLs and subfolders are the Qt runtime Blockwork needs.",
   "",
   "For Start menu shortcuts and automatic updates, use the installer",
-  "(blockwork-windows-<arch>-setup.exe) from https://blockworked.com instead."
+  "(blockwork-windows-<arch>-<version>-setup.exe) from https://blockworked.com instead."
 )
 
 $Output = [IO.Path]::GetFullPath($Output, (Get-Location).Path)

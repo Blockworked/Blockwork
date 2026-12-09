@@ -40,14 +40,18 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download $env:TAG --repo ${{ github.repository }} --pattern "blockwork-windows-x86_64-setup.exe" --dir installer-dl
+        run: |
+          $version = $env:TAG -replace '^v', ''
+          $asset = "blockwork-windows-x86_64-$version-setup.exe"
+          echo "ASSET=$asset" >> $env:GITHUB_ENV
+          gh release download $env:TAG --repo ${{ github.repository }} --pattern $asset --dir installer-dl
 
       - name: Render package
         shell: pwsh
         run: |
           $version = $env:TAG -replace '^v', ''
-          $url = "https://github.com/${{ github.repository }}/releases/download/$($env:TAG)/blockwork-windows-x86_64-setup.exe"
-          $hash = (Get-FileHash installer-dl/blockwork-windows-x86_64-setup.exe -Algorithm SHA256).Hash
+          $url = "https://github.com/${{ github.repository }}/releases/download/$($env:TAG)/$env:ASSET"
+          $hash = (Get-FileHash "installer-dl/$env:ASSET" -Algorithm SHA256).Hash
           $files = Get-ChildItem packaging/chocolatey -Recurse -Include *.nuspec, *.ps1
           foreach ($f in $files) {
             (Get-Content $f.FullName -Raw).

@@ -1,7 +1,7 @@
 # Signs an MSIX with a throwaway self-signed cert (subject = manifest publisher) so it can be
 # installed locally, and writes the matching .cer next to it. The Store re-signs release builds.
 #
-# Usage: scripts/sign-msix-test.ps1 -Msix dist/blockwork-windows-x86_64.msix
+# Usage: scripts/sign-msix-test.ps1 -Msix dist/blockwork-windows-x86_64-<version>.msix
 param([Parameter(Mandatory)][string]$Msix)
 
 $ErrorActionPreference = "Stop"

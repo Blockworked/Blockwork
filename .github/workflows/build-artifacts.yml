@@ -26,14 +26,12 @@ jobs:
             target: x86_64-pc-windows-msvc
             qt_host: windows
             qt_arch: win64_msvc2022_64
-            artifact_name: blockwork-windows-x86_64.zip
             installer_arch: x64compatible
             experimental: false
 
           - name: windows-arm64
             runner: windows-11-arm
             target: aarch64-pc-windows-msvc
-            artifact_name: blockwork-windows-arm64.zip
             installer_arch: arm64
             qt_host: windows_arm64
             qt_arch: win64_msvc2022_arm64
@@ -63,6 +61,17 @@ jobs:
         shell: bash
         run: |
           scripts/fetch-blockstitch.sh ../blockstitch
+
+      # Artifact filenames carry <cargo-version>-dev.<short-sha>, e.g.
+      # blockwork-windows-x86_64-0.6.2-dev.abc1234-setup.exe.
+      - name: Determine version
+        id: version
+        shell: bash
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          echo "value=${cargo_version}-dev.${SHA:0:7}" >> "$GITHUB_OUTPUT"
 
       # Official Qt builds where CXX-Qt's Qt download is missing or broken.
       - name: Set up Python
@@ -111,14 +120,14 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/deploy-qt-windows.ps1 -Target ${{ matrix.target }}
-          ./scripts/package-portable-windows.ps1 -Target ${{ matrix.target }} -Output "${{ matrix.artifact_name }}"
+          ./scripts/package-portable-windows.ps1 -Target ${{ matrix.target }} -Output "blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.zip"
 
       - name: Upload artifact
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_name }}
+          name: blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.zip
+          path: blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -136,15 +145,14 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          $version = "${{ github.sha }}".Substring(0, 7)
-          & $iscc "/DMyAppVersion=$version-dev" "/DTargetTriple=${{ matrix.target }}" "/DInstallerArch=${{ matrix.installer_arch }}" "/DOutputBaseFilename=blockwork-${{ matrix.name }}-setup" installer\blockwork.iss
+          & $iscc "/DMyAppVersion=${{ steps.version.outputs.value }}" "/DTargetTriple=${{ matrix.target }}" "/DInstallerArch=${{ matrix.installer_arch }}" "/DOutputBaseFilename=blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}-setup" installer\blockwork.iss
 
       - name: Upload installer artifact
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: blockwork-${{ matrix.name }}-setup.exe
-          path: dist/blockwork-${{ matrix.name }}-setup.exe
+          name: blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}-setup.exe
+          path: dist/blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}-setup.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -152,24 +160,23 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
           $arch = if ("${{ matrix.target }}" -like "aarch64-*") { "arm64" } else { "x64" }
-          ./scripts/build-msix.ps1 -Version $version -Target ${{ matrix.target }} -Arch $arch
+          ./scripts/build-msix.ps1 -Version "${{ steps.version.outputs.value }}" -Target ${{ matrix.target }} -Arch $arch
 
       # An unsigned MSIX won't install locally, so sign a test copy with a throwaway cert.
       # The Store re-signs the release build.
       - name: Sign MSIX with test certificate
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./scripts/sign-msix-test.ps1 -Msix dist/blockwork-${{ matrix.name }}.msix
+        run: ./scripts/sign-msix-test.ps1 -Msix dist/blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.msix
 
       - name: Upload MSIX artifact
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: blockwork-${{ matrix.name }}-msix-test
+          name: blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}-msix-test
           path: |
-            dist/blockwork-${{ matrix.name }}.msix
+            dist/blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.msix
             dist/blockwork-msix-test.cer
           if-no-files-found: error
           retention-days: 14
@@ -194,7 +201,7 @@ jobs:
 
       - name: Zip macOS app bundle
         if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent dist/Blockwork.app ${{ matrix.artifact_name }}.app.zip
+        run: ditto -c -k --sequesterRsrc --keepParent dist/Blockwork.app ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
 
       - name: Preserve native QML crash reports
         if: failure() && runner.os == 'macOS'
@@ -211,8 +218,8 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.app.zip
-          path: ${{ matrix.artifact_name }}.app.zip
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -221,8 +228,8 @@ jobs:
         if: runner.os == 'macOS' && steps.upload-macos.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.app.zip
-          path: ${{ matrix.artifact_name }}.app.zip
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
           if-no-files-found: error
           compression-level: 0
           overwrite: true
@@ -260,6 +267,17 @@ jobs:
         shell: bash
         run: |
           scripts/fetch-blockstitch.sh ../blockstitch
+
+      # Artifact filenames carry <cargo-version>-dev.<short-sha>, e.g.
+      # blockwork-windows-x86_64-0.6.2-dev.abc1234-setup.exe.
+      - name: Determine version
+        id: version
+        shell: bash
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          echo "value=${cargo_version}-dev.${SHA:0:7}" >> "$GITHUB_OUTPUT"
 
       # Official Qt builds where CXX-Qt's Qt download is missing or broken.
       - name: Set up Python
@@ -359,13 +377,13 @@ jobs:
             --deploy-deps-only "AppDir/usr/plugins/$wayland_egl" \
             --plugin qt \
             --output appimage
-          mv Blockwork*.AppImage ${{ matrix.artifact_name }}.AppImage
+          mv Blockwork*.AppImage ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.AppImage
 
       - name: Upload AppImage artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.AppImage
-          path: ${{ matrix.artifact_name }}.AppImage
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.AppImage
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.AppImage
           if-no-files-found: error
           retention-days: 14
 
@@ -395,6 +413,15 @@ jobs:
         shell: bash
         run: |
           scripts/fetch-blockstitch.sh ../blockstitch
+
+      - name: Determine version
+        id: version
+        shell: bash
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          echo "value=${cargo_version}-dev.${SHA:0:7}" >> "$GITHUB_OUTPUT"
 
       - name: Install Flatpak tooling
         run: |
@@ -438,12 +465,12 @@ jobs:
             !skip
           ' "$manifest.yml" > "$manifest.local.yml"
           flatpak-builder --force-clean --user --default-branch=stable --repo=flatpak-repo flatpak-build "$manifest.local.yml"
-          flatpak build-bundle flatpak-repo ${{ matrix.artifact_name }}.flatpak com.blockworked.Blockwork stable
+          flatpak build-bundle flatpak-repo ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.flatpak com.blockworked.Blockwork stable
 
       - name: Upload Flatpak artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.flatpak
-          path: ${{ matrix.artifact_name }}.flatpak
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.flatpak
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.flatpak
           if-no-files-found: error
           retention-days: 14

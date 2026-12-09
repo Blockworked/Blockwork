@@ -35,9 +35,9 @@ if [[ ${3:-} == --source-only ]]; then
 fi
 
 mkdir -p "$out/blockwork-bin" "$out/blockwork-git"
-x86_sha=$(sum "$repo/releases/download/$tag/blockwork-arch-x86_64.pkg.tar.zst")
-arm_sha=$(sum "$repo/releases/download/$tag/blockwork-arch-aarch64.pkg.tar.zst")
-sed -e "s/@VERSION@/$pkgver/g" -e "s/@TAG@/$tag/g" \
+x86_sha=$(sum "$repo/releases/download/$tag/blockwork-arch-x86_64-$version.pkg.tar.zst")
+arm_sha=$(sum "$repo/releases/download/$tag/blockwork-arch-aarch64-$version.pkg.tar.zst")
+sed -e "s/@VERSION@/$pkgver/g" -e "s/@TAG@/$tag/g" -e "s/@SOURCE_VERSION@/$version/" \
     -e "s/@X86_64_SHA256@/$x86_sha/" -e "s/@AARCH64_SHA256@/$arm_sha/" \
     packaging/aur/blockwork-bin/PKGBUILD.in >"$out/blockwork-bin/PKGBUILD"
 

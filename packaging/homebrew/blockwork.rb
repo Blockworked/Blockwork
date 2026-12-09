@@ -2,7 +2,7 @@ cask "blockwork" do
   version "__VERSION__"
   sha256 "__CHECKSUM__"
 
-  url "https://github.com/Blockworked/Blockwork/releases/download/__TAG__/blockwork-macos-arm64.app.zip"
+  url "https://github.com/Blockworked/Blockwork/releases/download/__TAG__/blockwork-macos-arm64-__VERSION__.app.zip"
   name "Blockwork"
   desc "Visually build and run keyboard and mouse macros"
   homepage "https://github.com/Blockworked/Blockwork"

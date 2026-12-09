@@ -1,4 +1,4 @@
-# Builds dist/blockwork-windows-<arch>.msix from an existing release build.
+# Builds dist/blockwork-windows-<arch>-<version>.msix from an existing release build.
 # The Store signs the package on publish, so it is left unsigned here.
 #
 # Usage: scripts/build-msix.ps1 -Version 0.5.4 [-Target x86_64-pc-windows-msvc] [-Arch x64]
@@ -12,7 +12,8 @@ $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $release = Join-Path $root "target/$Target/release"
 $stage = Join-Path $root "dist/msix-stage"
-$out = Join-Path $root "dist/blockwork-windows-$(if ($Arch -eq 'x64') { 'x86_64' } else { $Arch }).msix"
+$fileVersion = $Version -replace '^v', ''
+$out = Join-Path $root "dist/blockwork-windows-$(if ($Arch -eq 'x64') { 'x86_64' } else { $Arch })-$fileVersion.msix"
 
 # MSIX versions are a.b.c.d and the Store reserves the last part
 if ($Version -notmatch '^v?(\d+)\.(\d+)\.(\d+)') { throw "Bad version '$Version'" }

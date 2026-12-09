@@ -10,7 +10,7 @@
   #define InstallerArch "x64compatible"
 #endif
 #ifndef OutputBaseFilename
-  #define OutputBaseFilename "blockwork-windows-x86_64-setup"
+  #define OutputBaseFilename "blockwork-windows-x86_64-" + MyAppVersion + "-setup"
 #endif
 #define MyAppPublisher "Blockworked"
 #define MyAppURL "https://github.com/Blockworked/Blockwork"

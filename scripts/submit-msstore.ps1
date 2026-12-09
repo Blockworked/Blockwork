@@ -4,7 +4,7 @@
 # With -Flight it goes to that package flight (its name or ID) instead of the public listing.
 # Missing flight names are created through the API; -FlightGroupIds selects their tester groups.
 #
-# Usage: scripts/submit-msstore.ps1 -Msix dist/blockwork-windows-x86_64.msix, dist/blockwork-windows-arm64.msix [-Flight Beta]
+# Usage: scripts/submit-msstore.ps1 -Msix dist/blockwork-windows-x86_64-<version>.msix, dist/blockwork-windows-arm64-<version>.msix [-Flight Beta]
 # Needs MSSTORE_TENANT_ID, MSSTORE_CLIENT_ID, MSSTORE_CLIENT_SECRET and MSSTORE_APP_ID in the environment.
 param(
   [Parameter(Mandatory)][string[]]$Msix,

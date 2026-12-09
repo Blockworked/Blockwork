@@ -73,6 +73,7 @@ fn has_inno_uninstaller(dir: &Path) -> bool {
 pub struct UpdateInfo {
     pub version: String,
     download_url: String,
+    asset_name: String,
 }
 
 #[derive(Deserialize)]
@@ -98,16 +99,43 @@ impl Release {
     }
 }
 
-fn release_asset_name(os: &str, arch: &str) -> Option<String> {
-    let arch = match arch {
-        "aarch64" => "arm64",
-        "x86_64" => arch,
-        _ => return None,
+fn artifact_arch(arch: &str) -> Option<&str> {
+    match arch {
+        "aarch64" => Some("arm64"),
+        "x86_64" => Some(arch),
+        _ => None,
+    }
+}
+
+/// Glob-style label for the asset this platform updates from, for error
+/// messages. Release asset names carry the version
+/// (`blockwork-windows-x86_64-<version>-setup.exe`,
+/// `blockwork-macos-arm64-<version>.app.zip`), so they are matched by
+/// pattern, not by reconstructing an exact name.
+fn release_asset_label(os: &str, arch: &str) -> Option<String> {
+    let arch = artifact_arch(arch)?;
+    match os {
+        "windows" => Some(format!("blockwork-windows-{arch}-*-setup.exe")),
+        "macos" => Some(format!("blockwork-macos-{arch}-*.app.zip")),
+        _ => None,
+    }
+}
+
+fn release_asset_matches(name: &str, os: &str, arch: &str) -> bool {
+    let Some(arch) = artifact_arch(arch) else {
+        return false;
     };
     match os {
-        "windows" => Some(format!("blockwork-windows-{arch}-setup.exe")),
-        "macos" => Some(format!("blockwork-macos-{arch}.app.zip")),
-        _ => None,
+        "windows" => {
+            name.starts_with(&format!("blockwork-windows-{arch}-")) && name.ends_with("-setup.exe")
+        }
+        "macos" => {
+            // Both the versioned name and the pre-versioning exact name.
+            name == format!("blockwork-macos-{arch}.app.zip")
+                || (name.starts_with(&format!("blockwork-macos-{arch}-"))
+                    && name.ends_with(".app.zip"))
+        }
+        _ => false,
     }
 }
 
@@ -128,7 +156,8 @@ fn select_update(
     current_version: &str,
     current_nightly_commit: Option<&str>,
     releases: Vec<Release>,
-    asset_name: &str,
+    os: &str,
+    arch: &str,
 ) -> Result<Option<UpdateInfo>, String> {
     let release = releases
         .into_iter()
@@ -164,11 +193,18 @@ fn select_update(
     let asset = release
         .assets
         .into_iter()
-        .find(|asset| asset.name == asset_name)
-        .ok_or_else(|| format!("Release {} does not include {asset_name}", release.tag_name))?;
+        .find(|asset| release_asset_matches(&asset.name, os, arch))
+        .ok_or_else(|| {
+            format!(
+                "Release {} does not include {}",
+                release.tag_name,
+                release_asset_label(os, arch).unwrap_or_default()
+            )
+        })?;
     Ok(Some(UpdateInfo {
         version: release.tag_name,
         download_url: asset.browser_download_url,
+        asset_name: asset.name,
     }))
 }
 
@@ -177,7 +213,7 @@ pub fn check_for_update(channel: UpdateChannel) -> Result<Option<UpdateInfo>, St
     if !supports_self_update() {
         return Err("This installation uses website downloads".to_string());
     }
-    let asset_name = release_asset_name(std::env::consts::OS, std::env::consts::ARCH)
+    release_asset_label(std::env::consts::OS, std::env::consts::ARCH)
         .ok_or_else(|| "No update packages are available for this architecture".to_string())?;
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(15)))
@@ -207,7 +243,8 @@ pub fn check_for_update(channel: UpdateChannel) -> Result<Option<UpdateInfo>, St
         env!("CARGO_PKG_VERSION"),
         option_env!("BLOCKWORK_NIGHTLY_COMMIT"),
         releases,
-        &asset_name,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
     )
 }
 
@@ -216,11 +253,10 @@ fn download_update(update: &UpdateInfo) -> Result<PathBuf, String> {
     if !supports_self_update() {
         return Err("This installation uses website downloads".to_string());
     }
-    let name = release_asset_name(std::env::consts::OS, std::env::consts::ARCH)
-        .ok_or_else(|| "No update packages are available for this architecture".to_string())?;
+    // The asset's own (versioned) name is the local filename.
     let temp_dir = std::env::temp_dir().join("blockwork-update");
     fs::create_dir_all(&temp_dir).map_err(|err| err.to_string())?;
-    let path = temp_dir.join(name);
+    let path = temp_dir.join(&update.asset_name);
     let mut file = fs::File::create(&path).map_err(|err| err.to_string())?;
     Download::from_url(&update.download_url)
         .show_download_progress(false)
@@ -651,7 +687,8 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-    const INSTALLER: &str = "blockwork-windows-x86_64-setup.exe";
+    const INSTALLER: &str = "blockwork-windows-x86_64-0.6.5-setup.exe";
+    const LEGACY_INSTALLER: &str = "blockwork-windows-x86_64-setup.exe";
     const NIGHTLY_COMMIT: &str = "ca74d1a487a20fbabb47e9f262008419c9e483c0";
 
     fn release(tag: &str, prerelease: bool, day: u8, assets: &[&str]) -> Release {
@@ -680,7 +717,8 @@ mod tests {
                 version,
                 commit,
                 vec![release("v0.6.5", false, 1, &[INSTALLER])],
-                INSTALLER,
+                "windows",
+                "x86_64",
             )
             .unwrap()
         };
@@ -691,7 +729,7 @@ mod tests {
     }
 
     #[test]
-    fn nightly_uses_latest_published_source_commit_and_its_exact_asset() {
+    fn nightly_uses_latest_published_source_commit_and_its_asset() {
         let check = |commit| {
             let mut draft = release("nightly-0123456789ab", true, 4, &[INSTALLER]);
             draft.draft = true;
@@ -707,7 +745,7 @@ mod tests {
                         &[
                             "blockwork-windows-x86_64.zip",
                             INSTALLER,
-                            "blockwork-windows-arm64-setup.exe",
+                            "blockwork-windows-arm64-0.6.5-setup.exe",
                         ],
                     ),
                     release("nightly-aabbccddeeff", true, 1, &[INSTALLER]),
@@ -715,7 +753,8 @@ mod tests {
                     release("0.6.6", false, 3, &[INSTALLER]),
                     draft,
                 ],
-                INSTALLER,
+                "windows",
+                "x86_64",
             )
             .unwrap()
         };
@@ -742,28 +781,69 @@ mod tests {
                     &["blockwork-windows-x86_64.zip"],
                 ),
             ],
-            INSTALLER,
+            "windows",
+            "x86_64",
         );
         assert_eq!(
             result.unwrap_err(),
-            "Release nightly-ca74d1a487a2 does not include blockwork-windows-x86_64-setup.exe",
+            "Release nightly-ca74d1a487a2 does not include blockwork-windows-x86_64-*-setup.exe",
         );
     }
 
     #[test]
-    fn package_names_match_both_published_architectures() {
+    fn package_patterns_match_versioned_and_legacy_names() {
         for (rust_arch, artifact_arch) in [("aarch64", "arm64"), ("x86_64", "x86_64")] {
             assert_eq!(
-                release_asset_name("macos", rust_arch).unwrap(),
-                format!("blockwork-macos-{artifact_arch}.app.zip"),
+                release_asset_label("macos", rust_arch).unwrap(),
+                format!("blockwork-macos-{artifact_arch}-*.app.zip"),
             );
             assert_eq!(
-                release_asset_name("windows", rust_arch).unwrap(),
-                format!("blockwork-windows-{artifact_arch}-setup.exe"),
+                release_asset_label("windows", rust_arch).unwrap(),
+                format!("blockwork-windows-{artifact_arch}-*-setup.exe"),
             );
+            // Versioned names match their own arch only, never the portable
+            // zip, the other arch's installer, or another OS's bundle.
+            assert!(release_asset_matches(
+                &format!("blockwork-windows-{artifact_arch}-0.6.5-setup.exe"),
+                "windows",
+                rust_arch,
+            ));
+            assert!(release_asset_matches(
+                &format!("blockwork-macos-{artifact_arch}-0.6.5.app.zip"),
+                "macos",
+                rust_arch,
+            ));
+            assert!(!release_asset_matches(
+                &format!("blockwork-windows-{artifact_arch}-0.6.5.zip"),
+                "windows",
+                rust_arch,
+            ));
+            let other_arch = if artifact_arch == "arm64" {
+                "x86_64"
+            } else {
+                "arm64"
+            };
+            assert!(!release_asset_matches(
+                &format!("blockwork-windows-{other_arch}-0.6.5-setup.exe"),
+                "windows",
+                rust_arch,
+            ));
+            assert!(!release_asset_matches(
+                &format!("blockwork-macos-{other_arch}-0.6.5.app.zip"),
+                "macos",
+                rust_arch,
+            ));
         }
-        assert_eq!(release_asset_name("linux", "x86_64"), None);
-        assert_eq!(release_asset_name("windows", "x86"), None);
+        // Pre-versioning names still match (old releases/nightlies).
+        assert!(release_asset_matches(LEGACY_INSTALLER, "windows", "x86_64"));
+        assert!(release_asset_matches(
+            "blockwork-macos-arm64.app.zip",
+            "macos",
+            "aarch64"
+        ));
+        assert_eq!(release_asset_label("linux", "x86_64"), None);
+        assert_eq!(release_asset_label("windows", "x86"), None);
+        assert!(!release_asset_matches(INSTALLER, "linux", "x86_64"));
     }
 
     #[test]

@@ -35,12 +35,12 @@ jobs:
       - name: Download macOS bundle from release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$TAG" --repo "${{ github.repository }}" --pattern "blockwork-macos-arm64.app.zip" --dir dl
+        run: gh release download "$TAG" --repo "${{ github.repository }}" --pattern "blockwork-macos-arm64-*.app.zip" --dir dl
 
       - name: Render cask
         run: |
           VERSION="${TAG#v}"
-          SHA=$(sha256sum dl/blockwork-macos-arm64.app.zip | cut -d' ' -f1)
+          SHA=$(sha256sum dl/blockwork-macos-arm64-*.app.zip | cut -d' ' -f1)
           mkdir -p out
           sed -e "s/__VERSION__/$VERSION/g" -e "s/__TAG__/$TAG/g" -e "s/__CHECKSUM__/$SHA/g" \
             packaging/homebrew/blockwork.rb > out/blockwork.rb

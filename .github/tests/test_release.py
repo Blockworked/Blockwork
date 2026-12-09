@@ -26,7 +26,7 @@ class ReleasePreparationTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.artifacts = Path(temporary.name)
-        for _, filename, required in release.DOWNLOADS:
+        for _, filename, required in release.downloads_for("0.6.0"):
             if required:
                 (self.artifacts / filename).write_bytes(b"package")
 
@@ -39,7 +39,7 @@ class ReleasePreparationTests(unittest.TestCase):
                 self.assertNotIn("Old release.", body)
 
     def test_each_required_download_must_exist_and_be_nonempty(self):
-        for _, filename, required in release.DOWNLOADS:
+        for _, filename, required in release.downloads_for("0.6.0"):
             if not required:
                 continue
             path = self.artifacts / filename
@@ -54,7 +54,7 @@ class ReleasePreparationTests(unittest.TestCase):
                     path.write_bytes(b"package")
 
     def test_optional_downloads_are_listed_only_when_available(self):
-        for _, filename, required in release.DOWNLOADS:
+        for _, filename, required in release.downloads_for("0.6.0"):
             if required:
                 continue
             path = self.artifacts / filename
@@ -65,11 +65,19 @@ class ReleasePreparationTests(unittest.TestCase):
             self.assertIn(filename, release.release_body(CHANGELOG, "0.6.0", self.artifacts))
 
     def test_native_mac_builds_are_required_and_listed(self):
-        required = {filename for _, filename, needed in release.DOWNLOADS if needed}
+        required = {filename for _, filename, needed in release.downloads_for("0.6.0") if needed}
         body = release.release_body(CHANGELOG, "0.6.0", self.artifacts)
-        for filename in ("blockwork-macos-arm64.app.zip", "blockwork-macos-x86_64.app.zip"):
+        for filename in ("blockwork-macos-arm64-0.6.0.app.zip", "blockwork-macos-x86_64-0.6.0.app.zip"):
             self.assertIn(filename, required)
             self.assertIn(filename, body)
+
+    def test_download_names_carry_the_version(self):
+        names = {filename for _, filename, _ in release.downloads_for("0.6.0")}
+        self.assertIn("blockwork-windows-x86_64-0.6.0-setup.exe", names)
+        self.assertIn("blockwork-linux-arm64-0.6.0.AppImage", names)
+        # A `v`-prefixed tag yields the same names.
+        body = release.release_body(CHANGELOG, "v0.6.0", self.artifacts)
+        self.assertIn("blockwork-windows-x86_64-0.6.0-setup.exe", body)
 
     def test_unknown_version_does_not_publish_generic_notes(self):
         with self.assertRaisesRegex(ValueError, "No changelog section"):

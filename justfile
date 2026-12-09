@@ -161,11 +161,12 @@ uninstall:
     sudo rm -f /usr/bin/blockwork /usr/bin/blockwork-agent /usr/share/applications/blockwork.desktop /usr/share/icons/hicolor/256x256/apps/blockwork.png
 
 [windows]
-install: msix-install
+install: build
+    pwsh -NoProfile -File scripts/install-windows.ps1 -ReleaseDirectory target/release -SkipBuild
 
 [windows]
 uninstall:
-    @echo "Windows uninstalls remove the MSIX package under Settings - Apps."
+    pwsh -NoProfile -File scripts/uninstall-windows.ps1
 
 [macos]
 install: macos-install
@@ -174,8 +175,12 @@ install: macos-install
 uninstall:
     sudo rm -rf "/Applications/Blockwork.app"
 
-# Rebuild and reinstall the editor and daemon.
+# Rebuild, uninstall, and reinstall the editor and daemon.
 replace: build uninstall install
+
+# Rebuild and reinstall the MSIX package instead of the Inno Setup install.
+[windows]
+replace-msix: uninstall msix-install
 
 # Reinstall over the current install without removing it first.
 [linux]
@@ -255,10 +260,12 @@ msix-install: msix
         sudo.exe pwsh -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath
         exit $LASTEXITCODE
     }
-    ./scripts/sign-msix-test.ps1 -Msix dist/blockwork-windows-x86_64.msix
+    $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+    $msix = "dist/blockwork-windows-x86_64-$version.msix"
+    ./scripts/sign-msix-test.ps1 -Msix $msix
     Import-Certificate -FilePath dist/blockwork-msix-test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
     Get-AppxPackage -Name "Blockworked.Blockwork" | Remove-AppxPackage
-    Add-AppxPackage -Path dist/blockwork-windows-x86_64.msix -ForceUpdateFromAnyVersion
+    Add-AppxPackage -Path $msix -ForceUpdateFromAnyVersion
 
 flatpak-uninstall:
     flatpak uninstall --user -y {{appid}}

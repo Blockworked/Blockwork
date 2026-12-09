@@ -45,10 +45,10 @@ jobs:
         run: |
           matrix='[
             {"name": "windows-x86_64", "runner": "windows-latest", "target": "x86_64-pc-windows-msvc",
-             "artifact_name": "blockwork-windows-x86_64.zip", "installer_arch": "x64compatible", "msix_arch": "x64",
+             "installer_arch": "x64compatible", "msix_arch": "x64",
              "qt_host": "windows", "qt_arch": "win64_msvc2022_64"},
             {"name": "windows-arm64", "runner": "windows-11-arm", "target": "aarch64-pc-windows-msvc",
-             "artifact_name": "blockwork-windows-arm64.zip", "installer_arch": "arm64", "msix_arch": "arm64",
+             "installer_arch": "arm64", "msix_arch": "arm64",
              "qt_host": "windows_arm64", "qt_arch": "win64_msvc2022_arm64"},
             {"name": "macos-arm64", "runner": "macos-latest", "target": "aarch64-apple-darwin",
              "artifact_name": "blockwork-macos-arm64", "qt_host": "mac", "qt_arch": "clang_64"},
@@ -125,14 +125,14 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/deploy-qt-windows.ps1 -Target ${{ matrix.target }}
-          ./scripts/package-portable-windows.ps1 -Target ${{ matrix.target }} -Output "${{ matrix.artifact_name }}"
+          ./scripts/package-portable-windows.ps1 -Target ${{ matrix.target }} -Output "blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.zip"
 
       - name: Upload artifact
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_name }}
+          name: blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.zip
+          path: blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.zip
           if-no-files-found: error
           retention-days: 90
 
@@ -156,7 +156,7 @@ jobs:
 
       - name: Zip macOS app bundle
         if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent dist/Blockwork.app ${{ matrix.artifact_name }}.app.zip
+        run: ditto -c -k --sequesterRsrc --keepParent dist/Blockwork.app ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
 
       - name: Upload macOS app bundle
         id: upload-macos
@@ -164,8 +164,8 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.app.zip
-          path: ${{ matrix.artifact_name }}.app.zip
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 90
@@ -174,8 +174,8 @@ jobs:
         if: runner.os == 'macOS' && steps.upload-macos.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.app.zip
-          path: ${{ matrix.artifact_name }}.app.zip
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.app.zip
           if-no-files-found: error
           compression-level: 0
           overwrite: true
@@ -190,42 +190,41 @@ jobs:
             choco install innosetup -y
           }
 
-      - name: Determine installer version
-        if: runner.os == 'Windows'
-        id: installer_version
-        shell: pwsh
+      # Asset filenames carry the release version (no leading v, no -dev suffix).
+      - name: Determine version
+        id: version
+        shell: bash
         run: |
-          $tag = "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          $version = $tag -replace '^v', ''
-          echo "value=$version" >> $env:GITHUB_OUTPUT
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "value=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Build installer (Inno Setup)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          & $iscc "/DMyAppVersion=${{ steps.installer_version.outputs.value }}" "/DTargetTriple=${{ matrix.target }}" "/DInstallerArch=${{ matrix.installer_arch }}" "/DOutputBaseFilename=blockwork-${{ matrix.name }}-setup" installer\blockwork.iss
+          & $iscc "/DMyAppVersion=${{ steps.version.outputs.value }}" "/DTargetTriple=${{ matrix.target }}" "/DInstallerArch=${{ matrix.installer_arch }}" "/DOutputBaseFilename=blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}-setup" installer\blockwork.iss
 
       - name: Upload installer artifact
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: blockwork-${{ matrix.name }}-setup.exe
-          path: dist/blockwork-${{ matrix.name }}-setup.exe
+          name: blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}-setup.exe
+          path: dist/blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}-setup.exe
           if-no-files-found: error
           retention-days: 90
 
       - name: Build MSIX (Microsoft Store)
         if: matrix.msix_arch
         shell: pwsh
-        run: ./scripts/build-msix.ps1 -Version "${{ steps.installer_version.outputs.value }}" -Target ${{ matrix.target }} -Arch ${{ matrix.msix_arch }}
+        run: ./scripts/build-msix.ps1 -Version "${{ steps.version.outputs.value }}" -Target ${{ matrix.target }} -Arch ${{ matrix.msix_arch }}
 
       - name: Upload MSIX artifact
         if: matrix.msix_arch
         uses: actions/upload-artifact@v4
         with:
-          name: blockwork-${{ matrix.name }}.msix
-          path: dist/blockwork-${{ matrix.name }}.msix
+          name: blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.msix
+          path: dist/blockwork-${{ matrix.name }}-${{ steps.version.outputs.value }}.msix
           if-no-files-found: error
           retention-days: 90
 
@@ -259,6 +258,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "value=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Add this release to the app listing
         # Software centers show the newest <release> in the metainfo as the version.
@@ -368,7 +374,7 @@ jobs:
             --deploy-deps-only "AppDir/usr/plugins/$wayland_egl" \
             --plugin qt \
             --output appimage
-          mv Blockwork*.AppImage ${{ matrix.artifact_name }}.AppImage
+          mv Blockwork*.AppImage ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.AppImage
 
       # The same bundle as a .deb, for Debian and Ubuntu releases whose Qt is
       # older than 6.10 (Debian 13, Ubuntu 24.04 and 25.x).
@@ -377,21 +383,21 @@ jobs:
           sudo apt-get install -y --no-install-recommends dpkg-dev libegl1 libgl1 libx11-xcb1 libx11-6 \
             libcom-err2 libfontconfig1 libfreetype6 libfribidi0 libharfbuzz0b libwayland-client0 libxcb1
           deb=$(packaging/deb/build-deb.sh bundled deb-out AppDir | tail -n 1)
-          mv "$deb" ${{ matrix.artifact_name }}.deb
+          mv "$deb" ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.deb
 
       - name: Upload AppImage artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.AppImage
-          path: ${{ matrix.artifact_name }}.AppImage
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.AppImage
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.AppImage
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.deb
-          path: ${{ matrix.artifact_name }}.deb
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.deb
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.deb
           if-no-files-found: error
           retention-days: 90
 
@@ -432,6 +438,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "value=${tag#v}" >> "$GITHUB_OUTPUT"
+
       - name: Add this release to the app listing
         # Software centers show the newest <release> in the metainfo as the version.
         shell: bash
@@ -448,13 +461,13 @@ jobs:
       - name: Build .deb
         run: |
           deb=$(packaging/deb/build-deb.sh native deb-out | tail -n 1)
-          mv "$deb" blockwork-${{ matrix.distro }}-${{ matrix.arch }}.deb
+          mv "$deb" blockwork-${{ matrix.distro }}-${{ matrix.arch }}-${{ steps.version.outputs.value }}.deb
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: blockwork-${{ matrix.distro }}-${{ matrix.arch }}.deb
-          path: blockwork-${{ matrix.distro }}-${{ matrix.arch }}.deb
+          name: blockwork-${{ matrix.distro }}-${{ matrix.arch }}-${{ steps.version.outputs.value }}.deb
+          path: blockwork-${{ matrix.distro }}-${{ matrix.arch }}-${{ steps.version.outputs.value }}.deb
           if-no-files-found: error
           retention-days: 90
 
@@ -480,6 +493,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "value=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Add this release to the app listing
         # Software centers show the newest <release> in the metainfo as the version.
@@ -539,13 +559,13 @@ jobs:
           if [ -s packaging/flatpak/blockwork.gpg ]; then
             bundle_args+=(--repo-url=https://flatpak.blockworked.com/repo/ --gpg-keys=packaging/flatpak/blockwork.gpg)
           fi
-          flatpak build-bundle "${bundle_args[@]}" flatpak-repo ${{ matrix.artifact_name }}.flatpak com.blockworked.Blockwork stable
+          flatpak build-bundle "${bundle_args[@]}" flatpak-repo ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.flatpak com.blockworked.Blockwork stable
 
       - name: Upload Flatpak artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}.flatpak
-          path: ${{ matrix.artifact_name }}.flatpak
+          name: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.flatpak
+          path: ${{ matrix.artifact_name }}-${{ steps.version.outputs.value }}.flatpak
           if-no-files-found: error
           retention-days: 90
 
@@ -567,6 +587,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
+
       - name: Prepare Arch Linux ARM image
         if: matrix.arch == 'aarch64'
         run: |
@@ -586,9 +612,10 @@ jobs:
       - name: Build and check the Arch package
         env:
           ARCH_JOBS: 2
+          VERSION: ${{ steps.version.outputs.value }}
         run: |
           packaging/aur/render.sh "$TAG" dist/arch --source-only
-          docker run --rm -e ARCH -e ARCH_JOBS -v "$PWD/dist/arch:/build" -w /build "${ARCH_IMAGE:-archlinux:latest}" bash -euc '
+          docker run --rm -e ARCH -e ARCH_JOBS -e VERSION -v "$PWD/dist/arch:/build" -w /build "${ARCH_IMAGE:-archlinux:latest}" bash -euc '
             pacman-key --init
             if [[ $ARCH == aarch64 ]]; then
               pacman-key --populate archlinuxarm
@@ -616,14 +643,14 @@ jobs:
               printf "%s\n%s\n" "$ui_libs" "$daemon_libs"
               exit 1
             fi
-            cp "${package[0]}" "/build/blockwork-arch-$ARCH.pkg.tar.zst"
+            cp "${package[0]}" "/build/blockwork-arch-$ARCH-$VERSION.pkg.tar.zst"
           '
 
       - name: Upload Arch package
         uses: actions/upload-artifact@v4
         with:
-          name: blockwork-arch-${{ matrix.arch }}.pkg.tar.zst
-          path: dist/arch/blockwork-arch-${{ matrix.arch }}.pkg.tar.zst
+          name: blockwork-arch-${{ matrix.arch }}-${{ steps.version.outputs.value }}.pkg.tar.zst
+          path: dist/arch/blockwork-arch-${{ matrix.arch }}-${{ steps.version.outputs.value }}.pkg.tar.zst
           if-no-files-found: error
 
   release:
@@ -671,7 +698,8 @@ jobs:
           TAG: ${{ steps.tag.outputs.value }}
         run: |
           python3 .github/prepare-release.py --tag "$TAG" --artifacts release-artifacts --output RELEASE_BODY.md
-          if [ -s release-artifacts/blockwork-macos-arm64.app.zip ]; then
+          version="${TAG#v}"
+          if [ -s "release-artifacts/blockwork-macos-arm64-$version.app.zip" ]; then
             echo "has_macos=true" >> "$GITHUB_OUTPUT"
           fi
 
