@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use blockstitch_gpui::canvas::{CanvasEvent, Document, TrashEdit};
 use blockstitch_view::{
@@ -6,10 +7,13 @@ use blockstitch_view::{
     menus::Sent,
     palette::{Config, SectionSpec},
     palette_drag::PaletteEdit,
-    rows::Registry,
+    rows::{Registry, Resolver},
     value_drag::ValueEdit,
 };
-use blockwork_client::{catalog::CATALOG, i18n::translate};
+use blockwork_client::{
+    catalog::{CATALOG, Condition, field_value},
+    i18n::translate,
+};
 use serde_json::{Value, json};
 
 pub fn document(record: &Value) -> serde_json::Result<Document> {
@@ -38,12 +42,23 @@ fn array<T: serde::de::DeserializeOwned>(record: &Value, key: &str) -> serde_jso
 
 pub fn registry(locale: &str, globals: &[String], secrets: &[String]) -> Registry {
     let mut registry = Registry::default();
+    // Rows with parts that follow the instruction register as they look on an
+    // empty one, for the palette, and resolve per block on the canvas.
+    let dynamic: HashSet<String> = CATALOG
+        .rows
+        .iter()
+        .filter(|(_, row)| follows_instruction(row))
+        .map(|(name, _)| name.clone())
+        .collect();
     registry.register_rows(
         CATALOG
             .rows
             .iter()
             .filter_map(|(name, row)| {
                 let mut row = row.clone();
+                if dynamic.contains(name) {
+                    resolve(&mut row, &json!({}), locale);
+                }
                 materialize(&mut row, locale, globals, secrets);
                 match serde_json::from_value(row) {
                     Ok(row) => Some((name.clone(), row)),
@@ -55,6 +70,17 @@ pub fn registry(locale: &str, globals: &[String], secrets: &[String]) -> Registr
             })
             .collect::<HashMap<_, _>>(),
     );
+    let (own_locale, own_globals, own_secrets) =
+        (locale.to_owned(), globals.to_vec(), secrets.to_vec());
+    registry.resolver = Some(Resolver(Rc::new(move |ty, instruction| {
+        if !dynamic.contains(ty) {
+            return None;
+        }
+        let mut row = CATALOG.rows.get(ty)?.clone();
+        resolve(&mut row, instruction, &own_locale);
+        materialize(&mut row, &own_locale, &own_globals, &own_secrets);
+        serde_json::from_value(row).ok()
+    })));
     registry.register_operators(
         CATALOG
             .operators
@@ -160,6 +186,123 @@ fn materialize(value: &mut Value, locale: &str, globals: &[String], secrets: &[S
         for value in entries.values_mut() {
             materialize(value, locale, globals, secrets);
         }
+    }
+}
+
+/// Whether a catalog value has parts that follow the instruction
+/// (`BlockCatalog.qml`'s function-valued properties).
+fn follows_instruction(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            ["when", "$textIf", "$conditional", "$textSource", "$field"]
+                .iter()
+                .any(|key| map.contains_key(*key))
+                || map
+                    .get("arg")
+                    .is_some_and(|arg| arg.get("$field").is_some())
+                || map.values().any(follows_instruction)
+        }
+        Value::Array(items) => items.iter().any(follows_instruction),
+        _ => false,
+    }
+}
+
+/// Resolves what follows `instruction` in a catalog value, as
+/// `BlockCatalog.qml` does: hidden pieces go, texts and choices settle.
+fn resolve(value: &mut Value, instruction: &Value, locale: &str) {
+    let holds = |rule: &Value| {
+        serde_json::from_value::<Condition>(rule.clone())
+            .is_ok_and(|rule| rule.matches(instruction, &Value::Null))
+    };
+    match value {
+        Value::Array(items) => {
+            items.retain(|item| item.get("when").is_none_or(holds));
+            for item in items {
+                if let Some(entries) = item.as_object_mut() {
+                    entries.remove("when");
+                }
+                resolve(item, instruction, locale);
+            }
+        }
+        Value::Object(entries) => {
+            if let Some(rule) = entries.get("$textIf") {
+                let set = holds(&json!({"field": rule["field"], "truthy": true}));
+                *value =
+                    row_text(&rule[if set { "yes" } else { "no" }], instruction, locale).into();
+            } else if let Some(rule) = entries.get("$conditional") {
+                let pick = if holds(&rule["condition"]) {
+                    "yes"
+                } else {
+                    "no"
+                };
+                *value = rule[pick].clone();
+                resolve(value, instruction, locale);
+            } else if entries.get("$textSource").and_then(Value::as_str) == Some("launchSummary") {
+                *value = launch_summary(instruction, locale).into();
+            } else if entries.contains_key("$field") || entries.contains_key("arg") {
+                *value = row_text(value, instruction, locale).into();
+            } else {
+                for entry in entries.values_mut() {
+                    resolve(entry, instruction, locale);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `BlockCatalog.qml`'s rowText and translated.
+fn row_text(spec: &Value, instruction: &Value, locale: &str) -> String {
+    let field = |path: &Value| {
+        field_value(instruction, path.as_str().unwrap_or_default()).map_or(String::new(), |v| {
+            v.as_str().map_or_else(|| v.to_string(), str::to_owned)
+        })
+    };
+    if let Some(text) = spec.as_str() {
+        return text.into();
+    }
+    if let Some(path) = spec.get("$field") {
+        return field(path);
+    }
+    let Some(source) = spec["$tr"].as_str() else {
+        return String::new();
+    };
+    let mut text = translate(locale, "BlockCatalog", source).to_owned();
+    if let Some(arg) = spec.get("arg") {
+        let arg = match arg.get("$field") {
+            Some(path) => field(path),
+            None => arg.as_str().map_or_else(|| arg.to_string(), str::to_owned),
+        };
+        text = text.replacen("%1", &arg, 1);
+    }
+    if spec["uppercase"].as_bool() == Some(true) {
+        text = text.to_uppercase();
+    }
+    text
+}
+
+/// What a launch block shows for its options (`launchSummary`).
+fn launch_summary(instruction: &Value, locale: &str) -> String {
+    let launch = &instruction["launch"];
+    if launch.is_null() {
+        return String::new();
+    }
+    let args = launch["args"].as_str().unwrap_or_default().trim();
+    if !args.is_empty() {
+        return if args.chars().count() > 28 {
+            format!("{}\u{2026}", args.chars().take(27).collect::<String>())
+        } else {
+            args.into()
+        };
+    }
+    let custom = launch["working_dir"]
+        .as_str()
+        .is_some_and(|dir| !dir.is_empty())
+        || launch["env"].as_array().is_some_and(|env| !env.is_empty());
+    if custom {
+        translate(locale, "BlockCatalog", "custom").into()
+    } else {
+        String::new()
     }
 }
 
@@ -310,6 +453,44 @@ mod tests {
         let registry = registry("en", &[], &[]);
         assert!(registry.row("Wait").is_some());
         assert!(registry.operator("GlobalVariable").is_some());
+    }
+
+    #[test]
+    fn every_catalog_row_loads() {
+        let registry = registry("en", &[], &[]);
+        let missing: Vec<_> = CATALOG
+            .rows
+            .keys()
+            .filter(|name| registry.row(name).is_none())
+            .collect();
+        assert!(missing.is_empty(), "rows that failed to load: {missing:?}");
+    }
+
+    #[test]
+    fn rows_follow_their_instruction() {
+        use blockstitch_view::rows::Piece;
+        let registry = registry("en", &[], &[]);
+        let button_texts = |instruction: Value| {
+            registry
+                .resolve("ClickImage", &instruction)
+                .unwrap()
+                .head
+                .iter()
+                .filter_map(|piece| match piece {
+                    Piece::Button { text, .. } => Some(text.clone().unwrap_or_default()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            button_texts(json!({"type": "ClickImage"}))[0],
+            "capture image"
+        );
+        assert_eq!(
+            button_texts(json!({"type": "ClickImage", "image": "data:image/png;base64,"}))[0],
+            ""
+        );
+        assert!(registry.resolve("Wait", &json!({"type": "Wait"})).is_none());
     }
 
     #[test]
