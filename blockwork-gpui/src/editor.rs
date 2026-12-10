@@ -1,5 +1,7 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use blockstitch_gpui::canvas::{CanvasEvent, Document, TrashEdit};
 use blockstitch_view::{
@@ -40,7 +42,46 @@ fn array<T: serde::de::DeserializeOwned>(record: &Value, key: &str) -> serde_jso
     }
 }
 
-pub fn registry(locale: &str, globals: &[String], secrets: &[String]) -> Registry {
+/// App state keys that catalog rows test with `state:` conditions.
+static STATE_KEYS: LazyLock<Vec<String>> = LazyLock::new(|| {
+    fn walk(value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(key) = map.get("state").and_then(Value::as_str)
+                    && map.contains_key("truthy")
+                    && !out.iter().any(|k| k == key)
+                {
+                    out.push(key.to_owned());
+                }
+                map.values().for_each(|v| walk(v, out));
+            }
+            Value::Array(items) => items.iter().for_each(|v| walk(v, out)),
+            _ => {}
+        }
+    }
+    let mut keys = vec![];
+    CATALOG.rows.values().for_each(|row| walk(row, &mut keys));
+    keys
+});
+
+/// The part of the app state catalog rows read, so a change to it can
+/// lay the canvas out again.
+pub fn condition_state(state: &Value) -> Value {
+    Value::Object(
+        STATE_KEYS
+            .iter()
+            .map(|key| (key.clone(), state[key].clone()))
+            .collect(),
+    )
+}
+
+/// The canvas resolves rows against `app`, which the shell keeps current.
+pub fn registry(
+    locale: &str,
+    globals: &[String],
+    secrets: &[String],
+    app: Rc<RefCell<Value>>,
+) -> Registry {
     let mut registry = Registry::default();
     // Rows with parts that follow the instruction register as they look on an
     // empty one, for the palette, and resolve per block on the canvas.
@@ -57,7 +98,7 @@ pub fn registry(locale: &str, globals: &[String], secrets: &[String]) -> Registr
             .filter_map(|(name, row)| {
                 let mut row = row.clone();
                 if dynamic.contains(name) {
-                    resolve(&mut row, &json!({}), locale);
+                    resolve(&mut row, &json!({}), &Value::Null, locale);
                 }
                 materialize(&mut row, locale, globals, secrets);
                 match serde_json::from_value(row) {
@@ -77,7 +118,7 @@ pub fn registry(locale: &str, globals: &[String], secrets: &[String]) -> Registr
             return None;
         }
         let mut row = CATALOG.rows.get(ty)?.clone();
-        resolve(&mut row, instruction, &own_locale);
+        resolve(&mut row, instruction, &app.borrow(), &own_locale);
         materialize(&mut row, &own_locale, &own_globals, &own_secrets);
         serde_json::from_value(row).ok()
     })));
@@ -209,10 +250,10 @@ fn follows_instruction(value: &Value) -> bool {
 
 /// Resolves what follows `instruction` in a catalog value, as
 /// `BlockCatalog.qml` does: hidden pieces go, texts and choices settle.
-fn resolve(value: &mut Value, instruction: &Value, locale: &str) {
+fn resolve(value: &mut Value, instruction: &Value, state: &Value, locale: &str) {
     let holds = |rule: &Value| {
         serde_json::from_value::<Condition>(rule.clone())
-            .is_ok_and(|rule| rule.matches(instruction, &Value::Null))
+            .is_ok_and(|rule| rule.matches(instruction, state))
     };
     match value {
         Value::Array(items) => {
@@ -221,7 +262,7 @@ fn resolve(value: &mut Value, instruction: &Value, locale: &str) {
                 if let Some(entries) = item.as_object_mut() {
                     entries.remove("when");
                 }
-                resolve(item, instruction, locale);
+                resolve(item, instruction, state, locale);
             }
         }
         Value::Object(entries) => {
@@ -236,14 +277,14 @@ fn resolve(value: &mut Value, instruction: &Value, locale: &str) {
                     "no"
                 };
                 *value = rule[pick].clone();
-                resolve(value, instruction, locale);
+                resolve(value, instruction, state, locale);
             } else if entries.get("$textSource").and_then(Value::as_str) == Some("launchSummary") {
                 *value = launch_summary(instruction, locale).into();
             } else if entries.contains_key("$field") || entries.contains_key("arg") {
                 *value = row_text(value, instruction, locale).into();
             } else {
                 for entry in entries.values_mut() {
-                    resolve(entry, instruction, locale);
+                    resolve(entry, instruction, state, locale);
                 }
             }
         }
@@ -450,14 +491,14 @@ mod tests {
 
     #[test]
     fn canvas_uses_the_shared_wait_row() {
-        let registry = registry("en", &[], &[]);
+        let registry = registry("en", &[], &[], Rc::default());
         assert!(registry.row("Wait").is_some());
         assert!(registry.operator("GlobalVariable").is_some());
     }
 
     #[test]
     fn every_catalog_row_loads() {
-        let registry = registry("en", &[], &[]);
+        let registry = registry("en", &[], &[], Rc::default());
         let missing: Vec<_> = CATALOG
             .rows
             .keys()
@@ -469,7 +510,7 @@ mod tests {
     #[test]
     fn rows_follow_their_instruction() {
         use blockstitch_view::rows::Piece;
-        let registry = registry("en", &[], &[]);
+        let registry = registry("en", &[], &[], Rc::default());
         let button_texts = |instruction: Value| {
             registry
                 .resolve("ClickImage", &instruction)
@@ -495,7 +536,7 @@ mod tests {
 
     #[test]
     fn wait_palette_drop_produces_a_daemon_add_strand() {
-        let registry = registry("en", &[], &[]);
+        let registry = registry("en", &[], &[], Rc::default());
         let config = palette_config(&registry, &json!({}), "en");
         assert!(
             config
@@ -544,5 +585,25 @@ mod tests {
         assert_eq!(command, "move_strand");
         assert_eq!(args, json!({"strandId":"start","x":-12,"y":24}));
         assert_eq!(args["x"].as_i64(), Some(-12));
+    }
+
+    #[test]
+    fn rows_follow_the_app_state() {
+        use blockstitch_view::rows::Piece;
+        let app = Rc::new(RefCell::new(condition_state(
+            &json!({"start_at_startup": false}),
+        )));
+        let registry = registry("en", &[], &[], app.clone());
+        let labels = |registry: &Registry| {
+            registry
+                .resolve("WhenSystemStarts", &json!({"type": "WhenSystemStarts"}))
+                .unwrap()
+                .head
+                .len()
+        };
+        assert_eq!(labels(&registry), 2);
+        *app.borrow_mut() = condition_state(&json!({"start_at_startup": true, "page": "Main"}));
+        assert_eq!(labels(&registry), 1);
+        assert_eq!(*app.borrow(), json!({"start_at_startup": true}));
     }
 }

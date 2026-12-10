@@ -19,8 +19,14 @@ target/debug/blockwork-gpui
 The frontend uses the sibling `blockstitch` checkout while G4 is in progress.
 Both crates pin standalone GPUI v0.3.0 at `531fd5d` and use Rust 1.100.0.
 
-The shell opens existing macros, shows their canvas and activity, and uses the
-daemon for run, stop, common canvas edits, and the appearance setting. The
-palette offers the shared catalog's static prefabs that the renderer can load.
-Full catalog rendering, the custom window frame, remaining settings, and
-end-to-end editor parity are still G6 work.
+The shell opens existing macros, shows their canvas and activity, runs them
+and drives the debugger bar, and sends common canvas edits, undo, redo and
+save through the daemon. On Linux it draws its own frame like the Qt app:
+shadow, rounded outline, resize grips, a draggable title bar and window
+buttons. The settings page has every tab of the Qt one except the dialogs
+(language completeness, input diagnostics, KWin plugin install, secret entry).
+
+For a smoke run that leaves your macros and settings alone, point `HOME` and
+the `XDG_*` directories at an empty folder. Keep `XDG_RUNTIME_DIR` short (a
+relative `r` works) since the daemon socket path has a length limit, and set
+`WAYLAND_DISPLAY` to the full path of your compositor socket.

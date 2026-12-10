@@ -17,6 +17,13 @@ pub fn translate<'a>(locale: &str, context: &str, source: &'a str) -> &'a str {
         .map_or(source, |forms| forms[0].as_str())
 }
 
+/// Every language with a catalog, by code, sorted.
+pub fn languages() -> Vec<&'static str> {
+    let mut codes: Vec<_> = CATALOGS.keys().map(String::as_str).collect();
+    codes.sort_unstable();
+    codes
+}
+
 /// Look up the forms in Qt's catalog order for the requested locale.
 pub fn forms(
     locale: &str,

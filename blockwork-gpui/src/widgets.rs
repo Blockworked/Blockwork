@@ -1,0 +1,267 @@
+//! Keyed Stitch controls for the shell's pages: each key keeps one control
+//! across renders, updated only when what it should show changes.
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use blockstitch_gpui::controls::{ControlEvent, Kit, StitchControl};
+use blockstitch_view::controls::{Button, Combo, Control, Field, Slider, Switch};
+use gpui::{AnyElement, Context, Entity, Subscription, Window, prelude::*};
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ButtonSpec {
+    pub text: String,
+    pub icon: String,
+    pub icon_filled: bool,
+    pub icon_color: Option<String>,
+    pub primary: bool,
+    pub danger: bool,
+    pub flat: bool,
+    pub disabled: bool,
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+}
+
+impl ButtonSpec {
+    pub fn icon(mut self, icon: &str) -> Self {
+        self.icon = icon.into();
+        self
+    }
+    pub fn primary(mut self, on: bool) -> Self {
+        self.primary = on;
+        self
+    }
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+    pub fn flat(mut self) -> Self {
+        self.flat = true;
+        self
+    }
+    pub fn enabled(mut self, on: bool) -> Self {
+        self.disabled = !on;
+        self
+    }
+    pub fn size(mut self, w: Option<f64>, h: f64) -> Self {
+        self.width = w;
+        self.height = Some(h);
+        self
+    }
+    pub fn filled(mut self, color: String) -> Self {
+        self.icon_filled = true;
+        self.icon_color = Some(color);
+        self
+    }
+}
+
+/// What a keyed control shows.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Widget {
+    Button(ButtonSpec),
+    Switch {
+        name: String,
+        checked: bool,
+        enabled: bool,
+    },
+    Combo {
+        labels: Vec<String>,
+        current: usize,
+        enabled: bool,
+        width: f64,
+    },
+    Slider {
+        value: f64,
+        from: f64,
+        to: f64,
+        step: f64,
+        ticks: bool,
+        width: f64,
+    },
+    Field {
+        text: String,
+        placeholder: String,
+        width: f64,
+    },
+}
+
+pub fn button(text: impl Into<String>) -> ButtonSpec {
+    ButtonSpec {
+        text: text.into(),
+        ..Default::default()
+    }
+}
+
+impl Widget {
+    fn spec(&self) -> Control {
+        match self.clone() {
+            Widget::Button(b) => Control::Button(Button {
+                text: b.text,
+                icon_name: b.icon,
+                icon_filled: b.icon_filled,
+                icon_color: b.icon_color,
+                primary: b.primary,
+                danger: b.danger,
+                flat: b.flat,
+                enabled: !b.disabled,
+                implicit_width: b.width,
+                implicit_height: b.height,
+                ..Default::default()
+            }),
+            Widget::Switch {
+                name,
+                checked,
+                enabled,
+            } => Control::Switch(Switch {
+                name,
+                checked,
+                enabled,
+                ..Default::default()
+            }),
+            Widget::Combo {
+                labels,
+                current,
+                enabled,
+                ..
+            } => Control::Combo(Combo {
+                model: labels,
+                current_index: current,
+                enabled,
+                ..Default::default()
+            }),
+            Widget::Slider {
+                value,
+                from,
+                to,
+                step,
+                ticks,
+                ..
+            } => Control::Slider(Slider {
+                value,
+                from,
+                to,
+                step_size: step,
+                ticks,
+                ..Default::default()
+            }),
+            Widget::Field {
+                text, placeholder, ..
+            } => Control::Field(Field {
+                text,
+                placeholder_text: placeholder,
+                enabled: true,
+                ..Default::default()
+            }),
+        }
+    }
+
+    fn width(&self) -> Option<f64> {
+        match self {
+            Widget::Combo { width, .. } | Widget::Slider { width, .. } => Some(*width),
+            Widget::Field { width, .. } => Some(*width),
+            _ => None,
+        }
+    }
+}
+
+struct Entry {
+    control: Entity<StitchControl>,
+    shown: Option<Widget>,
+    _events: Subscription,
+}
+
+pub type Handler<T> = fn(&mut T, &str, &ControlEvent, &mut Window, &mut Context<T>);
+
+pub struct Widgets {
+    pub kit: Rc<Kit>,
+    entries: HashMap<String, Entry>,
+    used: HashSet<String>,
+}
+
+impl Widgets {
+    pub fn new(kit: Rc<Kit>) -> Self {
+        Self {
+            kit,
+            entries: HashMap::new(),
+            used: HashSet::new(),
+        }
+    }
+
+    /// Starts a render: controls not asked for again by `end` are dropped.
+    pub fn begin(&mut self) {
+        self.used.clear();
+    }
+
+    pub fn end(&mut self) {
+        let used = &self.used;
+        self.entries.retain(|key, _| used.contains(key));
+    }
+
+    /// Shows `widget` again on the next render, undoing what a click did to it.
+    pub fn reset(&mut self, key: &str) {
+        if let Some(entry) = self.entries.get_mut(key) {
+            entry.shown = None;
+        }
+    }
+
+    /// A field's current text, as typed.
+    pub fn text(&self, key: &str, cx: &gpui::App) -> Option<String> {
+        self.entries.get(key)?.control.read(cx).text()
+    }
+
+    pub fn get<T: 'static>(
+        &mut self,
+        key: &str,
+        widget: Widget,
+        on: Handler<T>,
+        window: &mut Window,
+        cx: &mut Context<T>,
+    ) -> AnyElement {
+        self.used.insert(key.to_owned());
+        if !self.entries.contains_key(key) {
+            let kit = self.kit.clone();
+            let spec = widget.spec();
+            let control = cx.new(|cx| StitchControl::new(spec, kit, window, cx));
+            let name = key.to_owned();
+            let events = cx.subscribe_in(&control, window, move |this, _, event, window, cx| {
+                on(this, &name, event, window, cx)
+            });
+            self.entries.insert(
+                key.to_owned(),
+                Entry {
+                    control,
+                    shown: None,
+                    _events: events,
+                },
+            );
+        }
+        let entry = self.entries.get_mut(key).unwrap();
+        if entry.shown.as_ref() != Some(&widget) {
+            let spec = widget.spec();
+            let width = widget.width();
+            let text = match &widget {
+                Widget::Field { text, .. } => Some(text.clone()),
+                _ => None,
+            };
+            let field_changed = match (&entry.shown, &widget) {
+                (Some(Widget::Field { text: old, .. }), Widget::Field { text: new, .. }) => {
+                    old != new
+                }
+                _ => true,
+            };
+            entry.control.update(cx, |c, cx| {
+                if let Some(text) = text {
+                    if field_changed {
+                        c.set_text(&text, cx);
+                    }
+                } else {
+                    c.control = spec;
+                }
+                c.size = width.map(|w| (w, c.implicit_size().1));
+                cx.notify();
+            });
+            entry.shown = Some(widget);
+        }
+        entry.control.clone().into_any_element()
+    }
+}
