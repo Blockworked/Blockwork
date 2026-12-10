@@ -17,10 +17,10 @@ target/debug/blockwork-gpui
 ```
 
 The frontend uses the sibling `blockstitch` checkout while G4 is in progress.
-The canvas integration was checked with Blockstitch `e744c51`. The Rust
-toolchain and GPUI revision match that crate.
+Both crates pin standalone GPUI v0.3.0 at `531fd5d` and use Rust 1.100.0.
 
-The initial shell opens existing macros, shows their canvas and activity,
-and uses the daemon for run, stop, common canvas edits, and the appearance
-setting. The palette, full catalog rendering, custom window frame, remaining
-settings, and end-to-end editor parity are still G6 work.
+The shell opens existing macros, shows their canvas and activity, and uses the
+daemon for run, stop, common canvas edits, and the appearance setting. The
+palette offers the shared catalog's static prefabs that the renderer can load.
+Full catalog rendering, the custom window frame, remaining settings, and
+end-to-end editor parity are still G6 work.

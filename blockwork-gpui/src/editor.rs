@@ -1,7 +1,14 @@
 use std::collections::HashMap;
 
-use blockstitch_gpui::canvas::{CanvasEvent, Document};
-use blockstitch_view::{drag::Edit, menus::Sent, rows::Registry, value_drag::ValueEdit};
+use blockstitch_gpui::canvas::{CanvasEvent, Document, TrashEdit};
+use blockstitch_view::{
+    drag::Edit,
+    menus::Sent,
+    palette::{Config, SectionSpec},
+    palette_drag::PaletteEdit,
+    rows::Registry,
+    value_drag::ValueEdit,
+};
 use blockwork_client::{catalog::CATALOG, i18n::translate};
 use serde_json::{Value, json};
 
@@ -72,6 +79,66 @@ pub fn registry(locale: &str, globals: &[String], secrets: &[String]) -> Registr
     registry
 }
 
+pub fn palette_config(registry: &Registry, record: &Value, locale: &str) -> Config {
+    let prefabs: HashMap<String, Value> = CATALOG
+        .prefabs
+        .iter()
+        .filter_map(|(name, prefab)| {
+            // Only offer rows the canvas can render and prefabs with resolved defaults.
+            if registry.row(name).is_none() {
+                return None;
+            }
+            let mut prefab = prefab.clone();
+            materialize(&mut prefab, locale, &[], &[]);
+            if has_directive(&prefab) {
+                return None;
+            }
+            prefab["type"] = name.clone().into();
+            Some((name.clone(), prefab))
+        })
+        .collect();
+    let sections: Vec<SectionSpec> = CATALOG
+        .palette_sections
+        .iter()
+        .filter_map(|section| {
+            let items: Vec<_> = section
+                .items
+                .iter()
+                .filter(|name| prefabs.contains_key(*name))
+                .cloned()
+                .collect();
+            (!items.is_empty()).then(|| SectionSpec {
+                category: section.category.clone(),
+                title: translate(locale, "BlockCatalog", &section.title.source).to_owned(),
+                items,
+                ..Default::default()
+            })
+        })
+        .collect();
+    Config {
+        instruction_types: sections
+            .iter()
+            .flat_map(|section| section.items.iter().cloned())
+            .collect(),
+        sections,
+        sections_list_blocks: true,
+        variables: array(record, "variables").unwrap_or_default(),
+        block_definitions: array(record, "block_defs").unwrap_or_default(),
+        prefabs,
+        ..Default::default()
+    }
+}
+
+fn has_directive(value: &Value) -> bool {
+    match value {
+        Value::Object(entries) => entries
+            .iter()
+            .any(|(key, value)| key.starts_with('$') || has_directive(value)),
+        Value::Array(values) => values.iter().any(has_directive),
+        _ => false,
+    }
+}
+
 fn materialize(value: &mut Value, locale: &str, globals: &[String], secrets: &[String]) {
     if let Some(source) = value["$tr"].as_str() {
         *value = translate(locale, "BlockCatalog", source).into();
@@ -103,7 +170,7 @@ fn choices(names: &[String]) -> Vec<Value> {
         .collect()
 }
 
-pub fn command(event: &CanvasEvent) -> Option<(&'static str, Value)> {
+pub fn command(event: &CanvasEvent, record: &Value) -> Option<(&'static str, Value)> {
     Some(match event {
         CanvasEvent::Edit(Edit::StrandMoved { strand, x, y }) => (
             "move_strand",
@@ -156,6 +223,70 @@ pub fn command(event: &CanvasEvent) -> Option<(&'static str, Value)> {
             "move_floating_value",
             json!({"floatingId":floating,"x":x.round() as i32,"y":y.round() as i32}),
         ),
+        CanvasEvent::Palette(PaletteEdit::InsertInstruction {
+            strand_id,
+            path,
+            instruction,
+            target_y,
+            variable_to_create,
+        }) => (
+            "add_instruction",
+            json!({"strandId":strand_id,"path":path,"instruction":instruction,
+                "targetY":target_y.map(|y| y.round() as i32), "variableToCreate":variable_to_create}),
+        ),
+        CanvasEvent::Palette(PaletteEdit::AddStrand {
+            x,
+            y,
+            instruction,
+            variable_to_create,
+        }) => (
+            "add_strand",
+            json!({"x":x.round() as i32,"y":y.round() as i32,
+                "instruction":instruction,"variableToCreate":variable_to_create}),
+        ),
+        CanvasEvent::Palette(PaletteEdit::PutValue { location, value }) => {
+            ("put_value", json!({"location":location,"value":value}))
+        }
+        CanvasEvent::Palette(PaletteEdit::CreateFloatingValue {
+            x,
+            y,
+            value,
+            origin_block_id,
+        }) => (
+            "create_floating_value",
+            json!({"x":x.round() as i32,"y":y.round() as i32,
+                "value":value,"originBlockId":origin_block_id}),
+        ),
+        CanvasEvent::Trash(TrashEdit::RemoveStrand { strand_id }) => {
+            let header = record["strands"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|strand| strand["id"] == *strand_id)
+                .map(|strand| &strand["instructions"][0]);
+            if let Some(header) = header.filter(|header| header["type"] == "BlockHeader") {
+                (
+                    "delete_block",
+                    json!({"blockId":header["block_id"].as_str()?}),
+                )
+            } else {
+                ("remove_strand", json!({"strandId":strand_id}))
+            }
+        }
+        CanvasEvent::Trash(TrashEdit::RemoveInstructions {
+            strand_id,
+            path,
+            count,
+        }) => (
+            "remove_instruction",
+            json!({"strandId":strand_id,"path":path,"count":count}),
+        ),
+        CanvasEvent::Trash(TrashEdit::TakeValue { location }) => {
+            ("take_value", json!({"location":location}))
+        }
+        CanvasEvent::Trash(TrashEdit::RemoveFloatingValue { floating_id }) => {
+            ("remove_floating_value", json!({"floatingId":floating_id}))
+        }
         CanvasEvent::Menu(Sent::InstructionDuplicated { strand, path, .. }) => (
             "duplicate_instruction",
             json!({"strandId":strand,"path":path}),
@@ -182,13 +313,53 @@ mod tests {
     }
 
     #[test]
+    fn wait_palette_drop_produces_a_daemon_add_strand() {
+        let registry = registry("en", &[], &[]);
+        let config = palette_config(&registry, &json!({}), "en");
+        assert!(
+            config
+                .sections
+                .iter()
+                .any(|section| section.items.iter().any(|name| name == "Wait"))
+        );
+        let mut instruction = config.prefabs["Wait"].clone();
+        instruction["id"] = "placed".into();
+        let event = CanvasEvent::Palette(PaletteEdit::AddStrand {
+            x: 40.0,
+            y: -12.0,
+            instruction,
+            variable_to_create: None,
+        });
+        let (name, args) = command(&event, &Value::Null).unwrap();
+        assert_eq!(name, "add_strand");
+        assert_eq!(args["instruction"]["type"], "Wait");
+        assert_eq!(args["instruction"]["duration"]["value"], 1000);
+        assert_eq!(args["y"].as_i64(), Some(-12));
+    }
+
+    #[test]
+    fn trashing_a_custom_header_removes_its_definition() {
+        let record = json!({"strands":[{
+            "id":"s1",
+            "instructions":[{"id":"header","type":"BlockHeader","block_id":"definition"}]
+        }]});
+        let event = CanvasEvent::Trash(TrashEdit::RemoveStrand {
+            strand_id: "s1".into(),
+        });
+        assert_eq!(
+            command(&event, &record),
+            Some(("delete_block", json!({"blockId":"definition"})))
+        );
+    }
+
+    #[test]
     fn strand_coordinates_use_the_daemons_integer_wire_format() {
         let event = CanvasEvent::Edit(Edit::StrandMoved {
             strand: "start".into(),
             x: -12.0,
             y: 24.0,
         });
-        let (command, args) = super::command(&event).unwrap();
+        let (command, args) = super::command(&event, &Value::Null).unwrap();
         assert_eq!(command, "move_strand");
         assert_eq!(args, json!({"strandId":"start","x":-12,"y":24}));
         assert_eq!(args["x"].as_i64(), Some(-12));

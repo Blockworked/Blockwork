@@ -2,7 +2,15 @@ mod editor;
 
 use std::{rc::Rc, sync::Arc};
 
-use blockstitch_gpui::{FONT_FAMILY, canvas::StitchCanvas, color, controls::Kit, load_fonts};
+use blockstitch_gpui::{
+    FONT_FAMILY,
+    canvas::{CanvasEvent, StitchCanvas},
+    color,
+    controls::Kit,
+    editor::StitchEditor,
+    load_fonts,
+    palette::StitchPalette,
+};
 use blockstitch_view::{menus::MenuSetup, paint::theme};
 use blockwork_client::{
     daemon::{self, Event, EventSink, Request},
@@ -18,6 +26,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 const SIDEBAR: f32 = 232.0;
 const HEADER: f32 = 50.0;
+const PALETTE: f64 = 318.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -33,6 +42,8 @@ struct Shell {
     status: Option<String>,
     dark: bool,
     canvas: Option<Entity<StitchCanvas>>,
+    editor: Option<Entity<StitchEditor>>,
+    pending_palette_reply: Option<(String, u64)>,
     canvas_events: Option<Subscription>,
     record: Value,
 }
@@ -75,24 +86,36 @@ impl Shell {
             status: Some("Connecting to Blockwork…".into()),
             dark: system_dark(window),
             canvas: None,
+            editor: None,
+            pending_palette_reply: None,
             canvas_events: None,
             record: Value::Null,
         }
     }
 
     fn request(&mut self, command: &str, args: Value, cx: &mut Context<Self>) {
+        self.send(command, args, None, cx);
+    }
+
+    fn send(&mut self, command: &str, args: Value, landing: Option<u64>, cx: &mut Context<Self>) {
         self.next_request += 1;
+        let key = format!("gpui-{}", self.next_request);
         self.status = None;
         if self
             .requests
             .send(Request::Call {
                 command: command.into(),
                 args,
-                key: format!("gpui-{}", self.next_request),
+                key: key.clone(),
             })
             .is_err()
         {
             self.status = Some("Could not reach the Blockwork daemon".into());
+            if let (Some(id), Some(canvas)) = (landing, &self.canvas) {
+                canvas.update(cx, |canvas, cx| canvas.reply_to_palette_drop(id, false, cx));
+            }
+        } else if let Some(id) = landing {
+            self.pending_palette_reply = Some((key, id));
         }
         cx.notify();
     }
@@ -111,11 +134,22 @@ impl Shell {
             Event::Quit if self.state.is_some() => window.remove_window(),
             Event::Quit => {
                 self.state = None;
-                self.canvas = None;
-                self.canvas_events = None;
+                self.clear_editor();
                 self.record = Value::Null;
             }
             Event::Reply(reply) => {
+                if self
+                    .pending_palette_reply
+                    .as_ref()
+                    .is_some_and(|(key, _)| *key == reply.key)
+                {
+                    let (_, id) = self.pending_palette_reply.take().unwrap();
+                    if let Some(canvas) = &self.canvas {
+                        canvas.update(cx, |canvas, cx| {
+                            canvas.reply_to_palette_drop(id, reply.error.is_none(), cx)
+                        });
+                    }
+                }
                 if let Some(error) = reply.error {
                     self.status = Some(error);
                 }
@@ -124,7 +158,14 @@ impl Shell {
         }
     }
 
-    fn apply_state(&mut self, state: StateDto, window: &Window, cx: &mut Context<Self>) {
+    fn clear_editor(&mut self) {
+        self.canvas = None;
+        self.editor = None;
+        self.canvas_events = None;
+        self.pending_palette_reply = None;
+    }
+
+    fn apply_state(&mut self, state: StateDto, window: &mut Window, cx: &mut Context<Self>) {
         let dark = match state.color_scheme.as_str() {
             "light" => false,
             "dark" => true,
@@ -148,9 +189,12 @@ impl Shell {
         });
         let different_macro = self.record["id"] != record["id"];
         if record.is_null() {
-            self.canvas = None;
-            self.canvas_events = None;
-        } else if self.canvas.is_none() || dark != self.dark || locale_or_options_changed {
+            self.clear_editor();
+        } else if self.editor.is_none()
+            || different_macro
+            || dark != self.dark
+            || locale_or_options_changed
+        {
             match editor::document(&record) {
                 Ok(document) => {
                     let globals = state
@@ -164,14 +208,22 @@ impl Shell {
                         &state.secret_names,
                     ));
                     let viewport = window.viewport_size();
-                    let width = f64::from(viewport.width) - f64::from(SIDEBAR);
-                    let height = f64::from(viewport.height) - f64::from(HEADER);
+                    let width = (f64::from(viewport.width) - f64::from(SIDEBAR) - PALETTE).max(0.0);
+                    let height = (f64::from(viewport.height) - f64::from(HEADER) - 144.0).max(0.0);
+                    let kit = Rc::new(Kit::new(cx, dark, None, vec![]));
+                    let config = editor::palette_config(&registry, &record, &state.language);
+                    let palette = cx.new(|cx| {
+                        let mut palette =
+                            StitchPalette::new(kit.clone(), registry.clone(), config, window, cx);
+                        palette.set_layout(&state.palette_layout, cx);
+                        palette
+                    });
                     let canvas = cx.new(|cx| {
                         let mut canvas = StitchCanvas::new(
-                            Rc::new(Kit::new(cx, dark, None, vec![])),
+                            kit.clone(),
                             registry,
                             document,
-                            (width.max(0.0), height.max(0.0)),
+                            (width, height),
                             (width / 2.0, height / 2.0),
                             cx,
                         );
@@ -182,11 +234,22 @@ impl Shell {
                         });
                         canvas
                     });
-                    self.canvas_events = Some(cx.subscribe(&canvas, |shell, _, event, cx| {
-                        if let Some((command, args)) = editor::command(event) {
-                            shell.request(command, args, cx);
-                        }
-                    }));
+                    let editor = cx.new(|cx| StitchEditor::new(kit, palette, canvas.clone(), cx));
+                    self.clear_editor();
+                    self.canvas_events =
+                        Some(cx.subscribe(&editor, |shell, _, event: &CanvasEvent, cx| {
+                            if let Some((command, args)) = editor::command(event, &shell.record) {
+                                let landing = match event {
+                                    CanvasEvent::Palette(_) => shell
+                                        .canvas
+                                        .as_ref()
+                                        .and_then(|c| c.read(cx).pending_palette_drop()),
+                                    _ => None,
+                                };
+                                shell.send(command, args, landing, cx);
+                            }
+                        }));
+                    self.editor = Some(editor);
                     self.canvas = Some(canvas);
                 }
                 Err(error) => self.status = Some(error.to_string()),
@@ -195,20 +258,51 @@ impl Shell {
             && let Some(canvas) = &self.canvas
         {
             match editor::document(&record) {
-                Ok(document) => canvas.update(cx, |canvas, cx| {
-                    if different_macro {
-                        canvas.switch_document(document, cx);
-                    } else {
+                Ok(document) => {
+                    if let Some(editor) = &self.editor {
+                        let palette = editor.read(cx).palette.clone();
+                        palette.update(cx, |palette, cx| {
+                            palette.config.variables.clone_from(&document.variables);
+                            palette
+                                .config
+                                .block_definitions
+                                .clone_from(&document.definitions);
+                            cx.notify();
+                        });
+                    }
+                    canvas.update(cx, |canvas, cx| {
                         canvas.set_document(document);
                         cx.notify();
-                    }
-                }),
+                    });
+                }
                 Err(error) => self.status = Some(error.to_string()),
+            }
+        }
+        let locked = state.recording_phase.phase != "Idle";
+        if let Some(editor) = &self.editor {
+            if self
+                .state
+                .as_ref()
+                .is_some_and(|old| old.palette_layout != state.palette_layout)
+            {
+                let palette = editor.read(cx).palette.clone();
+                palette.update(cx, |palette, cx| {
+                    palette.set_layout(&state.palette_layout, cx)
+                });
+            }
+            if self
+                .state
+                .as_ref()
+                .is_none_or(|old| old.recording_phase.phase != state.recording_phase.phase)
+                || different_macro
+                || dark != self.dark
+                || locale_or_options_changed
+            {
+                editor.update(cx, |editor, cx| editor.set_palette_locked(locked, cx));
             }
         }
         if let Some(canvas) = &self.canvas {
             canvas.update(cx, |canvas, _| {
-                let locked = state.recording_phase.phase != "Idle";
                 canvas.set_block_settings_locked(locked);
                 if self
                     .state
@@ -274,13 +368,13 @@ impl Shell {
             }
         }
         let mut main = div().flex_1().min_w_0().min_h_0().flex().flex_col();
-        if let Some(canvas) = &self.canvas {
+        if let Some(editor) = &self.editor {
             main = main.child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .overflow_hidden()
-                    .child(canvas.clone()),
+                    .child(editor.clone()),
             );
             main = main.child(self.activity());
         } else if self.state.is_some() {
@@ -355,12 +449,20 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(canvas) = &self.canvas {
+        if let (Some(canvas), Some(editor)) = (&self.canvas, &self.editor) {
             let viewport = window.viewport_size();
+            let palette = editor.read(cx).palette.clone();
             let status = if self.status.is_some() { 34.0 } else { 0.0 };
-            let width = (f64::from(viewport.width) - f64::from(SIDEBAR)).max(0.0);
             let height = (f64::from(viewport.height) - f64::from(HEADER) - 144.0 - status).max(0.0);
-            canvas.update(cx, |canvas, _| canvas.set_size((width, height)));
+            let available = (f64::from(viewport.width) - f64::from(SIDEBAR)).max(0.0);
+            let width = palette.read(cx).wanted_width(PALETTE.min(available / 2.0));
+            palette.update(cx, |palette, _| {
+                palette.state.width = width;
+                palette.state.height = height;
+            });
+            canvas.update(cx, |canvas, _| {
+                canvas.set_size(((available - width).max(0.0), height))
+            });
         }
         let mut header = div()
             .h(px(HEADER))
