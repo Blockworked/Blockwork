@@ -1,0 +1,4 @@
+# The Rust version the pinned Zed commit builds with.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
