@@ -108,12 +108,12 @@ impl Labels<'_> {
         format!("{twelve}:{minute:02} {}", if h < 12 { "AM" } else { "PM" })
     }
 
-    fn weekday_short(&self, day: u32) -> String {
+    pub(crate) fn weekday_short(&self, day: u32) -> String {
         const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         self.tr("Schedules", DAYS[day as usize % 7])
     }
 
-    fn month(&self, month: u32) -> String {
+    pub(crate) fn month(&self, month: u32) -> String {
         const MONTHS: [&str; 12] = [
             "January",
             "February",
@@ -159,7 +159,7 @@ impl Labels<'_> {
     }
 
     /// `Schedules.describe`: the schedule in words, if it is usual enough.
-    fn describe(&self, text: &str) -> Option<String> {
+    pub(crate) fn describe(&self, text: &str) -> Option<String> {
         let c = Cron::parse(text)?;
         let [m, h, dom, mon, dow] = [0, 1, 2, 3, 4].map(|i| c.parts[i].as_str());
         let tr = |s| self.tr("Schedules", s);
@@ -245,7 +245,7 @@ fn arg(text: &str, value: &str) -> String {
     }
 }
 
-fn step_of(part: &str) -> u32 {
+pub(crate) fn step_of(part: &str) -> u32 {
     if part == "*" {
         return 1;
     }
@@ -254,22 +254,23 @@ fn step_of(part: &str) -> u32 {
         .unwrap_or(0)
 }
 
-fn range_of(part: &str) -> Option<(u32, u32)> {
+pub(crate) fn range_of(part: &str) -> Option<(u32, u32)> {
     let (a, b) = part.split_once('-')?;
     Some((a.parse().ok()?, b.parse().ok()?))
 }
 
 /// `Schedules.parseCron`.
-struct Cron {
-    parts: Vec<String>,
-    minute: Vec<u32>,
-    hour: Vec<u32>,
-    month: Vec<u32>,
-    weekday: Vec<u32>,
+pub(crate) struct Cron {
+    pub parts: Vec<String>,
+    pub minute: Vec<u32>,
+    pub hour: Vec<u32>,
+    pub day: Vec<u32>,
+    pub month: Vec<u32>,
+    pub weekday: Vec<u32>,
 }
 
 impl Cron {
-    fn parse(text: &str) -> Option<Self> {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
         const MONTHS: [&str; 12] = [
             "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
         ];
@@ -288,7 +289,7 @@ impl Cron {
         }
         let minute = field(&parts[0], 0, 59, &[])?;
         let hour = field(&parts[1], 0, 23, &[])?;
-        field(&parts[2], 1, 31, &[])?;
+        let day = field(&parts[2], 1, 31, &[])?;
         let month = field(&parts[3], 1, 12, &MONTHS)?;
         let mut weekday: Vec<u32> = field(&parts[4], 0, 7, &DAYS)?
             .into_iter()
@@ -300,6 +301,7 @@ impl Cron {
             parts,
             minute,
             hour,
+            day,
             month,
             weekday,
         })

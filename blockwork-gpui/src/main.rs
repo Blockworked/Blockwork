@@ -1,12 +1,18 @@
 mod activity;
+mod app_selector;
+mod block_dialogs;
+mod data_dialogs;
 mod dialogs;
 mod display;
 mod editor;
 mod files;
 mod frame;
 mod header;
+mod launch_options;
 mod library;
 mod macro_settings;
+mod page_controls;
+mod schedule;
 mod settings;
 mod widgets;
 
@@ -69,6 +75,7 @@ enum Pending {
     BundleExported,
     CommunityList,
     CommunityReview,
+    Block(block_dialogs::Wait),
 }
 
 /// An open StitchMenu and the action each row runs.
@@ -147,6 +154,7 @@ struct Shell {
     dialog_widgets: Widgets,
     activity: activity::Ui,
     activity_scroll: ScrollHandle,
+    block: block_dialogs::Ui,
     /// Where anchored buttons were last painted, by key.
     anchors: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
     moving: Rc<Cell<bool>>,
@@ -263,6 +271,7 @@ impl Shell {
             dialog_widgets: Widgets::new(kit.clone()),
             activity: activity::Ui::default(),
             activity_scroll: ScrollHandle::new(),
+            block: Default::default(),
             anchors: Rc::default(),
             moving: Rc::default(),
             _editor_observer: None,
@@ -397,7 +406,9 @@ impl Shell {
                 }
                 if let Some(pending) = self.pending.remove(&reply.key) {
                     let (data, error) = (reply.data.clone(), reply.error.clone());
-                    if !self.files_reply(&pending, data, error, Some(window), cx) {
+                    if let Pending::Block(wait) = pending {
+                        self.block_reply(wait, data, error, window, cx);
+                    } else if !self.files_reply(&pending, data, error, Some(window), cx) {
                         self.pending_reply(pending, reply.data, reply.error, cx);
                     }
                 } else if let Some(wanted) = self.replies.remove(&reply.key) {
@@ -533,6 +544,7 @@ impl Shell {
                     self._editor_observer = Some(cx.observe(&editor, |_, _, cx| cx.notify()));
                     self.editor = Some(editor);
                     self.canvas = Some(canvas);
+                    self.watch_block_dialogs(window, cx);
                     rebuilt = true;
                 }
                 Err(error) => self.status = Some(error.to_string()),
@@ -1025,6 +1037,7 @@ impl Shell {
                 window,
                 cx,
             ),
+            "signals" | "globals" => self.block_menu_action(action, window, cx),
             "undo" | "redo" | "save_macro" | "clear_breakpoints" | "emergency_stop" => {
                 self.request(action, json!({}), cx)
             }
@@ -1043,6 +1056,7 @@ impl Shell {
                 self.activity.trace = true;
             }
             Some(("import", path)) => self.request("import_macro", json!({"path": path}), cx),
+            _ if block_dialogs::opens(action) => self.startup_block(action, window, cx),
             Some(("macro_settings", tab)) => {
                 let tab = tab.parse().unwrap_or(0);
                 self.open_dialog(dialogs::Kind::MacroSettings { tab }, window, cx)
@@ -1297,6 +1311,9 @@ impl Shell {
             return;
         };
         let kind = open.kind.clone();
+        if let dialogs::Kind::Block(_) = kind {
+            return self.finish_block_dialog(index, cx);
+        }
         if let dialogs::Kind::Bundle { name, selected, .. } = &kind
             && index == 0
         {
@@ -1569,6 +1586,7 @@ impl Shell {
             dialogs::Kind::MacroSettings { tab } => {
                 self.macro_settings_body(body, tab, width, window, cx)
             }
+            dialogs::Kind::Block(d) => body.child(self.block_dialog_body(d, width, window, cx)),
             dialogs::Kind::Language { .. }
             | dialogs::Kind::Diagnostics { .. }
             | dialogs::Kind::KwinPlugin { .. } => {

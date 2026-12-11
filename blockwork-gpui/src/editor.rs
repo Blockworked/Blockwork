@@ -318,6 +318,7 @@ pub fn palette_config(
         dict_instruction_types: CATALOG.dict_instruction_types.clone(),
         dicts_enabled: true,
         block_library_enabled: true,
+        offer_set_variable_value: true,
         app_categories: app_categories(locale, browser),
         accordion_category: "input".into(),
         variables: array(record, "variables").unwrap_or_default(),

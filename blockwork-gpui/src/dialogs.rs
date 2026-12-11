@@ -60,6 +60,8 @@ pub enum Kind {
         outcome: String,
         failed: bool,
     },
+    /// The schedule, app, launch, signal and data dialogs (`block_dialogs`).
+    Block(crate::block_dialogs::BlockDialog),
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -132,6 +134,7 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
     let app = |s| tr(locale, "AppDialog", s);
     let ok_cancel = |ok: String| vec![(ok, true), (app("Cancel"), false)];
     let (title, preferred, content_height, buttons) = match kind {
+        Kind::Block(d) => return crate::block_dialogs::spec(d, locale, state, window, None),
         // A 260 px dialog: header 58, padding 4 and 6, footer 64.
         Kind::NewMacro => (
             tr(locale, "NewMacroDialog", "New macro"),
@@ -339,7 +342,8 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
         | Kind::Message { .. }
         | Kind::Community(_)
         | Kind::Diagnostics { .. }
-        | Kind::KwinPlugin { .. } => None,
+        | Kind::KwinPlugin { .. }
+        | Kind::Block(_) => None,
     }
 }
 
