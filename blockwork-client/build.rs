@@ -1,6 +1,10 @@
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::Path};
 
+// The Qt build's completeness counts, so both frontends show the same percentages.
+#[path = "../blockwork-qt/build_support/translations.rs"]
+mod translation_catalogs;
+
 #[derive(Deserialize)]
 struct Catalog {
     #[serde(rename = "context", default)]
@@ -80,8 +84,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         catalogs.insert(locale.to_owned(), messages);
     }
-    let output =
-        std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("translations.json");
+    let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(
+        out_dir.join("languages.json"),
+        translation_catalogs::metadata(source).to_string(),
+    )?;
+    let output = out_dir.join("translations.json");
     serde_json::to_writer(
         std::io::BufWriter::new(std::fs::File::create(output)?),
         &catalogs,

@@ -24,6 +24,20 @@ pub fn languages() -> Vec<&'static str> {
     codes
 }
 
+/// One language's completeness, as the Qt language dialog lists it.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct LanguageDetail {
+    pub id: String,
+    pub translated: usize,
+    pub total: usize,
+}
+
+/// Every language with a compiled catalog and how much of it is translated.
+pub fn language_details() -> Vec<LanguageDetail> {
+    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/languages.json")))
+        .expect("compiled language details")
+}
+
 /// Look up the forms in Qt's catalog order for the requested locale.
 pub fn forms(
     locale: &str,
@@ -56,5 +70,8 @@ mod tests {
         );
         assert_eq!(translate("de", "missing context", "Start"), "Start");
         assert_eq!(translate("unknown", "BlockCatalog", "Start"), "Start");
+        let details = language_details();
+        let english = details.iter().find(|d| d.id == "en").unwrap();
+        assert!(english.total > 0 && english.translated == english.total);
     }
 }
