@@ -25,16 +25,20 @@ breakpoints, the debugger bar and the activity panel, and sends edits, undo,
 redo and save through the daemon. The header has the macro menu, Record with
 its settings, and narrower layouts as the window shrinks. Dialogs cover new
 macro, templates, delete, move to folder, macro settings, recording settings,
-import review, bundles, Community macros, language, input diagnostics and the
-KWin plugin, and Settings' secret entry. Block menus follow Qt per target
-(Run strand on a strand's top block, the recording target), fields have
-Qt's text menu, and run trace rows, linked errors and the debugger bar
-reveal their block. On Linux it draws its own frame like the Qt app: shadow,
-rounded outline, resize grips, a draggable title bar and window buttons.
+import review, bundles, language, input diagnostics and the KWin plugin, and
+Settings' secret entry. Block menus follow Qt per target (Run strand on a
+strand's top block, the recording target), fields have Qt's text menu, and run
+trace rows, linked errors and the debugger bar reveal their block. The G7 pages
+so far are the block library (the palette's Browse), the Community page, the
+window designer (a window block's Design Window) and the inspector window (the
+macro menu). On Linux it draws its own frame like the Qt app: shadow, rounded
+outline, resize grips, a draggable title bar and window buttons.
 
 For captures, `BLOCKWORK_GPUI_OPEN` opens something once the macro shows:
-`library`, `community`, `trace`, `import:<path>`, `macro_settings:<tab>` or a
-macro menu action such as `bundle`. `BLOCKWORK_GPUI_TRACE` names a completed
+`library`, `community`, `block_library` (or `block_library:<pack key>` for a
+pack's page), `window_designer` (the macro's first window block), `inspector`,
+`trace`, `import:<path>`, `macro_settings:<tab>` or a macro menu action such
+as `bundle`. `BLOCKWORK_GPUI_TRACE` names a completed
 run trace (`{documentId, failures}`) for the activity panel's Run trace tab.
 
 For a smoke run that leaves your macros and settings alone, point `HOME` and
@@ -51,3 +55,13 @@ captures both with Spectacle and compares them with blockstitch's
 and fails below `PARITY_MIN_SSIM` (0.9 by default). `PARITY_MACRO` picks
 another fixture, `PARITY_SETTLE` the seconds to wait before capture, and
 `PARITY_KEEP=1` keeps the temporary state folder.
+
+## Page parity
+
+`parity/pages.sh <page> <out-dir> [dark|light]` does the same for a G7 page:
+`block_library`, `community`, `window_designer` or `inspector`. The Qt app is
+driven to the page with KWin's fake input (`parity/fake-input`, build it with
+`cargo build` there), only inside the headless session; the GPUI shell opens it
+with `BLOCKWORK_GPUI_OPEN`. Both talk to `parity/mock_site.py`, a local stand-in
+for the Community site serving blockwork-model's block pack fixtures and a few
+macro listings, so captures don't depend on the network.

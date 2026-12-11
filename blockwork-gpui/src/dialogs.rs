@@ -38,8 +38,6 @@ pub enum Kind {
         title: String,
         text: String,
     },
-    /// The Community macros list; `selected` is the release previewed.
-    Community(Community),
     /// The open macro's settings, on tab 0 General, 1 Triggers or 2 Permissions.
     MacroSettings {
         tab: usize,
@@ -64,18 +62,6 @@ pub enum Kind {
         outcome: String,
         failed: bool,
     },
-}
-
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Community {
-    pub search: String,
-    pub items: Vec<Value>,
-    pub selected: Option<Value>,
-    pub page: u64,
-    pub next_page: u64,
-    pub loaded: bool,
-    pub busy: bool,
-    pub error: String,
 }
 
 /// One row of the language dialog: code, name and percent translated
@@ -198,14 +184,6 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
             444.0,
             18.0 * (text.chars().count() as f64 / 56.0).ceil().max(1.0),
             vec![(app("OK"), true)],
-        ),
-        // A search row, the list (as tall as CommunityCatalogDialog's) and its pager.
-        Kind::Community(_) => (
-            tr(locale, "CommunityCatalogDialog", "Community macros"),
-            680.0,
-            (34.0 + 10.0 + 460.0f64.min((wh - 240.0).max(200.0)) + 10.0 + 34.0)
-                .min(wh - 32.0 - 58.0 - 4.0 - 6.0 - 24.0),
-            vec![],
         ),
         // 660 px tall at most, less the frame.
         Kind::MacroSettings { .. } => (
@@ -353,7 +331,6 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
         | Kind::MacroSettings { .. }
         | Kind::Bundle { .. }
         | Kind::Message { .. }
-        | Kind::Community(_)
         | Kind::Diagnostics { .. }
         | Kind::KwinPlugin { .. } => None,
     }

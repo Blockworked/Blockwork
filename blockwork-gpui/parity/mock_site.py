@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""A local stand-in for the Community site, so page captures don't depend on
+the network: the block library index and packs from blockwork-model's
+fixtures, pack pages, and the macro catalog. Usage: mock_site.py <port-file>
+(writes the port it listens on, then serves until killed)."""
+import hashlib
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+FIXTURES = Path(__file__).resolve().parents[2] / "blockwork-model/tests/fixtures/blocks"
+DAY = 86400000
+NOW = 1796000000000
+
+index = json.loads((FIXTURES / "index.json").read_text())
+facts = {
+    "mouse-helpers": {"capabilities": ["input"], "updated": NOW - 3 * DAY, "created": NOW - 90 * DAY, "comments": 2},
+    "text-helpers": {"updated": NOW - 10 * DAY, "created": NOW - 60 * DAY},
+    "timing": {"updated": NOW - 30 * DAY, "created": NOW - 120 * DAY, "comments": 1},
+}
+for pack in index["packs"]:
+    pack.update(facts.get(pack["id"], {}))
+
+PREVIEW = [[{"kind": "when_ran"}, {"kind": "wait", "milliseconds": 500}, {"kind": "log", "message": "Started"}]]
+
+
+def release(slug, name, description, version, publisher):
+    return {
+        "kind": "macro", "slug": slug, "version": version,
+        "sha256": hashlib.sha256(f"{slug}@{version}".encode()).hexdigest(),
+        "byte_length": 2048,
+        "metadata": {"name": name, "description": description, "format_version": 1, "triggers": [],
+                     "preview": PREVIEW, "permissions": [], "dependencies": []},
+        "publisher": {"name": publisher},
+    }
+
+
+MACROS = [
+    ("first-run", "First run", "Logs a greeting, waits a moment and logs again.", ["1.1.0", "1.0.0"], "Blockworked"),
+    ("break-timer", "Break timer", "Reminds you to take a short break every hour.", ["2.0.1"], "Mia"),
+    ("tidy-downloads", "Tidy downloads", "Logs which files in Downloads are older than a month.", ["0.3.0", "0.2.0", "0.1.0"], "Sam"),
+]
+PACK_PAGES = {
+    "mouse-helpers": {
+        "versions": [{"version": "1.0.2", "sha256": "07ccbcc942ae52b0c8e1e598218677ead14f6c3d06d1ac0be14887047917b5b3", "date": NOW - 3 * DAY},
+                     {"version": "1.0.1", "sha256": "1" * 64, "date": NOW - 40 * DAY}],
+        "can_comment": True, "can_report": True,
+        "comments": [
+            {"id": 1, "author": "Mia", "avatar": "", "official": False, "pack_author": False, "mine": False,
+             "can_delete": False, "can_report": True, "body": "Works well for my test scripts.", "created": NOW - 2 * DAY},
+            {"id": 2, "author": "Blockworked", "avatar": "", "official": True, "pack_author": True, "mine": False,
+             "can_delete": False, "can_report": True, "body": "Thanks! See https://blockworked.com for more.", "created": NOW - DAY},
+        ],
+    },
+}
+
+
+class Site(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send(self, status, body, kind="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        parts = [p for p in path.split("/") if p]
+        if path == "/index.json":
+            return self.send(200, index)
+        if parts[:1] == ["packs"] and len(parts) == 2:
+            return self.send(200, (FIXTURES / "packs" / parts[1]).read_bytes())
+        if parts[:3] == ["api", "v1", "packs"] and len(parts) == 4:
+            page = PACK_PAGES.get(parts[3], {"versions": [], "can_comment": True, "can_report": True, "comments": []})
+            return self.send(200, page)
+        if parts[:4] == ["api", "catalog", "v1", "macros"]:
+            if len(parts) == 4:
+                items = [release(s, n, d, v[0], p) for s, n, d, v, p in MACROS]
+                return self.send(200, {"items": items, "next_page": 0})
+            found = next((m for m in MACROS if m[0] == parts[4]), None)
+            if found is None:
+                return self.send(404, {"error": "No such macro"})
+            slug, name, description, versions, publisher = found
+            if len(parts) == 5:
+                return self.send(200, {"versions": versions})
+            if len(parts) == 7 and parts[5] == "versions" and parts[6] in versions:
+                return self.send(200, release(slug, name, description, parts[6], publisher))
+        # Older sites answer unknown paths with a sign-in request.
+        self.send(401, {"error": "Sign in"})
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+Path(sys.argv[1]).write_text(str(server.server_address[1]))
+server.serve_forever()

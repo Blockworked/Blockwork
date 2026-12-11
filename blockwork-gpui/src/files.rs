@@ -1,15 +1,14 @@
-//! MacroFiles.qml's flows: import with its review, bundles, and the
-//! Community macros list (CommunityCatalogDialog.qml, macros only).
+//! MacroFiles.qml's flows: import with its review and bundles.
 
 use std::path::PathBuf;
 
 use blockstitch_gpui::controls::ControlEvent;
 use blockwork_client::i18n::translate;
-use gpui::{Context, CursorStyle, FontWeight, PathPromptOptions, Window, div, prelude::*, px};
+use gpui::{Context, PathPromptOptions, Window, div, prelude::*, px};
 use serde_json::{Value, json};
 
-use crate::dialogs::{Community, Kind};
-use crate::widgets::{Widget, button};
+use crate::dialogs::Kind;
+use crate::widgets::Widget;
 use crate::{Pending, Shell, frame};
 
 /// Where save dialogs start: Documents, or home.
@@ -22,7 +21,7 @@ fn documents() -> PathBuf {
 }
 
 /// MacroFiles.capabilityLabel.
-fn capability_label(locale: &str, cap: &Value) -> String {
+pub(crate) fn capability_label(locale: &str, cap: &Value) -> String {
     let t = |s| translate(locale, "MacroFiles", s).to_owned();
     match cap["kind"].as_str().unwrap_or_default() {
         "commands" => t("Runs commands and opens or closes apps"),
@@ -161,34 +160,6 @@ impl Shell {
         .detach();
     }
 
-    pub(crate) fn open_community(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.library = None;
-        self.open_dialog(Kind::Community(Community::default()), window, cx);
-        self.community_list(1, cx);
-    }
-
-    fn community(&mut self) -> Option<&mut Community> {
-        match self.dialog.as_mut().map(|d| &mut d.kind) {
-            Some(Kind::Community(c)) => Some(c),
-            _ => None,
-        }
-    }
-
-    fn community_list(&mut self, page: u64, cx: &mut Context<Self>) {
-        let Some(c) = self.community() else {
-            return;
-        };
-        *c = Community {
-            search: c.search.clone(),
-            page,
-            busy: true,
-            ..Default::default()
-        };
-        let args = json!({"query": c.search, "page": page});
-        let key = self.send("community_macros", args, None, cx);
-        self.pending.insert(key, Pending::CommunityList);
-    }
-
     /// Replies for these flows; false when `pending` is not one of them.
     pub(crate) fn files_reply(
         &mut self,
@@ -228,23 +199,6 @@ impl Shell {
                     self.open_dialog(Kind::Message { title, text }, window, cx);
                 } else {
                     self.status = Some(text);
-                }
-            }
-            Pending::CommunityList | Pending::CommunityReview => {
-                let review = matches!(pending, Pending::CommunityReview);
-                let Some(c) = self.community() else {
-                    return true;
-                };
-                c.busy = false;
-                match (error, data) {
-                    (Some(error), _) => c.error = error,
-                    (None, _) if review => {}
-                    (None, Some(data)) => {
-                        c.items = data["items"].as_array().cloned().unwrap_or_default();
-                        c.next_page = data["next_page"].as_u64().unwrap_or(0);
-                        c.loaded = true;
-                    }
-                    (None, None) => {}
                 }
             }
             _ => return false,
@@ -293,44 +247,6 @@ impl Shell {
                 }
                 self.ask_bundle_ids(cx);
             }
-            (Some(Kind::Community(_)), "search", ControlEvent::Accepted)
-            | (Some(Kind::Community(_)), "search_button", ControlEvent::Clicked) => {
-                let text = self
-                    .dialog_widgets
-                    .text("files:search", cx)
-                    .unwrap_or_default();
-                if let Some(c) = self.community() {
-                    c.search = text.trim().to_owned();
-                }
-                self.community_list(1, cx);
-            }
-            (Some(Kind::Community(c)), "back", ControlEvent::Clicked) => {
-                c.selected = None;
-                c.busy = false;
-                c.error.clear();
-            }
-            (Some(Kind::Community(c)), "previous", ControlEvent::Clicked) => {
-                let page = c.page.saturating_sub(1).max(1);
-                self.community_list(page, cx);
-            }
-            (Some(Kind::Community(c)), "next", ControlEvent::Clicked) => {
-                let page = c.next_page;
-                self.community_list(page, cx);
-            }
-            (Some(Kind::Community(c)), "review", ControlEvent::Clicked) => {
-                let Some(release) = c.selected.clone() else {
-                    return;
-                };
-                c.busy = true;
-                c.error.clear();
-                let key = self.send(
-                    "community_macro_review",
-                    json!({"release": release}),
-                    None,
-                    cx,
-                );
-                self.pending.insert(key, Pending::CommunityReview);
-            }
             _ => return,
         }
         cx.notify();
@@ -340,7 +256,7 @@ impl Shell {
         &mut self,
         body: gpui::Div,
         kind: Kind,
-        width: f64,
+        _width: f64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
@@ -516,231 +432,8 @@ impl Shell {
                 )
             }
             Kind::Message { text: message, .. } => body.child(text(message)),
-            Kind::Community(c) => self.community_body(body, c, width, window, cx),
             _ => body,
         }
-    }
-
-    fn community_body(
-        &mut self,
-        body: gpui::Div,
-        c: Community,
-        width: f64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::Div {
-        let kit = self.kit.clone();
-        let locale = self.locale().to_owned();
-        let t = |s: &str| translate(&locale, "CommunityCatalogDialog", s).to_owned();
-        let mut w = |key: &str, widget: Widget, shell: &mut Self, cx: &mut Context<Self>| {
-            shell.dialog_widget(&format!("files:{key}"), widget, window, cx)
-        };
-        let byline = |item: &Value| {
-            t("By %1, version %2")
-                .replacen(
-                    "%1",
-                    item["publisher"]["name"].as_str().unwrap_or_default(),
-                    1,
-                )
-                .replacen("%2", item["version"].as_str().unwrap_or_default(), 1)
-        };
-        let top = if c.selected.is_some() {
-            let back = w(
-                "back",
-                Widget::Button(button(t("All macros")).icon("arrow-left")),
-                self,
-                cx,
-            );
-            div().flex().child(back)
-        } else {
-            let search_w = width - 110.0;
-            let field = w(
-                "search",
-                Widget::Field {
-                    text: c.search.clone(),
-                    placeholder: t("Search macros"),
-                    width: search_w,
-                },
-                self,
-                cx,
-            );
-            let go = w(
-                "search_button",
-                Widget::Button(button(t("Search")).icon("search")),
-                self,
-                cx,
-            );
-            div().flex().gap(px(8.0)).child(field).child(go)
-        };
-        let mut list = div().w_full().flex().flex_col().gap(px(8.0));
-        if c.busy || !c.error.is_empty() {
-            list = list.child(
-                div()
-                    .text_size(px(13.0))
-                    .text_color(kit.c(if c.error.is_empty() {
-                        "textDim"
-                    } else {
-                        "danger"
-                    }))
-                    .child(if c.error.is_empty() {
-                        t("Loading...")
-                    } else {
-                        c.error.clone()
-                    }),
-            );
-        }
-        match &c.selected {
-            None => {
-                if c.loaded && c.items.is_empty() {
-                    let empty = if c.search.is_empty() {
-                        t("No macros have been shared yet.")
-                    } else {
-                        t("Nothing matches \"%1\".").replace("%1", &c.search)
-                    };
-                    list = list.child(
-                        div()
-                            .pt(px(24.0))
-                            .flex()
-                            .justify_center()
-                            .text_size(px(13.0))
-                            .text_color(kit.c("textDim"))
-                            .child(empty),
-                    );
-                }
-                for (i, item) in c.items.iter().enumerate() {
-                    let meta = &item["metadata"];
-                    let description = meta["description"].as_str().unwrap_or_default();
-                    let picked = item.clone();
-                    list = list.child(
-                        div()
-                            .id(("community", i))
-                            .p(px(12.0))
-                            .flex()
-                            .items_center()
-                            .gap(px(10.0))
-                            .rounded(px(8.0))
-                            .border_1()
-                            .border_color(kit.c("borderSoft"))
-                            .bg(kit.c("panelRaised"))
-                            .hover(|s| s.bg(kit.c("hover")))
-                            .cursor(CursorStyle::PointingHand)
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(3.0))
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_size(px(14.0))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(
-                                                meta["name"]
-                                                    .as_str()
-                                                    .unwrap_or_default()
-                                                    .to_owned(),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_size(px(12.0))
-                                            .text_color(kit.c("textDim"))
-                                            .child(byline(item)),
-                                    )
-                                    .when(!description.is_empty(), |d| {
-                                        d.child(
-                                            div()
-                                                .text_size(px(13.0))
-                                                .line_clamp(2)
-                                                .child(description.to_owned()),
-                                        )
-                                    }),
-                            )
-                            .child(frame::icon(&kit, "chevron-right", 16.0, "textDim"))
-                            .on_click(cx.listener(move |shell, _, _, cx| {
-                                if let Some(c) = shell.community() {
-                                    c.selected = Some(picked.clone());
-                                }
-                                cx.notify();
-                            })),
-                    );
-                }
-            }
-            Some(item) => {
-                let meta = &item["metadata"];
-                list = list
-                    .child(
-                        div()
-                            .text_size(px(18.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(meta["name"].as_str().unwrap_or_default().to_owned()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(kit.c("textDim"))
-                            .child(byline(item)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .child(meta["description"].as_str().unwrap_or_default().to_owned()),
-                    );
-                if let Some(sha) = item["sha256"].as_str() {
-                    list = list.child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(kit.c("textDim"))
-                            .child(t("SHA-256 %1").replace("%1", sha)),
-                    );
-                }
-            }
-        }
-        let mut pager = div().flex().items_center().gap(px(8.0));
-        if c.selected.is_none() && c.page > 1 {
-            pager = pager.child(w(
-                "previous",
-                Widget::Button(button(t("Previous")).icon("chevron-left").enabled(!c.busy)),
-                self,
-                cx,
-            ));
-        }
-        pager = pager.child(div().flex_1());
-        if c.selected.is_none() && c.next_page > 0 {
-            pager = pager.child(w(
-                "next",
-                Widget::Button(button(t("Next")).enabled(!c.busy)),
-                self,
-                cx,
-            ));
-        }
-        if c.selected.is_some() {
-            pager = pager.child(w(
-                "review",
-                Widget::Button(
-                    button(t("Review import"))
-                        .icon("download")
-                        .primary(true)
-                        .enabled(!c.busy),
-                ),
-                self,
-                cx,
-            ));
-        }
-        body.gap(px(10.0))
-            .child(top)
-            .child(
-                div()
-                    .id(("community-list", usize::from(c.selected.is_some())))
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .child(list),
-            )
-            .child(pager)
     }
 }
 
