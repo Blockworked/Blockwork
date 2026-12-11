@@ -1,8 +1,10 @@
 //! ActivityPanel.qml's status strip and log: the open macro's latest run
 //! event, its recent errors, and the entries the log lists.
 
+use blockwork_client::catalog::CATALOG;
 use blockwork_client::i18n::{forms, translate};
 use blockwork_client::run_log::{Entry, Level, RunEvent};
+use serde_json::Value;
 
 pub const STRIP: f32 = 30.0;
 pub const PANEL: f32 = 220.0;
@@ -12,6 +14,79 @@ pub const PANEL: f32 = 220.0;
 pub struct Ui {
     pub expanded: bool,
     pub all_macros: bool,
+    /// The Run trace tab is shown.
+    pub trace: bool,
+}
+
+/// Whether a completed trace (`{documentId, failures}`) is this macro's.
+pub fn has_trace(trace: &Value, macro_id: &str) -> bool {
+    !macro_id.is_empty() && trace["documentId"] == macro_id
+}
+
+/// A trace's rows by failure: each caller, then the failed block.
+pub fn trace_rows(trace: &Value) -> Vec<Vec<String>> {
+    trace["failures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|failure| {
+            let mut ids: Vec<String> = failure["callers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|id| id.as_str().map(str::to_owned))
+                .collect();
+            ids.push(failure["blockId"].as_str().unwrap_or_default().to_owned());
+            ids
+        })
+        .collect()
+}
+
+/// EditorPage's `traceBlockLabel`: a call's definition, or the block's help
+/// title; empty once the block is gone.
+pub fn trace_label(record: &Value, id: &str, locale: &str) -> String {
+    let Some(instruction) = crate::editor::find_instruction(&record["strands"], id) else {
+        return String::new();
+    };
+    let kind = instruction["type"].as_str().unwrap_or_default();
+    if kind == "CallBlock" || kind == "BranchCallBlock" {
+        let definition = record["block_defs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|d| d["id"] == instruction["block_id"]);
+        if let Some(definition) = definition {
+            return definition["pieces"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|p| match p["kind"].as_str() {
+                    Some("Label" | "Button") => p["text"].as_str().unwrap_or_default().to_owned(),
+                    _ => format!("({})", p["name"].as_str().unwrap_or_default()),
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+    }
+    if let Some(title) = CATALOG.titles.get(kind) {
+        return translate(locale, "BlockHelp", &title.source).to_owned();
+    }
+    let mut words = String::new();
+    let mut prev: Option<char> = None;
+    for c in kind.chars() {
+        if c.is_ascii_uppercase()
+            && prev.is_some_and(|p| p.is_ascii_lowercase() || p.is_ascii_digit())
+        {
+            words.push(' ');
+        }
+        words.push(c);
+        prev = Some(c);
+    }
+    let words = words.to_lowercase();
+    let mut chars = words.chars();
+    chars
+        .next()
+        .map_or(String::new(), |c| c.to_uppercase().chain(chars).collect())
 }
 
 pub struct Summary<'a> {
@@ -179,6 +254,32 @@ mod tests {
             "No activity yet"
         );
         assert_eq!(plural("", "ActivityPanel", "%n error(s)", 2), "2 error(s)");
+    }
+
+    #[test]
+    fn traces_list_callers_then_the_failure() {
+        let trace = serde_json::json!({"documentId": "m", "failures": [
+            {"callers": ["call"], "blockId": "wait"}
+        ]});
+        assert!(
+            has_trace(&trace, "m") && !has_trace(&trace, "other") && !has_trace(&Value::Null, "")
+        );
+        assert_eq!(
+            trace_rows(&trace),
+            [vec!["call".to_owned(), "wait".to_owned()]]
+        );
+        let record = serde_json::json!({
+            "strands": [{"instructions": [
+                {"id": "call", "type": "CallBlock", "block_id": "d"},
+                {"id": "wait", "type": "WaitForKey"}
+            ]}],
+            "block_defs": [{"id": "d", "pieces": [
+                {"kind": "Label", "text": "jump"}, {"kind": "Input", "name": "height"}
+            ]}]
+        });
+        assert_eq!(trace_label(&record, "call", ""), "jump (height)");
+        assert!(!trace_label(&record, "wait", "").is_empty());
+        assert_eq!(trace_label(&record, "gone", ""), "");
     }
 
     #[test]

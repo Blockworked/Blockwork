@@ -122,6 +122,9 @@ struct Shell {
     apps: Option<Vec<AppEntryDto>>,
     /// `BLOCKWORK_GPUI_OPEN`: a menu action to run once a macro opens, for captures.
     startup_action: Option<String>,
+    /// ActivityPanel's `completedTrace`: `{documentId, failures}` of a finished
+    /// manual run. Previews load one from `BLOCKWORK_GPUI_TRACE`.
+    completed_trace: Value,
     /// What catalog rows' `state:` conditions read.
     condition_state: Rc<RefCell<Value>>,
     /// Macros with a strand running, from the daemon's trace.
@@ -235,6 +238,17 @@ impl Shell {
             record: Value::Null,
             apps: None,
             startup_action: std::env::var("BLOCKWORK_GPUI_OPEN").ok(),
+            completed_trace: std::env::var_os("BLOCKWORK_GPUI_TRACE")
+                .and_then(|path| std::fs::read_to_string(path).ok())
+                .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                .map(|v| {
+                    if v["trace"].is_object() {
+                        v["trace"].clone()
+                    } else {
+                        v
+                    }
+                })
+                .unwrap_or_default(),
             condition_state: Rc::default(),
             running: vec![],
             marks: Value::Null,
@@ -818,8 +832,11 @@ impl Shell {
         if let Some(action) = key.strip_prefix("activity:") {
             if *event == ControlEvent::Clicked {
                 match action {
-                    "this" => self.activity.all_macros = false,
-                    "all" => self.activity.all_macros = true,
+                    "this" | "all" => {
+                        self.activity.all_macros = action == "all";
+                        self.activity.trace = false;
+                    }
+                    "trace" => self.activity.trace = true,
                     "clear" => self.request("clear_run_log", json!({}), cx),
                     _ => {}
                 }
@@ -1015,12 +1032,16 @@ impl Shell {
         }
     }
 
-    /// Opens what `BLOCKWORK_GPUI_OPEN` names: `library`, `community`,
+    /// Opens what `BLOCKWORK_GPUI_OPEN` names: `library`, `community`, `trace`,
     /// `import:<path>`, `macro_settings:<tab>` or a macro menu action.
     fn startup(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action.split_once(':') {
             _ if action == "library" => self.library = Some(library::Ui::default()),
             _ if action == "community" => self.open_community(window, cx),
+            _ if action == "trace" => {
+                self.activity.expanded = true;
+                self.activity.trace = true;
+            }
             Some(("import", path)) => self.request("import_macro", json!({"path": path}), cx),
             Some(("macro_settings", tab)) => {
                 let tab = tab.parse().unwrap_or(0);
@@ -2736,10 +2757,20 @@ impl Shell {
         let any_entries = !entries.is_empty();
         let now = chrono::Utc::now().timestamp_millis();
         let summary = activity::summary(entries, &macro_id);
-        let status = activity::status_text(&locale, &summary, now);
-        let (dot, tone) = activity::tones(&summary);
-        let errors = summary.recent_errors;
+        let has_trace = activity::has_trace(&self.completed_trace, &macro_id);
+        if !has_trace {
+            self.activity.trace = false;
+        }
         let ui = self.activity;
+        let (status, (dot, tone), errors) = if ui.trace {
+            (t("Completed manual run"), ("textDim", "textDim"), 0)
+        } else {
+            (
+                activity::status_text(&locale, &summary, now),
+                activity::tones(&summary),
+                summary.recent_errors,
+            )
+        };
         let shown: Vec<_> = if ui.all_macros {
             entries.iter().collect()
         } else {
@@ -2808,16 +2839,24 @@ impl Shell {
         let tabs = if ui.expanded {
             let this = self.widget(
                 "activity:this",
-                Widget::Button(small(t("This macro"), !ui.all_macros)),
+                Widget::Button(small(t("This macro"), !ui.trace && !ui.all_macros)),
                 window,
                 cx,
             );
             let all = self.widget(
                 "activity:all",
-                Widget::Button(small(t("All"), ui.all_macros)),
+                Widget::Button(small(t("All"), !ui.trace && ui.all_macros)),
                 window,
                 cx,
             );
+            let trace = has_trace.then(|| {
+                self.widget(
+                    "activity:trace",
+                    Widget::Button(small(t("Run trace"), ui.trace)),
+                    window,
+                    cx,
+                )
+            });
             let clear = self.widget(
                 "activity:clear",
                 Widget::Button(
@@ -2836,7 +2875,8 @@ impl Shell {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(this)
                     .child(all)
-                    .child(clear),
+                    .children(trace)
+                    .when(!ui.trace, |d| d.child(clear)),
             )
         } else {
             None
@@ -2907,7 +2947,66 @@ impl Shell {
             .child(strip);
         if ui.expanded {
             panel = panel.child(div().h(px(1.0)).flex_none().bg(kit.c("borderSoft")));
-            let list = if rows.is_empty() {
+            let failures = activity::trace_rows(&self.completed_trace);
+            let list = if ui.trace && failures.is_empty() {
+                div()
+                    .id("activity-trace")
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(12.0))
+                    .text_color(kit.c("textDim"))
+                    .child(t("No explicit errors in the retained trace."))
+            } else if ui.trace {
+                let mut list = div()
+                    .id("activity-trace")
+                    .flex_1()
+                    .min_h_0()
+                    .p(px(4.0))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0));
+                for (group, ids) in failures.iter().enumerate() {
+                    let mut column = div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(div().h(px(1.0)).w_full().bg(kit.c("borderSoft")));
+                    for (i, id) in ids.iter().enumerate() {
+                        let failure = i + 1 == ids.len();
+                        let label = activity::trace_label(&self.record, id, &locale);
+                        let shown = if label.is_empty() {
+                            t("Block removed")
+                        } else {
+                            label.clone()
+                        };
+                        let text = if failure {
+                            t("Failed block - %1").replace("%1", &shown)
+                        } else {
+                            t("Caller %1 - %2")
+                                .replacen("%1", &(i + 1).to_string(), 1)
+                                .replacen("%2", &shown, 1)
+                        };
+                        let mut spec = button(text)
+                            .icon("crosshair")
+                            .flat()
+                            .enabled(!label.is_empty())
+                            .size(None, 24.0);
+                        spec.danger = failure;
+                        spec.font_size = Some(12.0);
+                        column = column.child(self.widget(
+                            &format!("activity:trace:{group}:{i}"),
+                            Widget::Button(spec),
+                            window,
+                            cx,
+                        ));
+                    }
+                    list = list.child(column);
+                }
+                list
+            } else if rows.is_empty() {
                 div()
                     .id("activity-list")
                     .flex_1()
