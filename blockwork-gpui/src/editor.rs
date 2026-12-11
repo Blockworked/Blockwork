@@ -18,6 +18,8 @@ use blockwork_client::{
 };
 use serde_json::{Value, json};
 
+use crate::display::{self, Labels};
+
 pub fn document(record: &Value) -> serde_json::Result<Document> {
     Ok(Document {
         strands: array(record, "strands")?,
@@ -253,7 +255,13 @@ fn app_categories(locale: &str, browser: bool) -> Vec<blockstitch_view::palette:
     out
 }
 
-pub fn palette_config(registry: &Registry, record: &Value, state: &Value, locale: &str) -> Config {
+pub fn palette_config(
+    registry: &Registry,
+    record: &Value,
+    state: &Value,
+    labels: &Labels,
+) -> Config {
+    let locale = labels.locale;
     // Browser blocks stay out until a browser paired once, unless the macro uses them.
     let browser = state["browser"]["unlocked"] == true || state["macro_uses_browser"] == true;
     let mut prefabs: HashMap<String, Value> = CATALOG
@@ -271,7 +279,7 @@ pub fn palette_config(registry: &Registry, record: &Value, state: &Value, locale
                 return None;
             }
             prefab["type"] = name.clone().into();
-            Some((name.clone(), prefab))
+            Some((name.clone(), display::shown(&prefab, labels)))
         })
         .collect();
     // A type with no catalog prefab starts from its plain defaults.
@@ -321,6 +329,27 @@ pub fn palette_config(registry: &Registry, record: &Value, state: &Value, locale
     }
 }
 
+/// `Schedules.monthName`.
+fn month_name(locale: &str, month: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    MONTHS
+        .get(month.wrapping_sub(1) as usize)
+        .map_or(String::new(), |m| translate(locale, "Schedules", m).into())
+}
+
 fn has_directive(value: &Value) -> bool {
     match value {
         Value::Object(entries) => entries
@@ -341,6 +370,8 @@ fn materialize(value: &mut Value, locale: &str, globals: &[String], secrets: &[S
             "secrets" => json!(choices(secrets)),
             _ => json!([]),
         };
+    } else if let Some(month) = value["$month"].as_u64() {
+        *value = month_name(locale, month).into();
     } else if let Some(fresh) = value.get_mut("$fresh") {
         *value = fresh.take();
         materialize(value, locale, globals, secrets);
@@ -360,9 +391,16 @@ fn materialize(value: &mut Value, locale: &str, globals: &[String], secrets: &[S
 fn follows_instruction(value: &Value) -> bool {
     match value {
         Value::Object(map) => {
-            ["when", "$textIf", "$conditional", "$textSource", "$field"]
-                .iter()
-                .any(|key| map.contains_key(*key))
+            [
+                "when",
+                "$textIf",
+                "$conditional",
+                "$textSource",
+                "$field",
+                "decode",
+            ]
+            .iter()
+            .any(|key| map.contains_key(*key))
                 || map
                     .get("arg")
                     .is_some_and(|arg| arg.get("$field").is_some())
@@ -407,12 +445,180 @@ fn resolve(value: &mut Value, instruction: &Value, state: &Value, locale: &str) 
                 *value = launch_summary(instruction, locale).into();
             } else if entries.contains_key("$field") || entries.contains_key("arg") {
                 *value = row_text(value, instruction, locale).into();
+            } else if entries.contains_key("decode") {
+                settle_codec(entries, instruction);
+                entries.remove("encode");
+                entries.remove("decode");
+                for entry in entries.values_mut() {
+                    resolve(entry, instruction, state, locale);
+                }
             } else {
                 for entry in entries.values_mut() {
                     resolve(entry, instruction, state, locale);
                 }
             }
         }
+        _ => {}
+    }
+}
+
+/// `BlockCatalog.qml`'s `convert`: what a `$codec` rule makes of a value.
+fn convert(rule: &Value, value: &Value, instruction: &Value) -> Value {
+    let rule = rule["$codec"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let arg = |i: usize| rule.get(i).cloned().unwrap_or(Value::Null);
+    let schedule = match &instruction["schedule"] {
+        Value::Object(_) => instruction["schedule"].clone(),
+        _ => json!({"kind": "Daily"}),
+    };
+    match rule.first().and_then(Value::as_str).unwrap_or_default() {
+        "is" => (*value == arg(1)).into(),
+        "boolean" => arg(if js_truthy(value) { 1 } else { 2 }),
+        "default" if js_truthy(value) => value.clone(),
+        "default" => arg(1),
+        "number" => text_of(value)
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .and_then(|n| {
+                if n.fract() == 0.0 {
+                    Some(json!(n as i64))
+                } else {
+                    serde_json::Number::from_f64(n).map(Value::Number)
+                }
+            })
+            .unwrap_or(Value::Null),
+        "string" => text_of(value).into(),
+        "scheduleRead" if !js_truthy(value) => arg(2),
+        "scheduleRead" => {
+            let key = arg(1);
+            let key = key.as_str().unwrap_or_default();
+            if key == "month" || key == "day" {
+                text_of(&value[key]).into()
+            } else {
+                value[key].clone()
+            }
+        }
+        "scheduleWrite" => {
+            let key = arg(1);
+            let key = key.as_str().unwrap_or_default();
+            let mut out = schedule;
+            out[key] = if key == "weekday" {
+                value.clone()
+            } else {
+                text_of(value)
+                    .trim()
+                    .parse::<i64>()
+                    .map_or(Value::Null, Value::from)
+            };
+            out
+        }
+        "scheduleKind" => match value.as_str().unwrap_or_default() {
+            "Weekly" => json!({"kind": "Weekly",
+                "weekday": schedule.get("weekday").filter(|d| js_truthy(d)).cloned().unwrap_or("Monday".into())}),
+            "Monthly" => json!({"kind": "Monthly",
+                "day": schedule.get("day").filter(|d| js_truthy(d)).cloned().unwrap_or(1.into())}),
+            "Yearly" => json!({"kind": "Yearly",
+                "month": schedule.get("month").filter(|d| js_truthy(d)).cloned().unwrap_or(1.into()),
+                "day": schedule.get("day").filter(|d| js_truthy(d)).cloned().unwrap_or(1.into())}),
+            _ => json!({"kind": "Daily"}),
+        },
+        _ => Value::Null,
+    }
+}
+
+fn js_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+/// JavaScript's `String(v)` for scalars; objects read as nothing.
+fn text_of(value: &Value) -> String {
+    match value {
+        Value::Object(_) | Value::Array(_) => String::new(),
+        other => blockstitch_view::layout::value_text(other),
+    }
+}
+
+/// What a codec dropdown's option stores, as the canvas compares it. An
+/// option that stores a record gets a tag of its own, as only its label shows.
+fn stored_tag(piece: &Value, option: &Value, instruction: &Value) -> String {
+    let Some(rule) = piece.get("encode") else {
+        return text_of(&option["value"]);
+    };
+    let encoded = convert(rule, &option["value"], instruction);
+    if encoded.is_object() {
+        format!("{}:{}", rule["$codec"], text_of(&option["value"]))
+    } else {
+        text_of(&encoded)
+    }
+}
+
+/// Lets the canvas show a codec dropdown's label (`decode`): options match
+/// the stored value, and a stored value with no text shows its label.
+fn settle_codec(piece: &mut serde_json::Map<String, Value>, instruction: &Value) {
+    let spec = Value::Object(piece.clone());
+    let key = spec["key"].as_str().unwrap_or_default();
+    let raw = &instruction[key];
+    let decoded = text_of(&convert(&spec["decode"], raw, instruction));
+    let Some(options) = piece.get_mut("options").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let label = options
+        .iter()
+        .find(|option| text_of(&option["value"]) == decoded)
+        .map(|option| option["label"].clone());
+    for option in options.iter_mut() {
+        option["value"] = stored_tag(&spec, option, instruction).into();
+    }
+    if let Some(label) = label {
+        piece.insert("placeholder".into(), label);
+    }
+}
+
+/// Turns a codec dropdown's chosen text back into what the daemon stores
+/// (`encode`), reading the rest of the block from `before`.
+pub fn encode_choices(instruction: &mut Value, before: &Value) {
+    let Some(row) = instruction["type"]
+        .as_str()
+        .and_then(|ty| CATALOG.rows.get(ty))
+    else {
+        return;
+    };
+    let mut pieces = vec![];
+    collect_codecs(row, &mut pieces);
+    for piece in pieces {
+        let key = piece["key"].as_str().unwrap_or_default();
+        let Some(chosen) = instruction[key].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let option = piece["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|option| stored_tag(piece, option, before) == chosen);
+        if let (Some(option), Some(rule)) = (option, piece.get("encode")) {
+            instruction[key] = convert(rule, &option["value"], before);
+        }
+    }
+}
+
+fn collect_codecs<'a>(value: &'a Value, out: &mut Vec<&'a Value>) {
+    match value {
+        Value::Object(map) => {
+            if map.contains_key("encode") && map.contains_key("key") {
+                out.push(value);
+            }
+            map.values().for_each(|v| collect_codecs(v, out));
+        }
+        Value::Array(items) => items.iter().for_each(|v| collect_codecs(v, out)),
         _ => {}
     }
 }
@@ -479,7 +685,50 @@ fn choices(names: &[String]) -> Vec<Value> {
         .collect()
 }
 
-pub fn command(event: &CanvasEvent, record: &Value) -> Option<(&'static str, Value)> {
+/// Finds an instruction by id anywhere in the strands.
+/// A palette entry as the daemon stores it.
+fn dropped(instruction: &Value, labels: &Labels) -> Value {
+    let mut instruction = instruction.clone();
+    let before = instruction["type"]
+        .as_str()
+        .and_then(|ty| CATALOG.prefabs.get(ty))
+        .cloned()
+        .unwrap_or_default();
+    encode_choices(&mut instruction, &before);
+    display::restore(&mut instruction, &before, labels);
+    instruction
+}
+
+pub fn find_instruction<'a>(strands: &'a Value, id: &str) -> Option<&'a Value> {
+    fn walk<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
+        for item in list.as_array()? {
+            if item["id"] == id {
+                return Some(item);
+            }
+            for key in ["body", "then_body", "else_body", "catch_body"] {
+                if let Some(found) = walk(&item[key], id) {
+                    return Some(found);
+                }
+            }
+            for branch in item["branches"].as_array().into_iter().flatten() {
+                if let Some(found) = walk(branch, id) {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+    strands
+        .as_array()?
+        .iter()
+        .find_map(|strand| walk(&strand["instructions"], id))
+}
+
+pub fn command(
+    event: &CanvasEvent,
+    record: &Value,
+    labels: &Labels,
+) -> Option<(&'static str, Value)> {
     Some(match event {
         CanvasEvent::Edit(Edit::StrandMoved { strand, x, y }) => (
             "move_strand",
@@ -508,10 +757,20 @@ pub fn command(event: &CanvasEvent, record: &Value) -> Option<(&'static str, Val
             "merge_tail",
             json!({"strandId":strand,"path":path,"targetId":target,"targetPath":target_path,"targetY":target_y.map(|y| y.round() as i32)}),
         ),
-        CanvasEvent::InstructionEdited(edit) => (
-            "edit_instruction",
-            json!({"strandId":edit.strand,"path":edit.path,"instruction":edit.instruction}),
-        ),
+        CanvasEvent::InstructionEdited(edit) => {
+            let mut instruction = edit.instruction.clone();
+            let before = edit.instruction["id"]
+                .as_str()
+                .and_then(|id| find_instruction(&record["strands"], id))
+                .cloned()
+                .unwrap_or_default();
+            encode_choices(&mut instruction, &before);
+            display::restore(&mut instruction, &before, labels);
+            (
+                "edit_instruction",
+                json!({"strandId":edit.strand,"path":edit.path,"instruction":instruction}),
+            )
+        }
         CanvasEvent::Value(ValueEdit::ValueEdited { location, text }) => {
             ("edit_value_field", json!({"location":location,"text":text}))
         }
@@ -540,7 +799,7 @@ pub fn command(event: &CanvasEvent, record: &Value) -> Option<(&'static str, Val
             variable_to_create,
         }) => (
             "add_instruction",
-            json!({"strandId":strand_id,"path":path,"instruction":instruction,
+            json!({"strandId":strand_id,"path":path,"instruction":dropped(instruction, labels),
                 "targetY":target_y.map(|y| y.round() as i32), "variableToCreate":variable_to_create}),
         ),
         CanvasEvent::Palette(PaletteEdit::AddStrand {
@@ -551,7 +810,7 @@ pub fn command(event: &CanvasEvent, record: &Value) -> Option<(&'static str, Val
         }) => (
             "add_strand",
             json!({"x":x.round() as i32,"y":y.round() as i32,
-                "instruction":instruction,"variableToCreate":variable_to_create}),
+                "instruction":dropped(instruction, labels),"variableToCreate":variable_to_create}),
         ),
         CanvasEvent::Palette(PaletteEdit::PutValue { location, value }) => {
             ("put_value", json!({"location":location,"value":value}))
@@ -628,6 +887,12 @@ pub fn command(event: &CanvasEvent, record: &Value) -> Option<(&'static str, Val
 mod tests {
     use super::*;
 
+    const LABELS: Labels = Labels {
+        locale: "en",
+        clock_12h: false,
+        apps: &[],
+    };
+
     #[test]
     fn canvas_uses_the_shared_wait_row() {
         let registry = registry("en", &[], &[], Rc::default());
@@ -676,7 +941,7 @@ mod tests {
     #[test]
     fn wait_palette_drop_produces_a_daemon_add_strand() {
         let registry = registry("en", &[], &[], Rc::default());
-        let config = palette_config(&registry, &json!({}), &json!({}), "en");
+        let config = palette_config(&registry, &json!({}), &json!({}), &LABELS);
         // Prefab-less events and `$default` slots are offered too.
         let start = &config.sections[0].items;
         assert_eq!(start[0], "WhenRan");
@@ -698,7 +963,7 @@ mod tests {
             instruction,
             variable_to_create: None,
         });
-        let (name, args) = command(&event, &Value::Null).unwrap();
+        let (name, args) = command(&event, &Value::Null, &LABELS).unwrap();
         assert_eq!(name, "add_strand");
         assert_eq!(args["instruction"]["type"], "Wait");
         assert_eq!(args["instruction"]["duration"]["value"], 1000);
@@ -715,7 +980,7 @@ mod tests {
             strand_id: "s1".into(),
         });
         assert_eq!(
-            command(&event, &record),
+            command(&event, &record, &LABELS),
             Some(("delete_block", json!({"blockId":"definition"})))
         );
     }
@@ -727,10 +992,76 @@ mod tests {
             x: -12.0,
             y: 24.0,
         });
-        let (command, args) = super::command(&event, &Value::Null).unwrap();
+        let (command, args) = super::command(&event, &Value::Null, &LABELS).unwrap();
         assert_eq!(command, "move_strand");
         assert_eq!(args, json!({"strandId":"start","x":-12,"y":24}));
         assert_eq!(args["x"].as_i64(), Some(-12));
+    }
+
+    fn dropdowns(registry: &Registry, instruction: Value) -> Vec<(String, Vec<(String, String)>)> {
+        use blockstitch_view::rows::{Options, Piece};
+        registry
+            .resolve(instruction["type"].as_str().unwrap(), &instruction)
+            .unwrap()
+            .head
+            .into_iter()
+            .filter_map(|piece| match piece {
+                Piece::Dropdown {
+                    options: Options::List(options),
+                    placeholder,
+                    ..
+                } => Some((
+                    placeholder.unwrap_or_default(),
+                    options.into_iter().map(|c| (c.value, c.label)).collect(),
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn codec_dropdowns_show_their_labels() {
+        let registry = registry("en", &[], &[], Rc::default());
+        let typed = dropdowns(&registry, json!({"type": "WhenTyped", "erase": true}));
+        assert_eq!(
+            typed[0].1,
+            vec![
+                ("true".into(), "erase it".into()),
+                ("false".into(), "keep it".into())
+            ]
+        );
+        // A missing field reads as its decoded default.
+        let window = dropdowns(&registry, json!({"type": "WhenWindow"}));
+        assert_eq!(window[0].0, "window or app");
+        assert_eq!(window[1].0, "unfocused");
+        let weekly =
+            json!({"type": "WhenTime", "schedule": {"kind": "Weekly", "weekday": "Friday"}});
+        let time = dropdowns(&registry, weekly);
+        assert_eq!(time[0].0, "every week on");
+        assert_eq!(time[1].0, "Friday");
+    }
+
+    #[test]
+    fn codec_choices_go_back_to_what_the_daemon_stores() {
+        let mut typed = json!({"type": "WhenTyped", "erase": "false"});
+        encode_choices(&mut typed, &json!({}));
+        assert_eq!(typed["erase"], false);
+        let before =
+            json!({"type": "WhenTime", "schedule": {"kind": "Yearly", "month": 2, "day": 3}});
+        let registry = registry("en", &[], &[], Rc::default());
+        let yearly = dropdowns(&registry, before.clone());
+        assert_eq!(yearly[1].0, "February");
+        let day = yearly[2].1[4].0.clone();
+        let mut time = before.clone();
+        time["schedule"] = day.into();
+        encode_choices(&mut time, &before);
+        assert_eq!(
+            time["schedule"],
+            json!({"kind": "Yearly", "month": 2, "day": 5})
+        );
+        let mut gesture = json!({"type": "TouchGesture", "fingers": "3"});
+        encode_choices(&mut gesture, &json!({}));
+        assert_eq!(gesture["fingers"], 3);
     }
 
     #[test]

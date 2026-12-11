@@ -1,5 +1,6 @@
 mod activity;
 mod dialogs;
+mod display;
 mod editor;
 mod frame;
 mod header;
@@ -35,7 +36,7 @@ use blockwork_client::{
     daemon::{self, Event, EventSink, Request},
     i18n::translate,
     run_log::Level,
-    state::StateDto,
+    state::{AppEntryDto, StateDto},
 };
 use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, Entity, FontWeight, KeyDownEvent,
@@ -111,6 +112,8 @@ struct Shell {
     pending_palette_reply: Option<(String, u64)>,
     canvas_events: Option<Subscription>,
     record: Value,
+    /// Installed apps, for app pick labels; asked for once a block names one.
+    apps: Option<Vec<AppEntryDto>>,
     /// What catalog rows' `state:` conditions read.
     condition_state: Rc<RefCell<Value>>,
     /// Macros with a strand running, from the daemon's trace.
@@ -222,6 +225,7 @@ impl Shell {
             pending_palette_reply: None,
             canvas_events: None,
             record: Value::Null,
+            apps: None,
             condition_state: Rc::default(),
             running: vec![],
             marks: Value::Null,
@@ -249,6 +253,27 @@ impl Shell {
 
     fn tr(&self, context: &str, source: &'static str) -> String {
         translate(self.locale(), context, source).to_owned()
+    }
+
+    fn labels(&self) -> display::Labels<'_> {
+        let clock = self.state_json["clock_format"].as_str().unwrap_or_default();
+        display::Labels {
+            locale: self.locale(),
+            clock_12h: clock == "12h" || (clock != "24h" && display::system_12h()),
+            apps: self.apps.as_deref().unwrap_or_default(),
+        }
+    }
+
+    /// The document the canvas shows: pick slots read as their labels.
+    fn shown_document(
+        &mut self,
+        record: &Value,
+    ) -> serde_json::Result<blockstitch_gpui::canvas::Document> {
+        if self.apps.is_none() && display::wants_apps(record) {
+            self.apps = Some(vec![]);
+            let _ = self.requests.send(Request::FetchApps);
+        }
+        editor::document(&display::shown(record, &self.labels()))
     }
 
     fn request(&mut self, command: &str, args: Value, cx: &mut Context<Self>) {
@@ -295,6 +320,18 @@ impl Shell {
                 }
             },
             Event::Error(error) => self.status = Some(error),
+            Event::Apps(apps) => {
+                self.apps = Some(apps.decode().unwrap_or_default());
+                let record = self.record.clone();
+                if let (Some(canvas), Ok(document)) =
+                    (self.canvas.clone(), self.shown_document(&record))
+                {
+                    canvas.update(cx, |canvas, cx| {
+                        canvas.set_document(document);
+                        cx.notify();
+                    });
+                }
+            }
             Event::Focus => window.activate_window(),
             Event::Quit if self.state.is_some() => window.remove_window(),
             Event::Quit => {
@@ -399,7 +436,7 @@ impl Shell {
             || dark != self.dark
             || locale_or_options_changed
         {
-            match editor::document(&record) {
+            match self.shown_document(&record) {
                 Ok(document) => {
                     let globals = state
                         .globals
@@ -418,7 +455,7 @@ impl Shell {
                         &registry,
                         &record,
                         &self.state_json,
-                        &state.language,
+                        &self.labels(),
                     );
                     let palette = cx.new(|cx| {
                         let mut palette =
@@ -453,7 +490,9 @@ impl Shell {
                     self.clear_editor();
                     self.canvas_events =
                         Some(cx.subscribe(&editor, |shell, _, event: &CanvasEvent, cx| {
-                            if let Some((command, args)) = editor::command(event, &shell.record) {
+                            if let Some((command, args)) =
+                                editor::command(event, &shell.record, &shell.labels())
+                            {
                                 let landing = match event {
                                     CanvasEvent::Palette(_) => shell
                                         .canvas
@@ -473,9 +512,9 @@ impl Shell {
                 Err(error) => self.status = Some(error.to_string()),
             }
         } else if (self.record != record || conditions_changed)
-            && let Some(canvas) = &self.canvas
+            && let Some(canvas) = self.canvas.clone()
         {
-            match editor::document(&record) {
+            match self.shown_document(&record) {
                 Ok(document) => {
                     if let Some(editor) = &self.editor {
                         let palette = editor.read(cx).palette.clone();
@@ -3115,32 +3154,6 @@ impl Shell {
     }
 }
 
-/// Finds an instruction by id anywhere in the strands.
-fn find_instruction<'a>(strands: &'a Value, id: &str) -> Option<&'a Value> {
-    fn walk<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
-        for item in list.as_array()? {
-            if item["id"] == id {
-                return Some(item);
-            }
-            for key in ["body", "then_body", "else_body", "catch_body"] {
-                if let Some(found) = walk(&item[key], id) {
-                    return Some(found);
-                }
-            }
-            for branch in item["branches"].as_array().into_iter().flatten() {
-                if let Some(found) = walk(branch, id) {
-                    return Some(found);
-                }
-            }
-        }
-        None
-    }
-    strands
-        .as_array()?
-        .iter()
-        .find_map(|strand| walk(&strand["instructions"], id))
-}
-
 /// The debug bar's height: its row, and the variable chips when paused.
 fn debug_height(chips: bool) -> f32 {
     7.0 + 28.0 + 7.0 + if chips { 32.0 } else { 0.0 }
@@ -3157,7 +3170,7 @@ fn plain(value: &Value) -> String {
 /// A paused block's name for the debug bar, as EditorPage.blockLabel words it.
 fn block_label(record: &Value, id: &str, locale: &str) -> String {
     let t = |s| translate(locale, "EditorPage", s).to_owned();
-    let Some(instruction) = find_instruction(&record["strands"], id) else {
+    let Some(instruction) = editor::find_instruction(&record["strands"], id) else {
         return t("a block");
     };
     let kind = instruction["type"].as_str().unwrap_or_default();
