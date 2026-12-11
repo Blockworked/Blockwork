@@ -24,11 +24,16 @@ the palette laid over it, runs and records them, shows run marks,
 breakpoints, the debugger bar and the activity panel, and sends edits, undo,
 redo and save through the daemon. The header has the macro menu, Record with
 its settings, and narrower layouts as the window shrinks. Dialogs cover new
-macro, templates, delete, move to folder, recording settings, language,
-input diagnostics and the KWin plugin. On Linux it draws its own frame like
-the Qt app: shadow, rounded outline, resize grips, a draggable title bar and
-window buttons. Secret entry, macro settings, import and the community
-library are still missing.
+macro, templates, delete, move to folder, macro settings, recording settings,
+import review, bundles, Community macros, language, input diagnostics and the
+KWin plugin. On Linux it draws its own frame like the Qt app: shadow, rounded
+outline, resize grips, a draggable title bar and window buttons. Secret entry
+and per-target block menus are still missing.
+
+For captures, `BLOCKWORK_GPUI_OPEN` opens something once the macro shows:
+`library`, `community`, `trace`, `import:<path>`, `macro_settings:<tab>` or a
+macro menu action such as `bundle`. `BLOCKWORK_GPUI_TRACE` names a completed
+run trace (`{documentId, failures}`) for the activity panel's Run trace tab.
 
 For a smoke run that leaves your macros and settings alone, point `HOME` and
 the `XDG_*` directories at an empty folder. Keep `XDG_RUNTIME_DIR` short (a
