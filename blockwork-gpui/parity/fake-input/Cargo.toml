@@ -1,0 +1,12 @@
+# Drives a headless KWin's pointer and keys for parity captures.
+[workspace]
+
+[package]
+name = "fake-input"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wayland-client = "0.31"
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }

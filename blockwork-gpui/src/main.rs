@@ -1,4 +1,5 @@
 mod activity;
+mod community;
 mod dialogs;
 mod display;
 mod editor;
@@ -7,6 +8,8 @@ mod frame;
 mod header;
 mod library;
 mod macro_settings;
+mod page_controls;
+mod pages;
 mod settings;
 mod widgets;
 
@@ -67,8 +70,6 @@ enum Pending {
     KwinInstall,
     BundleIds,
     BundleExported,
-    CommunityList,
-    CommunityReview,
 }
 
 /// An open StitchMenu and the action each row runs.
@@ -134,6 +135,8 @@ struct Shell {
     /// EditorPage.qml's `sidebarCollapsed`: the palette is hidden.
     sidebar_collapsed: bool,
     library: Option<library::Ui>,
+    /// The G7 library and tools pages.
+    pages: pages::Pages,
     menu: Option<OpenMenu>,
     dialog: Option<OpenDialog>,
     /// When a menu or the library last closed.
@@ -254,6 +257,7 @@ impl Shell {
             marks: Value::Null,
             sidebar_collapsed: false,
             library: None,
+            pages: pages::Pages::default(),
             menu: None,
             dialog: None,
             popup_closed: None,
@@ -383,6 +387,9 @@ impl Shell {
                 self.apply_marks(cx);
             }
             Event::Reply(reply) => {
+                if self.page_reply(&reply, cx) {
+                    return;
+                }
                 if self
                     .pending_palette_reply
                     .as_ref()
@@ -1037,7 +1044,7 @@ impl Shell {
     fn startup(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action.split_once(':') {
             _ if action == "library" => self.library = Some(library::Ui::default()),
-            _ if action == "community" => self.open_community(window, cx),
+            _ if self.page_startup(action, window, cx) => {}
             _ if action == "trace" => {
                 self.activity.expanded = true;
                 self.activity.trace = true;
@@ -1564,8 +1571,7 @@ impl Shell {
             }
             dialogs::Kind::ImportReview { .. }
             | dialogs::Kind::Bundle { .. }
-            | dialogs::Kind::Message { .. }
-            | dialogs::Kind::Community(_) => self.files_body(body, kind, width, window, cx),
+            | dialogs::Kind::Message { .. } => self.files_body(body, kind, width, window, cx),
             dialogs::Kind::MacroSettings { tab } => {
                 self.macro_settings_body(body, tab, width, window, cx)
             }
@@ -3501,6 +3507,7 @@ impl Render for Shell {
                     .text_color(kit.c("danger"))
                     .child(status)
             });
+        let pages = self.page_views(window, cx);
         let page = div()
             .id("shell")
             .relative()
@@ -3513,6 +3520,7 @@ impl Render for Shell {
             .child(content)
             .children(error)
             .children(self.dialog.as_ref().map(|d| d.view.clone()))
+            .children(pages)
             .children(self.menu.as_ref().map(|m| m.view.clone()))
             .into_any_element();
         frame::frame(page, &kit, window)
