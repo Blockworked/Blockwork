@@ -71,7 +71,9 @@ pub struct Ui {
 
 /// `FontMetrics.height` of the app font.
 pub fn line(kit: &Kit, size: f64, weight: u16) -> f64 {
-    kit.painter().measure.line_height(size, weight)
+    // Qt spaces wrapped 11 px lines a pixel further apart than the font height.
+    let leading = if size == 11.0 { 1.0 } else { 0.0 };
+    kit.painter().measure.line_height(size, weight) + leading
 }
 
 /// A word-wrapping Text's height at `width`.
