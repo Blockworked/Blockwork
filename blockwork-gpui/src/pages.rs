@@ -16,7 +16,7 @@ use gpui::{
 use serde_json::Value;
 
 use crate::page_controls::Controls;
-use crate::{Shell, community};
+use crate::{Shell, community, inspector};
 
 /// What one stacked dialog shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +28,7 @@ pub enum Page {
 /// A daemon reply a page waits for.
 pub enum Wait {
     Community(community::Wait),
+    Inspector,
 }
 
 pub struct Open {
@@ -44,6 +45,7 @@ pub struct Pages {
     next_id: u64,
     pub waits: HashMap<String, Wait>,
     pub community: community::Ui,
+    pub inspector: Option<gpui::WindowHandle<inspector::Inspector>>,
 }
 
 /// Draws one stacked dialog's content from the shell.
@@ -98,6 +100,11 @@ impl Shell {
         let (data, error) = (reply.data.clone(), reply.error.clone());
         match wait {
             Wait::Community(w) => self.community_reply(w, data, error, cx),
+            Wait::Inspector => {
+                if let Some(handle) = self.pages.inspector {
+                    let _ = handle.update(cx, |i, _, cx| i.reading(data, error, cx));
+                }
+            }
         }
         cx.notify();
         true
@@ -112,6 +119,7 @@ impl Shell {
     ) -> bool {
         match action {
             "community" => self.open_community(window, cx),
+            "inspector" => self.open_inspector(cx),
             _ => return false,
         }
         true

@@ -6,6 +6,7 @@ mod editor;
 mod files;
 mod frame;
 mod header;
+mod inspector;
 mod library;
 mod macro_settings;
 mod page_controls;
@@ -1032,6 +1033,7 @@ impl Shell {
                 window,
                 cx,
             ),
+            "inspector" => self.open_inspector(cx),
             "undo" | "redo" | "save_macro" | "clear_breakpoints" | "emergency_stop" => {
                 self.request(action, json!({}), cx)
             }
