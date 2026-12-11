@@ -243,15 +243,6 @@ pub fn part_name(locale: &str, block: &Value) -> String {
     )
 }
 
-/// A standalone icon display keeps its glyph in `data`, not `icon`.
-pub fn icon_key(block: &Value) -> &'static str {
-    if block["type"] == "WindowDisplay" && block["display"] == "icon" {
-        "data"
-    } else {
-        "icon"
-    }
-}
-
 /// `displayValue`: literal text, else a variable's name, else `fallback`.
 pub fn display_value(value: &Value, fallback: Option<&str>) -> String {
     match value {

@@ -21,7 +21,7 @@ fn documents() -> PathBuf {
 }
 
 /// MacroFiles.capabilityLabel.
-fn capability_label(locale: &str, cap: &Value) -> String {
+pub(crate) fn capability_label(locale: &str, cap: &Value) -> String {
     let t = |s| translate(locale, "MacroFiles", s).to_owned();
     match cap["kind"].as_str().unwrap_or_default() {
         "commands" => t("Runs commands and opens or closes apps"),

@@ -1,4 +1,5 @@
 mod activity;
+mod block_library;
 mod community;
 mod dialogs;
 mod display;
@@ -498,6 +499,7 @@ impl Shell {
                         palette.set_layout(&state.palette_layout, cx);
                         palette
                     });
+                    self.watch_palette(&palette, cx);
                     let canvas = cx.new(|cx| {
                         let mut canvas = StitchCanvas::new(
                             kit.clone(),
@@ -1037,6 +1039,7 @@ impl Shell {
             ),
             "inspector" => self.open_inspector(cx),
             "designer" => self.designer_action(&id, cx),
+            "library" => self.library_menu_action(&id, cx),
             "undo" | "redo" | "save_macro" | "clear_breakpoints" | "emergency_stop" => {
                 self.request(action, json!({}), cx)
             }

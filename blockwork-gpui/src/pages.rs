@@ -16,7 +16,7 @@ use gpui::{
 use serde_json::Value;
 
 use crate::page_controls::Controls;
-use crate::{Shell, community, inspector, window_designer};
+use crate::{Shell, block_library, community, inspector, window_designer};
 
 /// What one stacked dialog shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,6 +25,31 @@ pub enum Page {
     Community,
     /// WindowDesigner.qml.
     Designer,
+    /// BlockLibraryBrowser.qml: the list, a pack's page or the account's packs.
+    Library,
+    /// A pack's settings and private variables (`packDataDialog`).
+    PackData {
+        pack: String,
+        inspect: bool,
+    },
+    RemovePack {
+        pack: String,
+        name: String,
+        macro_id: String,
+    },
+    /// A pack waiting for review (`pack_review` in the state).
+    PackReview {
+        details: bool,
+    },
+    /// Sharing blocks as a pack file or to the community library.
+    Share,
+    PackSaved {
+        message: String,
+        path: String,
+    },
+    SignIn,
+    /// "Something went wrong" with the daemon's message.
+    Failed(String),
 }
 
 /// A daemon reply a page waits for.
@@ -33,6 +58,7 @@ pub enum Wait {
     Inspector,
     /// The designer's Apply.
     Designer,
+    Library(block_library::Wait),
 }
 
 pub struct Open {
@@ -53,6 +79,12 @@ pub struct Pages {
     pub designer: Option<window_designer::Designer>,
     /// Design Window clicks, opened once the shell renders with a window.
     pub queued_designs: Vec<blockstitch_view::value_drag::InstructionAt>,
+    pub library: block_library::Library,
+    /// Dialogs to open once the shell renders with a window.
+    pub queued_pages: Vec<Page>,
+    /// The palette's Browse button was pressed.
+    pub queued_browse: bool,
+    palette_events: Option<Subscription>,
 }
 
 /// Draws one stacked dialog's content from the shell.
@@ -108,6 +140,7 @@ impl Shell {
         match wait {
             Wait::Community(w) => self.community_reply(w, data, error, cx),
             Wait::Designer => self.designer_reply(error, cx),
+            Wait::Library(w) => self.library_reply(w, data, error, cx),
             Wait::Inspector => {
                 if let Some(handle) = self.pages.inspector {
                     let _ = handle.update(cx, |i, _, cx| i.reading(data, error, cx));
@@ -128,14 +161,37 @@ impl Shell {
         match action {
             "community" => self.open_community(window, cx),
             "inspector" => self.open_inspector(cx),
+            "block_library" => self.browse_blocks(window, cx),
             "window_designer" => {
                 if let Some(at) = window_designer::first_window_block(&self.record) {
                     self.open_designer(at, window, cx);
                 }
             }
-            _ => return false,
+            _ => {
+                let Some(key) = action.strip_prefix("block_library:") else {
+                    return false;
+                };
+                self.browse_blocks(window, cx);
+                self.show_pack(key.to_owned(), "overview", cx);
+            }
         }
         true
+    }
+
+    /// Listens to the palette's Browse button.
+    pub(crate) fn watch_palette(
+        &mut self,
+        palette: &Entity<blockstitch_gpui::palette::StitchPalette>,
+        cx: &mut Context<Self>,
+    ) {
+        self.pages.palette_events = Some(cx.subscribe(palette, |shell, _, event, cx| {
+            if let blockstitch_gpui::palette::PaletteEvent::Action(action) = event
+                && action == "browseBlocks"
+            {
+                shell.pages.queued_browse = true;
+                cx.notify();
+            }
+        }));
     }
 
     /// The frame a page's dialog has in a window `ww` by `wh`.
@@ -152,6 +208,12 @@ impl Shell {
                 let h = 720f64.min(wh - 32.0);
                 (title.clone(), 1080.0, content_height(&title, h), vec![])
             }
+            Page::Library => {
+                let title = self.library_title();
+                let h = 780f64.min(wh - 32.0);
+                (title.clone(), 1000.0, content_height(&title, h), vec![])
+            }
+            _ => self.library_dialog_spec(page, wh),
         };
         Dialog {
             title,
@@ -167,6 +229,7 @@ impl Shell {
         match page {
             Page::Community => self.pages.community.downloading,
             Page::Designer => self.pages.designer.as_ref().is_some_and(|d| d.saving),
+            _ => false,
         }
     }
 
@@ -213,7 +276,7 @@ impl Shell {
         &mut self,
         id: u64,
         event: &DialogEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(page) = self
@@ -231,6 +294,16 @@ impl Shell {
         match &page {
             Page::Community => self.community_closed(),
             Page::Designer => self.pages.designer = None,
+            Page::Library => self.library_closed(),
+            _ => {
+                let button = match event {
+                    DialogEvent::Button(i) => Some(*i),
+                    DialogEvent::Rejected => None,
+                };
+                if self.library_dialog_button(&page, button, window, cx) {
+                    return;
+                }
+            }
         }
         self.pages.stack.retain(|o| o.id != id);
         cx.notify();
@@ -244,6 +317,19 @@ impl Shell {
     ) -> Vec<AnyElement> {
         for at in std::mem::take(&mut self.pages.queued_designs) {
             self.open_designer(at, window, cx);
+        }
+        if std::mem::take(&mut self.pages.queued_browse) {
+            self.browse_blocks(window, cx);
+        }
+        self.sync_library(window, cx);
+        for page in std::mem::take(&mut self.pages.queued_pages) {
+            if page == Page::Library {
+                if !self.page_is_open(&page) {
+                    self.push_page(page, window, cx);
+                }
+            } else {
+                self.push_page(page, window, cx);
+            }
         }
         let viewport = window.viewport_size();
         let size = (f64::from(viewport.width), f64::from(viewport.height));
@@ -306,6 +392,7 @@ impl Shell {
         let body = match &page {
             Page::Community => self.community_body(&mut ui, window, cx),
             Page::Designer => self.designer_body(&mut ui, window, cx),
+            _ => self.library_body(&page, &mut ui, window, cx),
         };
         controls.end();
         if let Some(open) = self.pages.stack.iter_mut().find(|o| o.id == id) {
@@ -340,6 +427,7 @@ impl Shell {
         match page {
             Page::Community => self.community_control(id, key, event, window, cx),
             Page::Designer => self.designer_control(id, key, event, window, cx),
+            _ => self.library_control(id, &page, key, event, window, cx),
         }
         cx.notify();
     }
