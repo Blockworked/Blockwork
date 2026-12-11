@@ -21,6 +21,25 @@ pub enum Kind {
     },
     Template,
     RecordingSettings,
+    /// An import waiting for review (`import_review` in the state).
+    ImportReview {
+        /// Settings the user unticked or ticked, by key.
+        keep: Vec<(String, bool)>,
+        /// Guarded abilities allowed without asking.
+        allow: Vec<String>,
+    },
+    /// Picks the macros for a bundle; `included` adds the macros they run.
+    Bundle {
+        name: String,
+        selected: Vec<String>,
+        included: Vec<String>,
+    },
+    Message {
+        title: String,
+        text: String,
+    },
+    /// The Community macros list; `selected` is the release previewed.
+    Community(Community),
     /// The open macro's settings, on tab 0 General, 1 Triggers or 2 Permissions.
     MacroSettings {
         tab: usize,
@@ -41,6 +60,18 @@ pub enum Kind {
         outcome: String,
         failed: bool,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Community {
+    pub search: String,
+    pub items: Vec<Value>,
+    pub selected: Option<Value>,
+    pub page: u64,
+    pub next_page: u64,
+    pub loaded: bool,
+    pub busy: bool,
+    pub error: String,
 }
 
 /// One row of the language dialog: code, name and percent translated
@@ -140,6 +171,38 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
             recording_height(state),
             vec![(app("Close"), false)],
         ),
+        Kind::ImportReview { .. } => (
+            match state["import_review"]["name"].as_str() {
+                Some(name) => tr(locale, "MacroFiles", "Import \"%1\"?").replace("%1", name),
+                None => tr(locale, "MacroFiles", "Import macro"),
+            },
+            504.0,
+            review_height(&state["import_review"]).min(wh - 32.0 - 58.0 - 4.0 - 6.0 - 64.0),
+            ok_cancel(tr(locale, "MacroFiles", "Import")),
+        ),
+        Kind::Bundle { .. } => {
+            let count = state["library"].as_array().map_or(0, Vec::len) as f64;
+            (
+                tr(locale, "MacroFiles", "Choose macros to export"),
+                504.0,
+                (24.0 + 28.0 * count).min(400.0),
+                ok_cancel(tr(locale, "MacroFiles", "Save bundle...")),
+            )
+        }
+        Kind::Message { title, text } => (
+            title.clone(),
+            444.0,
+            18.0 * (text.chars().count() as f64 / 56.0).ceil().max(1.0),
+            vec![(app("OK"), true)],
+        ),
+        // A search row, the list (as tall as CommunityCatalogDialog's) and its pager.
+        Kind::Community(_) => (
+            tr(locale, "CommunityCatalogDialog", "Community macros"),
+            680.0,
+            (34.0 + 10.0 + 460.0f64.min((wh - 240.0).max(200.0)) + 10.0 + 34.0)
+                .min(wh - 32.0 - 58.0 - 4.0 - 6.0 - 24.0),
+            vec![],
+        ),
         // 660 px tall at most, less the frame.
         Kind::MacroSettings { .. } => (
             tr(locale, "EditorPage", "Macro settings"),
@@ -174,6 +237,32 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
         content_height,
         buttons,
     }
+}
+
+/// The import review's column at 460 px: 18 a line, 24 a row, spacing 10.
+fn review_height(review: &Value) -> f64 {
+    let len = |key: &str| review[key].as_array().map_or(0, Vec::len);
+    let caps = review["capabilities"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let mut parts = vec![18.0];
+    if len("macros") > 1 {
+        parts.push(18.0);
+    }
+    parts.extend(caps.iter().map(|_| 24.0));
+    if caps.iter().any(|c| c["risky"] == true) {
+        parts.push(32.0);
+    }
+    if len("notes") > 0 {
+        parts.push(24.0);
+        parts.extend((0..len("notes")).map(|_| 18.0));
+    }
+    if len("custom_settings") > 0 {
+        parts.push(24.0);
+        parts.extend((0..len("custom_settings")).map(|_| 28.0));
+    }
+    parts.iter().sum::<f64>() + 10.0 * (parts.len() - 1) as f64
 }
 
 /// RecordingSettingsDialog's column: switches 24 high, notes 16, spacing 14.
@@ -233,9 +322,22 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
             Some(("set_macro_folder", json!({"id": id, "folder": text})))
         }
         Kind::Language { selected } => Some(("set_language", json!({"language": selected}))),
+        Kind::ImportReview { keep, allow } => Some((
+            "confirm_import_macro",
+            json!({
+                "keepSettings": keep
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::Bool(*v)))
+                    .collect::<serde_json::Map<_, _>>(),
+                "allow": allow,
+            }),
+        )),
         Kind::Template
         | Kind::RecordingSettings
         | Kind::MacroSettings { .. }
+        | Kind::Bundle { .. }
+        | Kind::Message { .. }
+        | Kind::Community(_)
         | Kind::Diagnostics { .. }
         | Kind::KwinPlugin { .. } => None,
     }
@@ -244,6 +346,13 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
 /// Whether footer button `index` closes the dialog. A new macro needs a title.
 pub fn closes(kind: &Kind, index: usize, text: &str) -> bool {
     !(index == 0 && *kind == Kind::NewMacro && text.trim().is_empty())
+}
+
+/// What a footer button or the close button sends besides `accept`: an
+/// import review that is not accepted is cancelled.
+pub fn dismissed(kind: &Kind, index: Option<usize>) -> Option<(&'static str, Value)> {
+    (matches!(kind, Kind::ImportReview { .. }) && index != Some(0))
+        .then(|| ("cancel_import_macro", json!({})))
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@ mod activity;
 mod dialogs;
 mod display;
 mod editor;
+mod files;
 mod frame;
 mod header;
 mod library;
@@ -64,6 +65,10 @@ enum Pending {
     Export(String),
     Diagnostics,
     KwinInstall,
+    BundleIds,
+    BundleExported,
+    CommunityList,
+    CommunityReview,
 }
 
 /// An open StitchMenu and the action each row runs.
@@ -377,7 +382,10 @@ impl Shell {
                     }
                 }
                 if let Some(pending) = self.pending.remove(&reply.key) {
-                    self.pending_reply(pending, reply.data, reply.error, cx);
+                    let (data, error) = (reply.data.clone(), reply.error.clone());
+                    if !self.files_reply(&pending, data, error, Some(window), cx) {
+                        self.pending_reply(pending, reply.data, reply.error, cx);
+                    }
                 } else if let Some(wanted) = self.replies.remove(&reply.key) {
                     self.settings_reply(wanted, reply.data.clone(), reply.error.clone(), cx);
                 } else if let Some(error) = reply.error {
@@ -584,6 +592,7 @@ impl Shell {
         if rebuilt || breakpoints_changed {
             self.apply_marks(cx);
         }
+        self.sync_import_review(window, cx);
         if rebuilt && let Some(action) = self.startup_action.take() {
             self.startup(&action, window, cx);
         }
@@ -959,6 +968,11 @@ impl Shell {
             "macro_settings" => {
                 self.open_dialog(dialogs::Kind::MacroSettings { tab: 0 }, window, cx)
             }
+            "bundle" => self.open_bundle(vec![id], name, window, cx),
+            "bundle_folder" => {
+                let ids = files::folder_ids(&self.state_json, &id);
+                self.open_bundle(ids, id, window, cx)
+            }
             "duplicate_macro" => {
                 self.library = None;
                 self.request("duplicate_macro", json!({"id": id}), cx)
@@ -1001,11 +1015,13 @@ impl Shell {
         }
     }
 
-    /// Opens what `BLOCKWORK_GPUI_OPEN` names: `library`, `macro_settings:<tab>`
-    /// or a macro menu action.
+    /// Opens what `BLOCKWORK_GPUI_OPEN` names: `library`, `community`,
+    /// `import:<path>`, `macro_settings:<tab>` or a macro menu action.
     fn startup(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action.split_once(':') {
             _ if action == "library" => self.library = Some(library::Ui::default()),
+            _ if action == "community" => self.open_community(window, cx),
+            Some(("import", path)) => self.request("import_macro", json!({"path": path}), cx),
             Some(("macro_settings", tab)) => {
                 let tab = tab.parse().unwrap_or(0);
                 self.open_dialog(dialogs::Kind::MacroSettings { tab }, window, cx)
@@ -1121,7 +1137,16 @@ impl Shell {
                 self.library = None;
                 self.open_dialog(dialogs::Kind::Template, window, cx)
             }
+            "import" => {
+                self.library = None;
+                self.import_macro(cx)
+            }
+            "community" => self.open_community(window, cx),
             _ => {
+                if let Some(folder) = action.strip_prefix("folder_more:") {
+                    let folder = folder.to_owned();
+                    self.folder_menu(folder, window.mouse_position(), window, cx);
+                }
                 if let Some(id) = action.strip_prefix("more:") {
                     let id = id.to_owned();
                     self.row_menu(id, window.mouse_position(), window, cx);
@@ -1161,9 +1186,36 @@ impl Shell {
                 format!("export_macro:{id}"),
                 item("upload", t("Export..."), false),
             ),
+            (
+                format!("bundle:{id}"),
+                item("package", t("Export as bundle..."), false),
+            ),
             (format!("delete:{id}"), item("trash", t("Delete"), true)),
         ];
         self.open_menu(at, rows, window, cx);
+    }
+
+    /// LibraryPanel's folder menu.
+    fn folder_menu(
+        &mut self,
+        folder: String,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = translate(self.locale(), "LibraryPanel", "Export folder as bundle...");
+        let item = MenuItem {
+            text: text.to_owned(),
+            icon_name: "package".into(),
+            enabled: true,
+            ..Default::default()
+        };
+        self.open_menu(
+            at,
+            vec![(format!("bundle_folder:{folder}"), item)],
+            window,
+            cx,
+        );
     }
 
     fn open_dialog(&mut self, kind: dialogs::Kind, window: &mut Window, cx: &mut Context<Self>) {
@@ -1187,7 +1239,16 @@ impl Shell {
             &view,
             window,
             |shell, _, event: &DialogEvent, window, cx| match event {
-                DialogEvent::Rejected => shell.close_dialog(cx),
+                DialogEvent::Rejected => {
+                    let dismissed = shell
+                        .dialog
+                        .as_ref()
+                        .and_then(|d| dialogs::dismissed(&d.kind, None));
+                    if let Some((command, args)) = dismissed {
+                        shell.request(command, args, cx);
+                    }
+                    shell.close_dialog(cx)
+                }
                 DialogEvent::Button(i) => {
                     let text = shell
                         .dialog_widgets
@@ -1215,7 +1276,17 @@ impl Shell {
             return;
         };
         let kind = open.kind.clone();
-        if let Some((command, args)) = dialogs::accept(&kind, index, text) {
+        if let dialogs::Kind::Bundle { name, selected, .. } = &kind
+            && index == 0
+        {
+            if selected.is_empty() {
+                return;
+            }
+            self.save_bundle(selected.clone(), name.clone(), cx);
+        }
+        if let Some((command, args)) =
+            dialogs::accept(&kind, index, text).or_else(|| dialogs::dismissed(&kind, Some(index)))
+        {
             self.request(command, args, cx);
         }
         if dialogs::closes(&kind, index, text) {
@@ -1230,6 +1301,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(control) = key.strip_prefix("files:") {
+            return self.files_control(control, event, cx);
+        }
         if let Some(control) = key.strip_prefix("ms:") {
             return self.macro_settings_control(control, event, cx);
         }
@@ -1467,6 +1541,10 @@ impl Shell {
                         .child(grid),
                 )
             }
+            dialogs::Kind::ImportReview { .. }
+            | dialogs::Kind::Bundle { .. }
+            | dialogs::Kind::Message { .. }
+            | dialogs::Kind::Community(_) => self.files_body(body, kind, width, window, cx),
             dialogs::Kind::MacroSettings { tab } => {
                 self.macro_settings_body(body, tab, width, window, cx)
             }
@@ -2180,56 +2258,78 @@ impl Shell {
         for (i, row) in rows.into_iter().enumerate() {
             let group: SharedString = format!("library-row-{i}").into();
             let element = match row {
-                library::Row::Folder { name, count, open } => div()
-                    .id(("library-row", i))
-                    .h(px(32.0))
-                    .flex_none()
-                    .px(px(6.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .child(
-                        div()
-                            .size_full()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.0))
-                            .pl(px(10.0))
-                            .pr(px(6.0))
-                            .rounded(px(6.0))
-                            .hover(|s| s.bg(kit.c("panelRaised")))
-                            .child(frame::icon(
-                                &kit,
-                                if open {
-                                    "chevron-down"
-                                } else {
-                                    "chevron-right"
-                                },
-                                14.0,
-                                "textDim",
-                            ))
-                            .child(frame::icon(&kit, "folder", 15.0, "warning"))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .truncate()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(kit.c("textDim"))
-                                    .child(count.to_string()),
-                            ),
-                    )
-                    .on_click(cx.listener(move |shell, _, _, cx| {
-                        if let Some(library) = &mut shell.library
-                            && !library.collapsed.remove(&name)
-                        {
-                            library.collapsed.insert(name.clone());
-                        }
-                        cx.notify();
-                    }))
-                    .into_any_element(),
+                library::Row::Folder { name, count, open } => {
+                    let more = self.widget(
+                        &format!("library:folder_more:{name}"),
+                        Widget::Button(button("").icon("ellipsis").flat().size(Some(28.0), 28.0)),
+                        window,
+                        cx,
+                    );
+                    let menu_folder = name.clone();
+                    div()
+                        .id(("library-row", i))
+                        .group(group.clone())
+                        .h(px(32.0))
+                        .flex_none()
+                        .px(px(6.0))
+                        .cursor(CursorStyle::PointingHand)
+                        .child(
+                            div()
+                                .size_full()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .pl(px(10.0))
+                                .pr(px(6.0))
+                                .rounded(px(6.0))
+                                .hover(|s| s.bg(kit.c("panelRaised")))
+                                .child(frame::icon(
+                                    &kit,
+                                    if open {
+                                        "chevron-down"
+                                    } else {
+                                        "chevron-right"
+                                    },
+                                    14.0,
+                                    "textDim",
+                                ))
+                                .child(frame::icon(&kit, "folder", 15.0, "warning"))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .truncate()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(kit.c("textDim"))
+                                        .child(count.to_string()),
+                                )
+                                .child(
+                                    div()
+                                        .invisible()
+                                        .group_hover(group, |s| s.visible())
+                                        .child(more),
+                                ),
+                        )
+                        .on_click(cx.listener(move |shell, _, _, cx| {
+                            if let Some(library) = &mut shell.library
+                                && !library.collapsed.remove(&name)
+                            {
+                                library.collapsed.insert(name.clone());
+                            }
+                            cx.notify();
+                        }))
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |shell, event: &MouseDownEvent, window, cx| {
+                                shell.folder_menu(menu_folder.clone(), event.position, window, cx);
+                            }),
+                        )
+                        .into_any_element()
+                }
                 library::Row::Macro {
                     id,
                     name,
@@ -2321,6 +2421,18 @@ impl Shell {
             window,
             cx,
         );
+        let community = self.widget(
+            "library:community",
+            Widget::Button(button("").icon("globe").size(Some(32.0), 32.0)),
+            window,
+            cx,
+        );
+        let import = self.widget(
+            "library:import",
+            Widget::Button(button(t("Import...")).icon("download").size(None, 32.0)),
+            window,
+            cx,
+        );
         deferred(
             anchored().position(at).snap_to_window().child(
                 div()
@@ -2360,7 +2472,10 @@ impl Shell {
                             .flex_none()
                             .gap(px(6.0))
                             .child(new)
-                            .child(template),
+                            .child(template)
+                            .child(div().flex_1())
+                            .child(community)
+                            .child(import),
                     ),
             ),
         )
