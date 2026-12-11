@@ -19,14 +19,28 @@ target/debug/blockwork-gpui
 The frontend uses the sibling `blockstitch` checkout while G4 is in progress.
 Both crates pin standalone GPUI v0.3.0 at `531fd5d` and use Rust 1.100.0.
 
-The shell opens existing macros, shows their canvas and activity, runs them
-and drives the debugger bar, and sends common canvas edits, undo, redo and
-save through the daemon. On Linux it draws its own frame like the Qt app:
-shadow, rounded outline, resize grips, a draggable title bar and window
-buttons. The settings page has every tab of the Qt one except the dialogs
-(language completeness, input diagnostics, KWin plugin install, secret entry).
+The shell opens macros from the library popup, edits them on the canvas with
+the palette laid over it, runs and records them, shows run marks,
+breakpoints, the debugger bar and the activity panel, and sends edits, undo,
+redo and save through the daemon. The header has the macro menu, Record with
+its settings, and narrower layouts as the window shrinks. Dialogs cover new
+macro, templates, delete, move to folder, recording settings, language,
+input diagnostics and the KWin plugin. On Linux it draws its own frame like
+the Qt app: shadow, rounded outline, resize grips, a draggable title bar and
+window buttons. Secret entry, macro settings, import and the community
+library are still missing.
 
 For a smoke run that leaves your macros and settings alone, point `HOME` and
 the `XDG_*` directories at an empty folder. Keep `XDG_RUNTIME_DIR` short (a
 relative `r` works) since the daemon socket path has a length limit, and set
 `WAYLAND_DISPLAY` to the full path of your compositor socket.
+
+## Editor parity
+
+`parity/editor.sh <out-dir> [dark|light]` opens the same macro in the Qt app
+and in this shell, each in its own headless `kwin_wayland --virtual`,
+captures both with Spectacle and compares them with blockstitch's
+`tests/parity/compare.py`. It needs both apps and the daemon built in debug,
+and fails below `PARITY_MIN_SSIM` (0.9 by default). `PARITY_MACRO` picks
+another fixture, `PARITY_SETTLE` the seconds to wait before capture, and
+`PARITY_KEEP=1` keeps the temporary state folder.
