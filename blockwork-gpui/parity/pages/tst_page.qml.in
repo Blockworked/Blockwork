@@ -1,0 +1,114 @@
+import QtQuick
+import QtTest
+import com.blockworked.Blockstitch 1.0
+import com.blockworked.Blockwork 1.0
+
+// The Qt side of dialogs.sh: the editor page with one of its dialogs open,
+// grabbed to a PNG. pages.py fills in the config.
+Item {
+    id: scene
+    readonly property var config: (/*CONFIG*/)
+    width: config.width; height: config.height
+
+    QtObject {
+        id: bridge
+        property int replySerial: 0
+        property string replyKey: ""
+        property string replyJson: "null"
+        property string replyError: ""
+        property string lastError: ""
+        property int previewSerial: 0
+        property string activeBlocksJson: "[]"
+        property string installedAppsJson: JSON.stringify(scene.config.apps || [])
+        property bool installedAppsLoading: false
+        property string installedAppsError: ""
+        function callCommand(key, command, args) {}
+        function refreshInstalledApps() {}
+        function previewValue(key, value) {}
+    }
+    Rectangle { anchors.fill: parent; color: Theme.window }
+    EditorPage {
+        id: page
+        anchors.fill: parent
+        invoke: (command, args) => {}
+        appBridge: bridge
+        appState: scene.config.state
+    }
+
+    TestCase {
+        name: "PageCapture"
+        when: windowShown
+        function all(object) {
+            let found = [object];
+            const list = object.data || object.children || [];
+            const kids = [];
+            for (let k = 0; k < list.length; ++k) kids.push(list[k]);
+            if (object.contentItem && kids.indexOf(object.contentItem) < 0) kids.push(object.contentItem);
+            for (const child of kids) found = found.concat(all(child));
+            return found;
+        }
+        function find(test) { return all(page).find(test); }
+        function test_capture() {
+            Theme.mode = scene.config.scheme;
+            Motion.durationScale = 0;
+            Schedules.clockFormat = scene.config.state.clock_format;
+            wait(200);
+            const macro = scene.config.state.current_macro;
+            const open = macro.strands[0].instructions[1];
+            let dialog = null;
+            switch (scene.config.page) {
+            case "schedule":
+                dialog = find(o => typeof o.openWith === "function");
+                dialog.openFor({ strand_id: "timer", index: [{ index: 0 }], field: "expression" },
+                    { kind: "Text", value: scene.config.value || "0 9 * * mon-fri" });
+                break;
+            case "app_selector":
+                page.onPieceAction("pickApp", "main", [{ index: 1 }], open);
+                dialog = find(o => typeof o.refreshApps === "function");
+                break;
+            case "launch_options":
+                page.onPieceAction("launchOptions", "main", [{ index: 1 }], open);
+                dialog = find(o => o.mac !== undefined && typeof o.openFor === "function");
+                break;
+            case "signals":
+                dialog = find(o => o.title === "Signals" && typeof o.newSignalRequested === "function");
+                dialog.open();
+                break;
+            case "rename_signal":
+                dialog = find(o => typeof o.openForRename === "function" && o.busy !== undefined);
+                dialog.openForRename("ready");
+                break;
+            case "variable":
+            case "list":
+            case "dict":
+                dialog = find(o => o.objectName === scene.config.page + "Dialog");
+                dialog.openForCreate();
+                break;
+            case "rename_variable":
+                dialog = find(o => o.objectName === "variableDialog");
+                dialog.openForRename("score");
+                break;
+            case "globals":
+                dialog = find(o => o.objectName === "globalPicker");
+                dialog.openFor(null);
+                break;
+            case "signal_picker":
+                dialog = find(o => typeof o.openFor === "function" && o.createCommand === "create_signal");
+                dialog.openFor(null, "ready");
+                break;
+            case "set_value":
+                dialog = find(o => o.objectName === "variableValueDialog");
+                dialog.openFor("score");
+                break;
+            }
+            verify(!!dialog, "no dialog for " + scene.config.page);
+            tryVerify(() => dialog.opened, 3000);
+            wait(500);
+            const box = dialog.background.mapToItem(scene, 0, 0);
+            console.log("PARITY_RECT " + JSON.stringify({ x: Math.round(box.x), y: Math.round(box.y),
+                w: Math.round(dialog.background.width), h: Math.round(dialog.background.height) }));
+            const image = grabImage(scene);
+            image.save(scene.config.out);
+        }
+    }
+}

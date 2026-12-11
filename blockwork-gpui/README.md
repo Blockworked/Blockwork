@@ -38,7 +38,12 @@ For captures, `BLOCKWORK_GPUI_OPEN` opens something once the macro shows:
 `library`, `community`, `block_library` (or `block_library:<pack key>` for a
 pack's page), `window_designer` (the macro's first window block), `inspector`,
 `trace`, `import:<path>`, `macro_settings:<tab>` or a macro menu action such
-as `bundle`. `BLOCKWORK_GPUI_TRACE` names a completed
+as `bundle`. The editor's block and data dialogs open with
+`schedule[:<cron>]`, `app_selector`, `launch_options`, `signals`,
+`rename_signal:<name>`, `variable`, `list`, `dict`, `rename_variable:<name>`,
+`globals`, `signal_picker[:<name>]` or `set_value:<variable>`.
+`BLOCKWORK_GPUI_APPS` names a JSON app list the app selector shows instead
+of the installed apps. `BLOCKWORK_GPUI_TRACE` names a completed
 run trace (`{documentId, failures}`) for the activity panel's Run trace tab.
 
 For a smoke run that leaves your macros and settings alone, point `HOME` and
@@ -65,3 +70,9 @@ driven to the page with KWin's fake input (`parity/fake-input`, build it with
 with `BLOCKWORK_GPUI_OPEN`. Both talk to `parity/mock_site.py`, a local stand-in
 for the Community site serving blockwork-model's block pack fixtures and a few
 macro listings, so captures don't depend on the network.
+
+`parity/dialogs.sh <out-dir> <page> [dark|light]` opens one of the block or data dialogs
+over `parity/pages/macro.json` in this shell, and the same dialog in Qt
+through blockwork-qt's QML test runner (offscreen, with Plasma's default
+font settings), then compares the dialog's box. `<page>` takes the same
+names as `BLOCKWORK_GPUI_OPEN`. `PARITY_DAEMON` names the daemon binary.
