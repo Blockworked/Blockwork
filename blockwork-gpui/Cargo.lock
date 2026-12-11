@@ -858,9 +858,11 @@ name = "blockwork-gpui"
 version = "0.6.5"
 dependencies = [
  "async-channel",
+ "blockstitch-core 0.1.0",
  "blockstitch-gpui",
  "blockstitch-view",
  "blockwork-client",
+ "chrono",
  "gpui",
  "gpui_platform",
  "serde",

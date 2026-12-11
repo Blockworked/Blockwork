@@ -1,35 +1,48 @@
+mod activity;
+mod dialogs;
 mod editor;
 mod frame;
+mod header;
+mod library;
 mod settings;
 mod widgets;
 
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
+    path::PathBuf,
     rc::Rc,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
+use blockstitch_core::diagnostics::CanvasMarks;
 use blockstitch_gpui::{
     FONT_FAMILY,
     canvas::{CanvasEvent, StitchCanvas},
     controls::{ControlEvent, Kit},
     editor::StitchEditor,
-    load_fonts,
+    load_fonts, paint_list,
     palette::StitchPalette,
+    popups::{DialogEvent, MenuEvent, StitchDialog, StitchMenu},
 };
-use blockstitch_view::menus::MenuSetup;
+use blockstitch_view::{
+    measure::NORMAL,
+    menus::{HostItem, MenuSetup},
+    popups::MenuItem,
+};
 use blockwork_client::{
     daemon::{self, Event, EventSink, Request},
     i18n::translate,
+    run_log::Level,
     state::StateDto,
 };
 use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, Entity, FontWeight, KeyDownEvent,
-    ModifiersChangedEvent, Render, SharedString, Subscription, TitlebarOptions, Window,
-    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
-    div, prelude::*, px, size,
+    ModifiersChangedEvent, MouseButton, MouseDownEvent, Pixels, Point, Render, ScrollHandle,
+    SharedString, Subscription, TitlebarOptions, WeakEntity, Window, WindowAppearance,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, anchored, canvas,
+    deferred, div, point, prelude::*, px, size,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
@@ -38,11 +51,45 @@ use frame::{HEADER, SHADOW};
 use settings::{Block, Effect, Input, Piece, Reply, Section};
 use widgets::{Widget, Widgets, button};
 
-const SIDEBAR: f32 = 232.0;
-const ACTIVITY: f32 = 144.0;
 const BANNER: f32 = 40.0;
-const PALETTE: f64 = 318.0;
+/// EditorPage.qml's `sidebarWidth`.
+const PALETTE: f64 = 348.0;
 const NAV: f32 = 190.0;
+
+/// A daemon reply the shell waits for outside the settings page.
+enum Pending {
+    /// The file name to suggest for exporting this macro.
+    Export(String),
+    Diagnostics,
+    KwinInstall,
+}
+
+/// An open StitchMenu and the action each row runs.
+struct OpenMenu {
+    view: Entity<StitchMenu>,
+    actions: Vec<String>,
+    _events: Subscription,
+}
+
+/// An open StitchDialog around shell-drawn content.
+struct OpenDialog {
+    kind: dialogs::Kind,
+    view: Entity<StitchDialog>,
+    _events: Subscription,
+}
+
+/// Draws the open dialog's content from the shell.
+struct DialogBody {
+    shell: WeakEntity<Shell>,
+}
+
+impl Render for DialogBody {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.shell
+            .update(cx, |shell, cx| shell.dialog_body(window, cx))
+            .unwrap_or_else(|_| div().into_any_element())
+    }
+}
 
 struct Shell {
     requests: UnboundedSender<Request>,
@@ -68,18 +115,34 @@ struct Shell {
     condition_state: Rc<RefCell<Value>>,
     /// Macros with a strand running, from the daemon's trace.
     running: Vec<String>,
-    macros_open: bool,
+    /// The runner's canvas marks by macro id, from the daemon's trace.
+    marks: Value,
+    /// EditorPage.qml's `sidebarCollapsed`: the palette is hidden.
+    sidebar_collapsed: bool,
+    library: Option<library::Ui>,
+    menu: Option<OpenMenu>,
+    dialog: Option<OpenDialog>,
+    /// When a menu or the library last closed.
+    popup_closed: Option<Instant>,
+    /// Replies the editor page and its dialogs wait for, by key.
+    pending: HashMap<String, Pending>,
+    /// The language dialog's search text.
+    dialog_query: String,
+    /// Log rows shown last render, to follow new ones.
+    activity_count: usize,
+    dialog_widgets: Widgets,
+    activity: activity::Ui,
+    activity_scroll: ScrollHandle,
+    /// Where anchored buttons were last painted, by key.
+    anchors: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
     moving: Rc<Cell<bool>>,
+    _editor_observer: Option<Subscription>,
     _activation: Subscription,
 }
 
 fn make_kit(cx: &App, dark: bool) -> Rc<Kit> {
     let mut kit = Kit::new(cx, dark, None, vec![]);
-    kit.icons.add(
-        frame::EXTRA_ICONS
-            .iter()
-            .map(|(name, body)| ((*name).to_owned(), (*body).to_owned())),
-    );
+    kit.icons.add(frame::blockwork_icons());
     Rc::new(kit)
 }
 
@@ -124,6 +187,22 @@ impl Shell {
                 cx.notify();
             }
         });
+        // The activity strip's clock: "Running - 0:05", "30s ago".
+        cx.spawn(async move |shell, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                let alive = shell.update(cx, |shell, cx| {
+                    let has_log = shell.state.as_ref().is_some_and(|s| !s.run_log.is_empty());
+                    if has_log && !shell.record.is_null() && !shell.settings_page_open() {
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         let dark = system_dark(window);
         let kit = make_kit(cx, dark);
         Self {
@@ -134,7 +213,7 @@ impl Shell {
             status: None,
             dark,
             widgets: Widgets::new(kit.clone()),
-            kit,
+            kit: kit.clone(),
             settings: settings::Ui::default(),
             replies: HashMap::new(),
             reveal_generation: 0,
@@ -145,8 +224,21 @@ impl Shell {
             record: Value::Null,
             condition_state: Rc::default(),
             running: vec![],
-            macros_open: true,
+            marks: Value::Null,
+            sidebar_collapsed: false,
+            library: None,
+            menu: None,
+            dialog: None,
+            popup_closed: None,
+            pending: HashMap::new(),
+            dialog_query: String::new(),
+            activity_count: 0,
+            dialog_widgets: Widgets::new(kit.clone()),
+            activity: activity::Ui::default(),
+            activity_scroll: ScrollHandle::new(),
+            anchors: Rc::default(),
             moving: Rc::default(),
+            _editor_observer: None,
             _activation: activation,
         }
     }
@@ -210,14 +302,25 @@ impl Shell {
                 self.clear_editor();
                 self.record = Value::Null;
             }
-            Event::Trace(active) => {
-                let active: Vec<Value> = serde_json::from_str(active.json()).unwrap_or_default();
-                let mut running: Vec<String> = active
-                    .iter()
-                    .filter_map(|block| block["macro_id"].as_str().map(str::to_owned))
-                    .collect();
-                running.dedup();
+            Event::Trace(trace) => {
+                let trace: Value = serde_json::from_str(trace.json()).unwrap_or_default();
+                // `{active, marks}`; an older daemon sends the bare list.
+                let (active, marks) = match trace {
+                    Value::Array(active) => (active, Value::Null),
+                    mut trace => (
+                        trace["active"].as_array().cloned().unwrap_or_default(),
+                        trace["marks"].take(),
+                    ),
+                };
+                let mut running: Vec<String> = vec![];
+                for id in active.iter().filter_map(|b| b["macro_id"].as_str()) {
+                    if !running.iter().any(|r| r == id) {
+                        running.push(id.to_owned());
+                    }
+                }
                 self.running = running;
+                self.marks = marks;
+                self.apply_marks(cx);
             }
             Event::Reply(reply) => {
                 if self
@@ -232,7 +335,9 @@ impl Shell {
                         });
                     }
                 }
-                if let Some(wanted) = self.replies.remove(&reply.key) {
+                if let Some(pending) = self.pending.remove(&reply.key) {
+                    self.pending_reply(pending, reply.data, reply.error, cx);
+                } else if let Some(wanted) = self.replies.remove(&reply.key) {
                     self.settings_reply(wanted, reply.data.clone(), reply.error.clone(), cx);
                 } else if let Some(error) = reply.error {
                     self.status = Some(error);
@@ -243,6 +348,7 @@ impl Shell {
     }
 
     fn clear_editor(&mut self) {
+        self._editor_observer = None;
         self.canvas = None;
         self.editor = None;
         self.canvas_events = None;
@@ -258,6 +364,9 @@ impl Shell {
         if dark != self.dark {
             self.kit = make_kit(cx, dark);
             self.widgets = Widgets::new(self.kit.clone());
+            self.dialog_widgets = Widgets::new(self.kit.clone());
+            self.menu = None;
+            self.dialog = None;
         }
         let state_json = serde_json::to_value(&state).unwrap_or_default();
         let record = state_json["current_macro"].clone();
@@ -282,6 +391,7 @@ impl Shell {
                     .eq(state.globals.iter().map(|entry| &entry.name))
         });
         let different_macro = self.record["id"] != record["id"];
+        let mut rebuilt = false;
         if record.is_null() {
             self.clear_editor();
         } else if self.editor.is_none()
@@ -303,8 +413,13 @@ impl Shell {
                         self.condition_state.clone(),
                     ));
                     let (width, height) = self.canvas_area(window);
-                    let kit = Rc::new(Kit::new(cx, dark, None, vec![]));
-                    let config = editor::palette_config(&registry, &record, &state.language);
+                    let kit = make_kit(cx, dark);
+                    let config = editor::palette_config(
+                        &registry,
+                        &record,
+                        &self.state_json,
+                        &state.language,
+                    );
                     let palette = cx.new(|cx| {
                         let mut palette =
                             StitchPalette::new(kit.clone(), registry.clone(), config, window, cx);
@@ -322,6 +437,13 @@ impl Shell {
                         );
                         canvas.set_duration_scale(state.animation_speed);
                         canvas.set_menu_setup(MenuSetup {
+                            block_menu: vec![HostItem {
+                                id: "breakpoint".into(),
+                                icon: "circle-dot".into(),
+                                text: translate(&state.language, "EditorPage", "Toggle breakpoint")
+                                    .into(),
+                                danger: false,
+                            }],
                             offer_clear: false,
                             ..Default::default()
                         });
@@ -342,8 +464,11 @@ impl Shell {
                                 shell.send(command, args, landing, cx);
                             }
                         }));
+                    // The palette's drag ghost paints from the shell.
+                    self._editor_observer = Some(cx.observe(&editor, |_, _, cx| cx.notify()));
                     self.editor = Some(editor);
                     self.canvas = Some(canvas);
+                    rebuilt = true;
                 }
                 Err(error) => self.status = Some(error.to_string()),
             }
@@ -406,34 +531,86 @@ impl Shell {
                 }
             });
         }
+        let breakpoints_changed = self
+            .state
+            .as_ref()
+            .is_none_or(|old| old.breakpoints != state.breakpoints);
         self.record = record;
         self.dark = dark;
         self.state = Some(state);
+        if rebuilt || breakpoints_changed {
+            self.apply_marks(cx);
+        }
     }
 
     fn settings_page_open(&self) -> bool {
         self.state_json["page"] == "Settings"
     }
 
-    /// The width and height left for the palette and canvas.
-    fn canvas_area(&self, window: &Window) -> (f64, f64) {
+    /// The page's width and height inside the frame.
+    fn content_size(&self, window: &Window) -> (f64, f64) {
         let viewport = window.viewport_size();
         let inset = if frame::client(window) && !window.is_maximized() {
             2.0 * SHADOW
         } else {
             0.0
         };
-        let sidebar = if self.macros_open { SIDEBAR } else { 0.0 };
-        let banners = BANNER
-            * (u8::from(self.triggers_paused()) + u8::from(self.debug_shown().is_some())) as f32;
-        let width = f64::from(f32::from(viewport.width) - inset - sidebar).max(0.0);
-        let height =
-            f64::from(f32::from(viewport.height) - inset - HEADER - ACTIVITY - banners).max(0.0);
-        (width, height)
+        (
+            f64::from(f32::from(viewport.width) - inset).max(0.0),
+            f64::from(f32::from(viewport.height) - inset).max(0.0),
+        )
+    }
+
+    /// The canvas fills the page under the header, bars and activity strip;
+    /// the palette overlays its left edge, as in EditorPage.qml.
+    fn canvas_area(&self, window: &Window) -> (f64, f64) {
+        let (width, height) = self.content_size(window);
+        let activity = if self.activity.expanded {
+            activity::PANEL
+        } else {
+            activity::STRIP
+        };
+        let below = HEADER + self.bars_height() + activity;
+        (width, (height - f64::from(below)).max(0.0))
+    }
+
+    fn bars_height(&self) -> f32 {
+        let mut height = 0.0;
+        if self.triggers_paused() {
+            height += BANNER;
+        }
+        if let Some((_, strands)) = self.debug_shown() {
+            height += debug_height(!strands.is_empty());
+        }
+        height
     }
 
     fn triggers_paused(&self) -> bool {
         self.state_json["triggers_paused"] == true
+    }
+
+    /// The open macro's canvas marks.
+    fn canvas_marks(&self) -> CanvasMarks {
+        self.record["id"]
+            .as_str()
+            .and_then(|id| serde_json::from_value(self.marks[id].clone()).ok())
+            .unwrap_or_default()
+    }
+
+    fn apply_marks(&mut self, cx: &mut Context<Self>) {
+        let marks = self.canvas_marks();
+        let breakpoints = self.state_json["breakpoints"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|id| id.as_str().map(str::to_owned))
+            .collect();
+        if let Some(canvas) = &self.canvas {
+            canvas.update(cx, |canvas, cx| {
+                canvas.set_run_marks(&marks, cx);
+                canvas.set_breakpoints(breakpoints, cx);
+            });
+        }
     }
 
     /// The debug bar's state: (paused, strands waiting) when it shows.
@@ -449,8 +626,9 @@ impl Shell {
             .filter(|s| s["macro_id"] == id)
             .cloned()
             .collect();
-        (paused || !strands.is_empty() || self.running.iter().any(|m| m == id))
-            .then_some((paused, strands))
+        let running =
+            !self.canvas_marks().running_ids.is_empty() || self.running.iter().any(|m| m == id);
+        (paused || !strands.is_empty() || running).then_some((paused, strands))
     }
 
     fn call(&mut self, command: &'static str, args: Value, reply: Reply, cx: &mut Context<Self>) {
@@ -548,12 +726,49 @@ impl Shell {
         &mut self,
         key: &str,
         event: &ControlEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let Some(command) = key.strip_prefix("header:") {
             if *event == ControlEvent::Clicked {
-                self.header_action(command, cx);
+                self.header_action(command, window, cx);
+            }
+            return;
+        }
+        if key == "library:query" {
+            match event {
+                ControlEvent::Edited(text) => {
+                    if let Some(library) = &mut self.library {
+                        library.query = text.clone();
+                    }
+                }
+                ControlEvent::Accepted => {
+                    let rows = self.library_rows();
+                    if let Some(id) = library::first_macro(&rows) {
+                        let id = id.to_owned();
+                        self.open_macro(&id, cx);
+                    }
+                }
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
+        if let Some(action) = key.strip_prefix("library:") {
+            if *event == ControlEvent::Clicked {
+                self.library_action(action, window, cx);
+            }
+            return;
+        }
+        if let Some(action) = key.strip_prefix("activity:") {
+            if *event == ControlEvent::Clicked {
+                match action {
+                    "this" => self.activity.all_macros = false,
+                    "all" => self.activity.all_macros = true,
+                    "clear" => self.request("clear_run_log", json!({}), cx),
+                    _ => {}
+                }
+                cx.notify();
             }
             return;
         }
@@ -589,17 +804,52 @@ impl Shell {
                     self.settings.fields.remove(field);
                     self.widgets.reset(field);
                 }
+                Effect::Dialog(kind) => self.open_dialog(kind, window, cx),
             }
         }
         cx.notify();
     }
 
-    fn header_action(&mut self, action: &str, cx: &mut Context<Self>) {
+    /// Whether a popup closed a moment ago: the press that closed it also
+    /// clicks the button under it, which must not open it again.
+    fn just_closed(&self) -> bool {
+        self.popup_closed
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(300))
+    }
+
+    fn header_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action {
+            "sidebar" => self.sidebar_collapsed = !self.sidebar_collapsed,
             "library" => {
-                self.macros_open = !self.macros_open;
-                cx.notify();
+                if self.library.take().is_none() && !self.just_closed() {
+                    self.library = Some(library::Ui::default());
+                }
             }
+            "macro_menu" | "edit_menu" if !self.just_closed() => {
+                let rows = if action == "macro_menu" {
+                    header::macro_menu(self.locale(), &self.state_json)
+                } else {
+                    header::edit_menu(self.locale(), &self.state_json)
+                };
+                let at = self.below(action);
+                self.open_menu(
+                    at,
+                    rows.into_iter()
+                        .map(|r| (r.action.to_owned(), r.item))
+                        .collect(),
+                    window,
+                    cx,
+                );
+            }
+            "record" => {
+                let command = if header::recording_busy(&self.state_json) {
+                    "stop_recording"
+                } else {
+                    "start_recording"
+                };
+                self.request(command, json!({}), cx);
+            }
+            "recording_settings" => self.open_dialog(dialogs::Kind::RecordingSettings, window, cx),
             "run" => self.request("run_macro", json!({}), cx),
             "undo" | "redo" | "save_macro" | "open_settings" | "close_settings"
             | "resume_triggers" => self.request(action, json!({}), cx),
@@ -608,13 +858,971 @@ impl Shell {
             }
             _ => {}
         }
+        cx.notify();
+    }
+
+    /// A menu's spot under the button painted as `key`.
+    fn below(&self, key: &str) -> Point<Pixels> {
+        self.anchors
+            .borrow()
+            .get(key)
+            .map(|b| point(b.origin.x, b.origin.y + b.size.height + px(4.0)))
+            .unwrap_or_default()
+    }
+
+    fn open_menu(
+        &mut self,
+        at: Point<Pixels>,
+        rows: Vec<(String, MenuItem)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (actions, items): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
+        let kit = self.kit.clone();
+        let view = cx.new(|cx| StitchMenu::new(kit, items, at, window, cx));
+        let events = cx.subscribe_in(&view, window, |shell, _, event: &MenuEvent, window, cx| {
+            let action = match event {
+                MenuEvent::Triggered(i) => shell
+                    .menu
+                    .as_ref()
+                    .and_then(|menu| menu.actions.get(*i).cloned()),
+                MenuEvent::Closed => None,
+            };
+            shell.menu = None;
+            shell.popup_closed = Some(Instant::now());
+            if let Some(action) = action {
+                shell.menu_action(&action, window, cx);
+            }
+            cx.notify();
+        });
+        self.menu = Some(OpenMenu {
+            view,
+            actions,
+            _events: events,
+        });
+    }
+
+    fn menu_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.record["id"].as_str().unwrap_or_default().to_owned();
+        let (action, id) = action.split_once(':').unwrap_or((action, &current));
+        let id = id.to_owned();
+        let name = self.library_name(&id);
+        match action {
+            "new_macro" => self.open_dialog(dialogs::Kind::NewMacro, window, cx),
+            "template" => self.open_dialog(dialogs::Kind::Template, window, cx),
+            "duplicate_macro" => {
+                self.library = None;
+                self.request("duplicate_macro", json!({"id": id}), cx)
+            }
+            "export_macro" => {
+                self.library = None;
+                self.export_macro(id, cx)
+            }
+            "open" => self.open_macro(&id, cx),
+            "folder" => {
+                let folder = self
+                    .state
+                    .iter()
+                    .flat_map(|s| &s.library)
+                    .find(|e| e.id == id)
+                    .map(|e| e.folder.clone())
+                    .unwrap_or_default();
+                self.open_dialog(dialogs::Kind::MoveToFolder { id, name, folder }, window, cx)
+            }
+            "delete" => {
+                self.library = None;
+                self.open_dialog(
+                    dialogs::Kind::DeleteMacro { id: Some(id), name },
+                    window,
+                    cx,
+                )
+            }
+            "remove_macro" => self.open_dialog(
+                dialogs::Kind::DeleteMacro {
+                    id: None,
+                    name: String::new(),
+                },
+                window,
+                cx,
+            ),
+            "undo" | "redo" | "save_macro" | "clear_breakpoints" | "emergency_stop" => {
+                self.request(action, json!({}), cx)
+            }
+            _ => {}
+        }
+    }
+
+    fn library_name(&self, id: &str) -> String {
+        self.state
+            .iter()
+            .flat_map(|s| &s.library)
+            .find(|e| e.id == id)
+            .map(|e| e.name.clone())
+            .unwrap_or_default()
+    }
+
+    fn open_macro(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.library = None;
+        self.request("select_macro_by_id", json!({"id": id}), cx);
+    }
+
+    /// MacroFiles.exportMacro: the daemon names the file, the user places it.
+    fn export_macro(&mut self, id: String, cx: &mut Context<Self>) {
+        let key = self.send("export_macro_file_name", json!({"macroId": id}), None, cx);
+        self.pending.insert(key, Pending::Export(id));
+    }
+
+    fn pending_reply(
+        &mut self,
+        pending: Pending,
+        data: Option<Value>,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let kind = self.dialog.as_mut().map(|d| &mut d.kind);
+        match (pending, kind) {
+            (Pending::Export(_), _) if error.is_some() => self.status = error,
+            (Pending::Export(id), _) => {
+                let name = data.as_ref().and_then(Value::as_str).unwrap_or_default();
+                self.export_named(id, name, cx);
+            }
+            (Pending::Diagnostics, Some(dialogs::Kind::Diagnostics { report, error: e })) => {
+                match error {
+                    Some(error) => *e = error,
+                    None => {
+                        *report = Some(
+                            serde_json::to_string_pretty(&data.unwrap_or_default())
+                                .unwrap_or_default(),
+                        )
+                    }
+                }
+            }
+            (
+                Pending::KwinInstall,
+                Some(dialogs::Kind::KwinPlugin {
+                    busy,
+                    outcome,
+                    failed,
+                    ..
+                }),
+            ) => {
+                *busy = false;
+                *failed = error.is_some();
+                *outcome = error.unwrap_or_else(|| {
+                    data.as_ref()
+                        .and_then(|d| d["message"].as_str())
+                        .unwrap_or_default()
+                        .to_owned()
+                });
+                if !*failed {
+                    self.call("background_input_status", json!({}), Reply::Background, cx);
+                }
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn export_named(&mut self, id: String, name: &str, cx: &mut Context<Self>) {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let documents = home.join("Documents");
+        let folder = if documents.is_dir() { documents } else { home };
+        let name = if name.is_empty() { "macro.macro" } else { name };
+        let picked = cx.prompt_for_new_path(&folder, Some(name));
+        cx.spawn(async move |shell, cx| {
+            if let Ok(Ok(Some(path))) = picked.await {
+                let _ = shell.update(cx, |shell, cx| {
+                    let path = path.to_string_lossy().into_owned();
+                    shell.request("export_macro", json!({"macroId": id, "path": path}), cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn library_rows(&self) -> Vec<library::Row> {
+        let (Some(state), Some(ui)) = (&self.state, &self.library) else {
+            return vec![];
+        };
+        library::rows(&state.library, &ui.query, &ui.collapsed)
+    }
+
+    fn library_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match action {
+            "new" => {
+                self.library = None;
+                self.open_dialog(dialogs::Kind::NewMacro, window, cx)
+            }
+            "template" => {
+                self.library = None;
+                self.open_dialog(dialogs::Kind::Template, window, cx)
+            }
+            _ => {
+                if let Some(id) = action.strip_prefix("more:") {
+                    let id = id.to_owned();
+                    self.row_menu(id, window.mouse_position(), window, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// LibraryPanel's per-macro menu.
+    fn row_menu(
+        &mut self,
+        id: String,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let t = |s| translate(self.locale(), "LibraryPanel", s).to_owned();
+        let item = |icon: &str, text: String, danger: bool| MenuItem {
+            text,
+            icon_name: icon.into(),
+            danger,
+            enabled: true,
+            ..Default::default()
+        };
+        let rows = vec![
+            (format!("open:{id}"), item("folder-open", t("Open"), false)),
+            (
+                format!("duplicate_macro:{id}"),
+                item("copy", t("Duplicate"), false),
+            ),
+            (
+                format!("folder:{id}"),
+                item("folder", t("Move to folder..."), false),
+            ),
+            (
+                format!("export_macro:{id}"),
+                item("upload", t("Export..."), false),
+            ),
+            (format!("delete:{id}"), item("trash", t("Delete"), true)),
+        ];
+        self.open_menu(at, rows, window, cx);
+    }
+
+    fn open_dialog(&mut self, kind: dialogs::Kind, window: &mut Window, cx: &mut Context<Self>) {
+        let viewport = window.viewport_size();
+        let size = (
+            f64::from(f32::from(viewport.width)),
+            f64::from(f32::from(viewport.height)),
+        );
+        let spec = dialogs::spec(&kind, self.locale(), &self.state_json, size);
+        self.dialog_widgets = Widgets::new(self.kit.clone());
+        self.dialog_query.clear();
+        if matches!(kind, dialogs::Kind::Diagnostics { .. }) {
+            let key = self.send("input_diagnostics", json!({}), None, cx);
+            self.pending.insert(key, Pending::Diagnostics);
+        }
+        let shell = cx.entity().downgrade();
+        let body = cx.new(|_| DialogBody { shell });
+        let kit = self.kit.clone();
+        let view = cx.new(|cx| StitchDialog::new(kit, spec, body.into(), window, cx));
+        let events = cx.subscribe_in(
+            &view,
+            window,
+            |shell, _, event: &DialogEvent, window, cx| match event {
+                DialogEvent::Rejected => shell.close_dialog(cx),
+                DialogEvent::Button(i) => {
+                    let text = shell
+                        .dialog_widgets
+                        .text("dialog:field", cx)
+                        .unwrap_or_default();
+                    shell.finish_dialog(*i, &text, window, cx)
+                }
+            },
+        );
+        self.dialog = Some(OpenDialog {
+            kind,
+            view,
+            _events: events,
+        });
+        cx.notify();
+    }
+
+    fn close_dialog(&mut self, cx: &mut Context<Self>) {
+        self.dialog = None;
+        cx.notify();
+    }
+
+    fn finish_dialog(&mut self, index: usize, text: &str, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.dialog else {
+            return;
+        };
+        let kind = open.kind.clone();
+        if let Some((command, args)) = dialogs::accept(&kind, index, text) {
+            self.request(command, args, cx);
+        }
+        if dialogs::closes(&kind, index, text) {
+            self.close_dialog(cx);
+        }
+    }
+
+    fn dialog_control(
+        &mut self,
+        key: &str,
+        event: &ControlEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let on =
+            |command: &'static str, field: &str, value: bool| (command, json!({ field: value }));
+        let send = match (key, event) {
+            ("dialog:field", ControlEvent::Edited(text)) => {
+                self.dialog_query = text.clone();
+                cx.notify();
+                return;
+            }
+            ("dialog:copy", ControlEvent::Clicked) => {
+                if let Some(dialogs::Kind::Diagnostics {
+                    report: Some(report),
+                    ..
+                }) = self.dialog.as_ref().map(|d| &d.kind)
+                {
+                    cx.write_to_clipboard(ClipboardItem::new_string(report.clone()));
+                }
+                return;
+            }
+            ("dialog:refresh", ControlEvent::Clicked) => {
+                if let Some(dialogs::Kind::Diagnostics { report, error }) =
+                    self.dialog.as_mut().map(|d| &mut d.kind)
+                {
+                    *report = None;
+                    error.clear();
+                }
+                let key = self.send("input_diagnostics", json!({}), None, cx);
+                self.pending.insert(key, Pending::Diagnostics);
+                return;
+            }
+            ("dialog:install", ControlEvent::Clicked) => {
+                let mut build_here = false;
+                if let Some(dialogs::Kind::KwinPlugin {
+                    busy,
+                    outcome,
+                    failed,
+                    build,
+                    ..
+                }) = self.dialog.as_mut().map(|d| &mut d.kind)
+                {
+                    *busy = true;
+                    outcome.clear();
+                    *failed = false;
+                    build_here = *build;
+                }
+                let key = self.send(
+                    "kwin_plugin_install",
+                    json!({"build": build_here}),
+                    None,
+                    cx,
+                );
+                self.pending.insert(key, Pending::KwinInstall);
+                return;
+            }
+            ("dialog:field", ControlEvent::Accepted) => {
+                let text = self
+                    .dialog_widgets
+                    .text("dialog:field", cx)
+                    .unwrap_or_default();
+                return self.finish_dialog(0, &text, window, cx);
+            }
+            (_, ControlEvent::Clicked) if key.starts_with("dialog:folder:") => {
+                let folder = key["dialog:folder:".len()..].to_owned();
+                return self.finish_dialog(0, &folder, window, cx);
+            }
+            ("dialog:mouse_movement", ControlEvent::Toggled(v)) => {
+                on("toggle_record_mouse_movement", "enabled", *v)
+            }
+            ("dialog:mouse_relative", ControlEvent::Toggled(v)) => {
+                on("toggle_record_mouse_relative", "relative", *v)
+            }
+            ("dialog:touch", ControlEvent::Toggled(v)) => on("set_record_touch", "enabled", *v),
+            ("dialog:controller", ControlEvent::Toggled(v)) => {
+                on("set_record_controller", "enabled", *v)
+            }
+            ("dialog:review", ControlEvent::Toggled(v)) => {
+                on("set_review_recordings", "enabled", *v)
+            }
+            ("dialog:countdown", ControlEvent::Moved(v)) => {
+                let seconds = v.round() as u64;
+                if self.state_json["recording_countdown_secs"].as_u64() == Some(seconds) {
+                    return;
+                }
+                ("set_recording_countdown", json!({"seconds": seconds}))
+            }
+            _ => return,
+        };
+        self.request(send.0, send.1, cx);
+    }
+
+    fn dialog_widget(
+        &mut self,
+        key: &str,
+        widget: Widget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.dialog_widgets
+            .get(key, widget, Self::dialog_control, window, cx)
+    }
+
+    /// The open dialog's content, laid out in StitchDialog's content box.
+    fn dialog_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Some(open) = &self.dialog else {
+            return div().into_any_element();
+        };
+        let kind = open.kind.clone();
+        let width = f64::from(open.view.read(cx).spec.width) - 44.0;
+        let kit = self.kit.clone();
+        let locale = self.locale().to_owned();
+        let t = |context: &str, s: &'static str| translate(&locale, context, s).to_owned();
+        let dim = |text: String| {
+            div()
+                .w_full()
+                .text_size(px(12.0))
+                .text_color(kit.c("textDim"))
+                .child(text)
+        };
+        self.dialog_widgets.begin();
+        let body = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .text_color(kit.c("text"));
+        let body = match kind {
+            dialogs::Kind::NewMacro => {
+                let field = self.dialog_widget(
+                    "dialog:field",
+                    Widget::Field {
+                        text: String::new(),
+                        placeholder: t("NewMacroDialog", "Macro title"),
+                        width,
+                    },
+                    window,
+                    cx,
+                );
+                body.gap(px(12.0))
+                    .child(div().child(t("NewMacroDialog", "Title")))
+                    .child(field)
+            }
+            dialogs::Kind::DeleteMacro { id, name } => body.child(match id {
+                Some(_) => {
+                    t("EditorPage", "This removes \"%1\" from Blockwork.").replace("%1", &name)
+                }
+                None => t(
+                    "EditorPage",
+                    "This removes the selected macro from Blockwork.",
+                ),
+            }),
+            dialogs::Kind::MoveToFolder { name, folder, .. } => {
+                let field = self.dialog_widget(
+                    "dialog:field",
+                    Widget::Field {
+                        text: folder,
+                        placeholder: t("LibraryPanel", "Work"),
+                        width,
+                    },
+                    window,
+                    cx,
+                );
+                let mut chips = div().w_full().flex().flex_wrap().gap(px(6.0));
+                for folder in dialogs::folders(&self.state_json) {
+                    let chip = self.dialog_widget(
+                        &format!("dialog:folder:{folder}"),
+                        Widget::Button(button(folder).icon("folder").size(None, 28.0)),
+                        window,
+                        cx,
+                    );
+                    chips = chips.child(chip);
+                }
+                body.gap(px(10.0))
+                    .child(dim(t(
+                        "LibraryPanel",
+                        "Type a new folder name or pick one. Leave it empty to take \"%1\" out of its folder.",
+                    )
+                    .replace("%1", &name)))
+                    .child(field)
+                    .child(chips)
+            }
+            dialogs::Kind::Template => {
+                let wide = width > 520.0;
+                let mut grid = div().w_full().flex().flex_wrap().gap(px(10.0));
+                let card_width = if wide { (width - 10.0) / 2.0 } else { width };
+                for (i, template) in self.state.iter().flat_map(|s| &s.templates).enumerate() {
+                    let id = template.id.clone();
+                    grid = grid.child(
+                        div()
+                            .id(("template", i))
+                            .w(px(card_width as f32))
+                            .min_h(px(92.0))
+                            .p(px(12.0))
+                            .flex()
+                            .gap(px(12.0))
+                            .rounded(px(10.0))
+                            .border_1()
+                            .border_color(kit.c("borderSoft"))
+                            .bg(kit.c("field"))
+                            .hover(|s| s.bg(kit.c("hover")).border_color(kit.c("accent")))
+                            .cursor(CursorStyle::PointingHand)
+                            .child(frame::icon(&kit, &template.icon, 22.0, "accent"))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(3.0))
+                                    .child(
+                                        div()
+                                            .text_size(px(14.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(template.name.clone()),
+                                    )
+                                    .child(dim(template.description.clone())),
+                            )
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                shell.request(
+                                    "new_macro_from_template",
+                                    json!({"template": id}),
+                                    cx,
+                                );
+                                shell.close_dialog(cx);
+                            })),
+                    );
+                }
+                body.child(
+                    div()
+                        .id("templates")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .child(grid),
+                )
+            }
+            dialogs::Kind::Language { .. }
+            | dialogs::Kind::Diagnostics { .. }
+            | dialogs::Kind::KwinPlugin { .. } => {
+                self.settings_dialog_body(kind, width, window, cx)
+            }
+            dialogs::Kind::RecordingSettings => {
+                let state = self.state_json.clone();
+                let switch = |name: &'static str, checked: bool, enabled: bool| Widget::Switch {
+                    name: t("RecordingSettingsDialog", name),
+                    checked,
+                    enabled,
+                };
+                let mut column = body.gap(px(14.0));
+                column = column.child(self.dialog_widget(
+                    "dialog:mouse_movement",
+                    switch(
+                        "Record mouse movement",
+                        state["record_mouse_movement"] == true,
+                        true,
+                    ),
+                    window,
+                    cx,
+                ));
+                column = column.child(self.dialog_widget(
+                    "dialog:mouse_relative",
+                    switch(
+                        "Use relative mouse movement",
+                        state["record_mouse_relative"] == true,
+                        true,
+                    ),
+                    window,
+                    cx,
+                ));
+                column = column.child(dim(if state["absolute_mouse_position_available"] == true {
+                    t(
+                        "RecordingSettingsDialog",
+                        "Absolute positioning is available on this system.",
+                    )
+                } else {
+                    t(
+                        "RecordingSettingsDialog",
+                        "Absolute positioning is unavailable; relative movement will be used.",
+                    )
+                }));
+                if state["touch_recording_supported"] == true {
+                    column = column.child(self.dialog_widget(
+                        "dialog:touch",
+                        switch(
+                            "Record touchscreen gestures",
+                            state["record_touch"] == true,
+                            true,
+                        ),
+                        window,
+                        cx,
+                    ));
+                }
+                let controller = state["controller_input_enabled"] == true;
+                column = column.child(self.dialog_widget(
+                    "dialog:controller",
+                    switch(
+                        "Record controller input",
+                        state["record_controller"] == true,
+                        controller,
+                    ),
+                    window,
+                    cx,
+                ));
+                if !controller {
+                    column = column.child(dim(t(
+                        "RecordingSettingsDialog",
+                        "Turn on controller input in Settings to record a controller.",
+                    )));
+                }
+                column = column.child(self.dialog_widget(
+                    "dialog:review",
+                    switch(
+                        "Review recordings before adding them",
+                        state["review_recordings"] != false,
+                        true,
+                    ),
+                    window,
+                    cx,
+                ));
+                let seconds = state["recording_countdown_secs"]
+                    .as_u64()
+                    .unwrap_or(3)
+                    .min(10);
+                let slider = self.dialog_widget(
+                    "dialog:countdown",
+                    Widget::Slider {
+                        value: seconds as f64,
+                        from: 0.0,
+                        to: 10.0,
+                        step: 1.0,
+                        ticks: true,
+                        width: 280.0,
+                    },
+                    window,
+                    cx,
+                );
+                let shown = if seconds == 0 {
+                    t("RecordingSettingsDialog", "Off")
+                } else {
+                    activity::plural(
+                        &locale,
+                        "RecordingSettingsDialog",
+                        "%n second(s)",
+                        seconds as usize,
+                    )
+                };
+                column
+                    .child(div().h(px(1.0)).w_full().bg(kit.c("borderSoft")))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .text_size(px(14.0))
+                                    .child(t("RecordingSettingsDialog", "Countdown")),
+                            )
+                            .child(dim(t(
+                                "RecordingSettingsDialog",
+                                "How long Record waits before it starts, so you can switch to the app you want to record.",
+                            )))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(12.0))
+                                    .child(slider)
+                                    .child(shown),
+                            ),
+                    )
+            }
+        };
+        self.dialog_widgets.end();
+        body.into_any_element()
+    }
+
+    /// The settings page's dialogs: language, input diagnostics, KWin plugin.
+    fn settings_dialog_body(
+        &mut self,
+        kind: dialogs::Kind,
+        width: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let kit = self.kit.clone();
+        let locale = self.locale().to_owned();
+        let body = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .text_color(kit.c("text"));
+        let dim = |text: String| {
+            div()
+                .w_full()
+                .text_size(px(12.0))
+                .text_color(kit.c("textDim"))
+                .child(text)
+        };
+        match kind {
+            dialogs::Kind::Language { selected } => {
+                let t = |s| translate(&locale, "SettingsPage", s).to_owned();
+                let search = self.dialog_widget(
+                    "dialog:field",
+                    Widget::Field {
+                        text: String::new(),
+                        placeholder: t("Search languages"),
+                        width,
+                    },
+                    window,
+                    cx,
+                );
+                let wide = width - 2.0 >= 360.0;
+                let mut list = div()
+                    .id("languages")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col();
+                for (i, row) in dialogs::languages(&locale, &self.dialog_query)
+                    .into_iter()
+                    .enumerate()
+                {
+                    let on = row.id == selected;
+                    let id = row.id.clone();
+                    list = list.child(
+                        div()
+                            .id(("language", i))
+                            .h(px(42.0))
+                            .flex_none()
+                            .px(px(12.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(12.0))
+                            .cursor(CursorStyle::PointingHand)
+                            .when(on, |d| d.bg(kit.c("selection")))
+                            .when(!on && i % 2 == 1, |d| d.bg(kit.c("panel")))
+                            .when(!on, |d| d.hover(|s| s.bg(kit.c("hover"))))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
+                                    .child(row.text),
+                            )
+                            .when(row.percent >= 0.0 && wide, |d| {
+                                d.child(
+                                    div()
+                                        .w(px(68.0))
+                                        .h(px(4.0))
+                                        .rounded(px(2.0))
+                                        .bg(kit.c("borderSoft"))
+                                        .child(
+                                            div()
+                                                .h_full()
+                                                .w(px((68.0 * row.percent / 100.0) as f32))
+                                                .rounded(px(2.0))
+                                                .bg(kit.c("accent")),
+                                        ),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .w(px(54.0))
+                                    .flex()
+                                    .justify_end()
+                                    .text_size(px(12.0))
+                                    .text_color(kit.c("textDim"))
+                                    .child(if row.percent < 0.0 {
+                                        String::new()
+                                    } else {
+                                        format!("{:.1}%", row.percent)
+                                    }),
+                            )
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                if let Some(dialogs::Kind::Language { selected }) =
+                                    shell.dialog.as_mut().map(|d| &mut d.kind)
+                                {
+                                    *selected = id.clone();
+                                }
+                                cx.notify();
+                            })),
+                    );
+                }
+                body.gap(px(12.0))
+                    .child(dim(t("Untranslated text appears in English.")))
+                    .child(search)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .flex_col()
+                            .rounded(px(6.0))
+                            .bg(kit.c("field"))
+                            .border_1()
+                            .border_color(kit.c("borderSoft"))
+                            .child(
+                                div()
+                                    .p(px(12.0))
+                                    .flex()
+                                    .gap(px(12.0))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(t("Language")),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(kit.c("textDim"))
+                                            .child(t("Completeness")),
+                                    ),
+                            )
+                            .child(div().h(px(1.0)).flex_none().bg(kit.c("borderSoft")))
+                            .child(list),
+                    )
+            }
+            dialogs::Kind::Diagnostics { report, error } => {
+                let t = |s| translate(&locale, "InputDiagnosticsDialog", s).to_owned();
+                let has_report = report.is_some();
+                let copy = self.dialog_widget(
+                    "dialog:copy",
+                    Widget::Button(button(t("Copy")).icon("copy").enabled(has_report)),
+                    window,
+                    cx,
+                );
+                let refresh = self.dialog_widget(
+                    "dialog:refresh",
+                    Widget::Button(button(t("Check again")).icon("refresh-cw")),
+                    window,
+                    cx,
+                );
+                body.gap(px(10.0))
+                    .child(dim(t("Which input devices, permissions and services Blockwork can use right now. It doesn't include your macros or anything you typed.")))
+                    .when(!error.is_empty(), |d| {
+                        d.child(div().text_color(kit.c("danger")).child(error))
+                    })
+                    .child(
+                        div()
+                            .id("diagnostics-report")
+                            .h(px(300.0))
+                            .flex_none()
+                            .p(px(6.0))
+                            .overflow_scroll()
+                            .rounded(px(6.0))
+                            .bg(kit.c("field"))
+                            .border_1()
+                            .border_color(kit.c("borderSoft"))
+                            .font_family("monospace")
+                            .text_size(px(11.0))
+                            .whitespace_nowrap()
+                            .children(
+                                report
+                                    .unwrap_or_else(|| t("Checking…"))
+                                    .lines()
+                                    .map(|line| div().child(line.to_owned()))
+                                    .collect::<Vec<_>>(),
+                            ),
+                    )
+                    .child(div().flex().gap(px(8.0)).child(copy).child(refresh))
+            }
+            dialogs::Kind::KwinPlugin {
+                plugin,
+                build,
+                busy,
+                outcome,
+                failed,
+            } => {
+                let t = |s| translate(&locale, "KwinPluginDialog", s).to_owned();
+                let state = plugin["state"].as_str().unwrap_or_default();
+                let field = |k: &str| plugin[k].as_str().unwrap_or_default().to_owned();
+                let lead = match state {
+                    "outdated" => t("The plugin was built for KWin %1, and Plasma now runs KWin %2. Update it to keep using background input.")
+                        .replace("%1", &field("installed_for"))
+                        .replace("%2", &field("kwin")),
+                    "stale" => {
+                        let mut running = field("running_plugin");
+                        if running.is_empty() {
+                            running = field("installed_plugin");
+                        }
+                        t("This version of Blockwork comes with a newer KWin plugin (%1, you have %2). Update it to keep background input working.")
+                            .replace("%1", &field("plugin"))
+                            .replace("%2", &running)
+                    }
+                    _ if build => t("If background input still isn't running after you logged out and back in, the downloaded plugin may not suit your distro's Qt. Blockwork can build it on this computer instead."),
+                    _ => t("The In window block's background input runs inside KWin, Plasma's window manager, through a small plugin."),
+                };
+                let mut column = body
+                    .gap(px(10.0))
+                    .child(lead)
+                    .child(dim(t("Blockwork downloads the build made for your KWin (%1) from its GitHub releases, or builds it on this computer when there isn't one. It's installed for your user only, so no password is needed, and Remove in Settings > Access takes it out again.").replace("%1", &field("kwin"))));
+                if busy {
+                    column = column.child(dim(t(
+                        "Installing... building it here can take a minute or two.",
+                    )));
+                }
+                if !outcome.is_empty() {
+                    let mut text = outcome.clone();
+                    if let Some(first) = text.get(..1) {
+                        text = first.to_uppercase() + &text[1..];
+                    }
+                    if !failed {
+                        text.push('.');
+                    }
+                    column = column.child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(kit.c(if failed { "danger" } else { "running" }))
+                            .child(text),
+                    );
+                }
+                if !busy && (outcome.is_empty() || failed) {
+                    let label = if failed {
+                        t("Try again")
+                    } else if matches!(state, "missing" | "") {
+                        t("Install")
+                    } else {
+                        t("Update")
+                    };
+                    let install = self.dialog_widget(
+                        "dialog:install",
+                        Widget::Button(button(label).icon("download").primary(true)),
+                        window,
+                        cx,
+                    );
+                    column = column.child(div().flex().child(install));
+                }
+                column
+            }
+            _ => body,
+        }
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let key = event.keystroke.key.as_str();
         if self.state_json["combo_capture"].is_null() || event.is_held {
+            // The debugger's F8 and F10, while its bar shows.
+            if let Some((paused, strands)) = self.debug_shown().filter(|_| !event.is_held) {
+                match key {
+                    "f8" => {
+                        let action = if paused { "resume" } else { "pause" };
+                        self.request("debug_action", json!({"action": action}), cx);
+                    }
+                    "f10" if !strands.is_empty() => {
+                        self.request("debug_action", json!({"action": "step"}), cx)
+                    }
+                    _ => {}
+                }
+            }
+            if key == "escape" && self.library.take().is_some() {
+                cx.notify();
+                cx.stop_propagation();
+            }
             return;
         }
-        let key = event.keystroke.key.as_str();
         if key == "escape" {
             self.request("cancel_combo_capture", json!({}), cx);
         } else if let Some(code) = settings::web_code(key) {
@@ -662,8 +1870,30 @@ impl Shell {
         self.widget(&format!("header:{key}"), Widget::Button(spec), window, cx)
     }
 
+    /// Wraps `child` so menus can open under where it was painted.
+    fn anchor(&self, key: &'static str, child: impl IntoElement) -> AnyElement {
+        let anchors = self.anchors.clone();
+        div()
+            .relative()
+            .flex_none()
+            .child(child)
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        anchors.borrow_mut().insert(key, bounds);
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .into_any_element()
+    }
+
     /// PageHeader.qml: logo, the page's controls, then the window buttons.
-    fn page_header(&self, controls: Vec<AnyElement>, window: &Window) -> AnyElement {
+    fn page_header(&self, controls: Vec<AnyElement>, logo: bool, window: &Window) -> AnyElement {
         let kit = &self.kit;
         let bar = div()
             .id("title-bar")
@@ -675,9 +1905,9 @@ impl Shell {
             .px(px(12.0))
             .bg(kit.c("field"))
             .rounded_t(frame::corner(window))
-            .border_b_1()
+            .border_1()
             .border_color(kit.c("borderSoft"))
-            .child(frame::logo())
+            .when(logo, |bar| bar.child(frame::logo()))
             .children(controls)
             .when(frame::client(window), |bar| {
                 bar.child(div().w(px(0.0)))
@@ -688,7 +1918,8 @@ impl Shell {
 
     fn editor_header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let kit = self.kit.clone();
-        let t = |s| translate(self.locale(), "EditorPage", s).to_owned();
+        let locale = self.locale().to_owned();
+        let t = |s| translate(&locale, "EditorPage", s).to_owned();
         let name = match self.record["name"].as_str() {
             Some(name) => {
                 let folder = self.record["settings"]["folder"]
@@ -702,11 +1933,18 @@ impl Shell {
             }
             None => t("Choose a macro"),
         };
-        let viewport = f32::from(window.viewport_size().width);
+        let (width, _) = self.content_size(window);
+        let tier = header::tier(width);
+        let has_macro = !self.record.is_null();
+        let selected = !self.state_json["macro_selected"].is_null();
+        let icon_button =
+            |icon: &str, on: bool| button("").icon(icon).size(Some(34.0), 34.0).enabled(on);
+        let sidebar =
+            self.header_button("sidebar", icon_button("panel-left", has_macro), window, cx);
         let library = div()
             .id("header-library")
             .h(px(34.0))
-            .w(px((viewport * 0.2).clamp(110.0, 240.0)))
+            .w(px(header::library_width(width) as f32))
             .flex_none()
             .flex()
             .items_center()
@@ -715,68 +1953,349 @@ impl Shell {
             .pr(px(8.0))
             .rounded(px(6.0))
             .border_1()
-            .border_color(kit.c(if self.macros_open { "accent" } else { "border" }))
+            .border_color(kit.c(if self.library.is_some() {
+                "accent"
+            } else {
+                "border"
+            }))
             .bg(kit.c("panelRaised"))
             .hover(|s| s.bg(kit.c("hover")))
             .cursor(CursorStyle::PointingHand)
-            .on_click(cx.listener(|shell, _, _, cx| shell.header_action("library", cx)))
+            .on_click(
+                cx.listener(|shell, _, window, cx| shell.header_action("library", window, cx)),
+            )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_color(kit.c(if self.record.is_null() {
-                        "textDim"
-                    } else {
-                        "text"
-                    }))
+                    .text_color(kit.c(if has_macro { "text" } else { "textDim" }))
                     .child(name),
             )
-            .child(frame::icon(&kit, "chevron-down", 14.0, "textDim"))
-            .into_any_element();
-        let selected = !self.state_json["macro_selected"].is_null();
-        let has_macro = !self.record.is_null();
+            .child(frame::icon(&kit, "chevron-down", 14.0, "textDim"));
+        let library = self.anchor("library", library);
+        let macro_menu =
+            self.header_button("macro_menu", icon_button("ellipsis", true), window, cx);
+        let macro_menu = self.anchor("macro_menu", macro_menu);
         let accent = kit.painter().c("accent");
         let run = self.header_button(
             "run",
-            button(t("Run"))
+            button(if tier < 2 { t("Run") } else { String::new() })
                 .icon("play")
                 .filled(accent)
-                .size(Some(76.0), 34.0)
+                .size(Some(if tier < 2 { 76.0 } else { 34.0 }), 34.0)
                 .enabled(selected),
             window,
             cx,
         );
-        let icon_button =
-            |icon: &str, on: bool| button("").icon(icon).size(Some(34.0), 34.0).enabled(on);
-        let undo = self.header_button(
-            "undo",
-            icon_button("undo", self.state_json["can_undo"] == true),
+        let countdown = header::phase(&self.state_json) == "Countdown";
+        let record_width = if tier < 1 {
+            let measure = kit.painter().measure;
+            let widest = [t("Record"), t("Stop"), t("Cancel (%1)").replace("%1", "88")]
+                .iter()
+                .map(|label| measure.advance(label, 13.0, NORMAL))
+                .fold(0.0, f64::max);
+            header::record_width(widest)
+        } else {
+            34.0
+        };
+        let mut record = button(if tier < 1 {
+            header::recording_label(&locale, &self.state_json)
+        } else {
+            String::new()
+        })
+        .icon(header::recording_icon(&self.state_json))
+        .size(Some(record_width), 34.0)
+        .enabled(selected);
+        record.icon_filled = !countdown;
+        record.icon_color = Some(kit.painter().c(if countdown { "text" } else { "danger" }));
+        let record = self.header_button("record", record, window, cx);
+        let recording_settings = self.header_button(
+            "recording_settings",
+            button("").icon("chevron-down").size(Some(26.0), 34.0),
             window,
             cx,
         );
-        let redo = self.header_button(
-            "redo",
-            icon_button("redo", self.state_json["can_redo"] == true),
+        let mut controls = vec![
+            sidebar,
+            library,
+            macro_menu,
+            div().flex_1().into_any_element(),
+            run,
+            div()
+                .flex()
+                .flex_none()
+                .child(record)
+                .child(div().ml(px(-1.0)).child(recording_settings))
+                .into_any_element(),
+            div().flex_1().into_any_element(),
+        ];
+        if tier < 3 {
+            controls.push(self.header_button(
+                "undo",
+                icon_button("undo", self.state_json["can_undo"] == true),
+                window,
+                cx,
+            ));
+            controls.push(self.header_button(
+                "redo",
+                icon_button("redo", self.state_json["can_redo"] == true),
+                window,
+                cx,
+            ));
+            controls.push(self.header_button(
+                "save_macro",
+                icon_button("save", has_macro),
+                window,
+                cx,
+            ));
+        } else {
+            let edit = self.header_button("edit_menu", icon_button("ellipsis", true), window, cx);
+            controls.push(self.anchor("edit_menu", edit));
+        }
+        controls.push(self.header_button(
+            "open_settings",
+            icon_button("settings", true),
+            window,
+            cx,
+        ));
+        let header = self.page_header(controls, tier < 3, window);
+        let popup = self
+            .library
+            .is_some()
+            .then(|| self.library_panel(window, cx));
+        div()
+            .flex_none()
+            .child(header)
+            .children(popup)
+            .into_any_element()
+    }
+
+    /// LibraryPanel.qml, open under the library button.
+    fn library_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let kit = self.kit.clone();
+        let locale = self.locale().to_owned();
+        let t = |s| translate(&locale, "LibraryPanel", s).to_owned();
+        let at = self.below("library");
+        let height = (f32::from(window.viewport_size().height) - 80.0).min(560.0);
+        let query = self.widget(
+            "library:query",
+            Widget::Field {
+                text: String::new(),
+                placeholder: t("Search macros"),
+                width: 360.0,
+            },
             window,
             cx,
         );
-        let save = self.header_button("save_macro", icon_button("save", has_macro), window, cx);
-        let settings =
-            self.header_button("open_settings", icon_button("settings", true), window, cx);
-        self.page_header(
-            vec![
-                library,
-                div().flex_1().into_any_element(),
-                run,
-                div().flex_1().into_any_element(),
-                undo,
-                redo,
-                save,
-                settings,
-            ],
+        let rows = self.library_rows();
+        let current = self.record["id"].as_str().unwrap_or_default().to_owned();
+        let mut list = div()
+            .id("library-list")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col();
+        if rows.is_empty() {
+            let empty = self.state.as_ref().is_none_or(|s| s.library.is_empty());
+            list = list.items_center().justify_center().child(
+                div().text_color(kit.c("textDim")).child(t(if empty {
+                    "No macros yet"
+                } else {
+                    "No macros match"
+                })),
+            );
+        }
+        for (i, row) in rows.into_iter().enumerate() {
+            let group: SharedString = format!("library-row-{i}").into();
+            let element = match row {
+                library::Row::Folder { name, count, open } => div()
+                    .id(("library-row", i))
+                    .h(px(32.0))
+                    .flex_none()
+                    .px(px(6.0))
+                    .cursor(CursorStyle::PointingHand)
+                    .child(
+                        div()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .pl(px(10.0))
+                            .pr(px(6.0))
+                            .rounded(px(6.0))
+                            .hover(|s| s.bg(kit.c("panelRaised")))
+                            .child(frame::icon(
+                                &kit,
+                                if open {
+                                    "chevron-down"
+                                } else {
+                                    "chevron-right"
+                                },
+                                14.0,
+                                "textDim",
+                            ))
+                            .child(frame::icon(&kit, "folder", 15.0, "warning"))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .truncate()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(kit.c("textDim"))
+                                    .child(count.to_string()),
+                            ),
+                    )
+                    .on_click(cx.listener(move |shell, _, _, cx| {
+                        if let Some(library) = &mut shell.library
+                            && !library.collapsed.remove(&name)
+                        {
+                            library.collapsed.insert(name.clone());
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+                library::Row::Macro {
+                    id,
+                    name,
+                    nested,
+                    restricted,
+                    always_listening,
+                } => {
+                    let is_current = id == current;
+                    let running = self.running.iter().any(|r| *r == id);
+                    let more = self.widget(
+                        &format!("library:more:{id}"),
+                        Widget::Button(button("").icon("ellipsis").flat().size(Some(28.0), 28.0)),
+                        window,
+                        cx,
+                    );
+                    let (open_id, menu_id) = (id.clone(), id.clone());
+                    div()
+                        .id(("library-row", i))
+                        .group(group.clone())
+                        .h(px(38.0))
+                        .flex_none()
+                        .px(px(6.0))
+                        .cursor(CursorStyle::PointingHand)
+                        .child(
+                            div()
+                                .size_full()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .pl(px(if nested { 28.0 } else { 10.0 }))
+                                .pr(px(6.0))
+                                .rounded(px(6.0))
+                                .when(is_current, |d| d.bg(kit.c("selection")))
+                                .when(!is_current, |d| d.hover(|s| s.bg(kit.c("panelRaised"))))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .when(is_current, |d| d.font_weight(FontWeight::SEMIBOLD))
+                                        .child(if name.is_empty() { t("Untitled") } else { name }),
+                                )
+                                .when(running, |d| {
+                                    d.child(
+                                        div().size(px(8.0)).rounded(px(4.0)).bg(kit.c("running")),
+                                    )
+                                })
+                                .when(restricted, |d| {
+                                    d.child(frame::icon(&kit, "lock", 14.0, "textDim"))
+                                })
+                                .when(always_listening, |d| {
+                                    d.child(
+                                        div()
+                                            .text_size(px(11.0))
+                                            .text_color(kit.c("accent"))
+                                            .child(t("Always listening")),
+                                    )
+                                })
+                                .child(
+                                    div()
+                                        .invisible()
+                                        .group_hover(group, |s| s.visible())
+                                        .child(more),
+                                ),
+                        )
+                        .on_click(
+                            cx.listener(move |shell, _, _, cx| shell.open_macro(&open_id, cx)),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |shell, event: &MouseDownEvent, window, cx| {
+                                shell.row_menu(menu_id.clone(), event.position, window, cx);
+                            }),
+                        )
+                        .into_any_element()
+                }
+            };
+            list = list.child(element);
+        }
+        let new = self.widget(
+            "library:new",
+            Widget::Button(button(t("New")).icon("plus").size(None, 32.0)),
             window,
+            cx,
+        );
+        let template = self.widget(
+            "library:template",
+            Widget::Button(button(t("Template")).icon("sparkles").size(None, 32.0)),
+            window,
+            cx,
+        );
+        deferred(
+            anchored().position(at).snap_to_window().child(
+                div()
+                    .id("library")
+                    .occlude()
+                    .w(px(380.0))
+                    .h(px(height))
+                    .flex()
+                    .flex_col()
+                    .rounded(px(10.0))
+                    .bg(kit.c("panel"))
+                    .border_1()
+                    .border_color(kit.c("border"))
+                    .text_size(px(13.0))
+                    .text_color(kit.c("text"))
+                    .on_mouse_down_out(cx.listener(|shell, _, _, cx| {
+                        // A press in a menu the panel opened keeps it open.
+                        if shell.menu.is_none() && shell.dialog.is_none() {
+                            shell.library = None;
+                            shell.popup_closed = Some(Instant::now());
+                            cx.notify();
+                        }
+                    }))
+                    .child(div().p(px(10.0)).pb(px(6.0)).child(query))
+                    .child(list)
+                    .child(
+                        div()
+                            .h(px(1.0))
+                            .w_full()
+                            .flex_none()
+                            .bg(kit.c("borderSoft")),
+                    )
+                    .child(
+                        div()
+                            .p(px(10.0))
+                            .flex()
+                            .flex_none()
+                            .gap(px(6.0))
+                            .child(new)
+                            .child(template),
+                    ),
+            ),
         )
+        .with_priority(1)
+        .into_any_element()
     }
 
     fn banners(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -784,7 +2303,6 @@ impl Shell {
         let mut out = vec![];
         let banner = |background: &str, border: &str| {
             div()
-                .h(px(BANNER))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -804,6 +2322,7 @@ impl Shell {
             );
             out.push(
                 banner("warningBackground", "warningBorder")
+                    .h(px(BANNER))
                     .child(frame::icon(&kit, "pause", 16.0, "warning"))
                     .child(div().flex_1().truncate().child(self.tr(
                         "EditorPage",
@@ -814,16 +2333,21 @@ impl Shell {
             );
         }
         if let Some((paused, strands)) = self.debug_shown() {
+            let label = |strand: &Value| {
+                let block = strand["block_id"].as_str().unwrap_or_default();
+                block_label(&self.record, block, self.locale())
+            };
             let text = match strands.first() {
-                Some(strand) => {
-                    let block = strand["block_id"].as_str().unwrap_or_default();
-                    let label = find_instruction(&self.record["strands"], block)
-                        .and_then(|i| i["type"].as_str())
-                        .unwrap_or(block)
-                        .to_owned();
-                    self.tr("EditorPage", "Paused before \"%1\"")
-                        .replace("%1", &label)
-                }
+                Some(strand) if strands.len() > 1 => activity::plural(
+                    self.locale(),
+                    "EditorPage",
+                    "Paused before \"%1\" (%n strand(s) waiting)",
+                    strands.len(),
+                )
+                .replace("%1", &label(strand)),
+                Some(strand) => self
+                    .tr("EditorPage", "Paused before \"%1\"")
+                    .replace("%1", &label(strand)),
                 None if paused => self.tr("EditorPage", "Pausing at the next block..."),
                 None => self.tr("EditorPage", "Running"),
             };
@@ -864,17 +2388,74 @@ impl Shell {
             } else {
                 ("successBackground", "successBorder")
             };
+            let chips = strands.first().map(|strand| {
+                let mut values: Vec<String> = strand["variables"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|v| format!("{} = {}", plain(&v[0]), plain(&v[1])))
+                    .collect();
+                values.extend(strand["lists"].as_array().into_iter().flatten().map(|l| {
+                    let items: Vec<String> =
+                        l[1].as_array().into_iter().flatten().map(plain).collect();
+                    format!("{}: [{}]", plain(&l[0]), items.join(", "))
+                }));
+                let mut row = div()
+                    .h(px(24.0))
+                    .mt(px(6.0))
+                    .mb(px(2.0))
+                    .flex()
+                    .gap(px(6.0))
+                    .overflow_hidden();
+                if values.is_empty() {
+                    row = row.items_center().child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(kit.c("textDim"))
+                            .child(self.tr("EditorPage", "No variables")),
+                    );
+                }
+                for value in values {
+                    row = row.child(
+                        div()
+                            .h(px(24.0))
+                            .max_w(px(320.0))
+                            .px(px(8.0))
+                            .flex()
+                            .items_center()
+                            .rounded(px(12.0))
+                            .bg(kit.c("field"))
+                            .border_1()
+                            .border_color(kit.c("border"))
+                            .text_size(px(12.0))
+                            .font_family("monospace")
+                            .child(div().truncate().child(value)),
+                    );
+                }
+                row
+            });
             out.push(
                 banner(background, border)
-                    .gap(px(8.0))
-                    .child(frame::icon(
-                        &kit,
-                        if paused { "pause" } else { "play" },
-                        16.0,
-                        if paused { "warning" } else { "running" },
-                    ))
-                    .child(div().flex_1().truncate().child(text))
-                    .children(buttons)
+                    .h(px(debug_height(chips.is_some())))
+                    .flex_col()
+                    .items_stretch()
+                    .pt(px(7.0))
+                    .child(
+                        div()
+                            .h(px(28.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(frame::icon(
+                                &kit,
+                                if paused { "pause" } else { "play" },
+                                16.0,
+                                if paused { "warning" } else { "running" },
+                            ))
+                            .child(div().flex_1().truncate().child(text))
+                            .children(buttons),
+                    )
+                    .children(chips)
                     .into_any_element(),
             );
         }
@@ -885,103 +2466,292 @@ impl Shell {
         let kit = self.kit.clone();
         let header = self.editor_header(window, cx);
         let banners = self.banners(window, cx);
-        let mut sidebar = div()
-            .id("macro-list")
-            .rounded_bl(frame::corner(window))
-            .w(px(SIDEBAR))
-            .flex_none()
-            .overflow_y_scroll()
-            .border_r_1()
-            .border_color(kit.c("borderSoft"))
-            .bg(kit.c("panel"))
-            .p_3()
-            .flex()
-            .flex_col()
-            .gap_1();
-        if let Some(state) = &self.state {
-            for entry in &state.library {
-                let id = entry.id.clone();
-                let selected = self.record["id"] == id;
-                let caption = if entry.folder.is_empty() {
-                    entry.name.clone()
-                } else {
-                    format!("{} / {}", entry.folder, entry.name)
-                };
-                sidebar = sidebar.child(
-                    list_row(format!("macro-{id}"), caption, selected, &kit).on_click(cx.listener(
-                        move |shell, _, _, cx| {
-                            shell.request("select_macro_by_id", json!({"id":id}), cx);
-                        },
-                    )),
-                );
-            }
-        }
-        let mut main = div().flex_1().min_w_0().min_h_0().flex().flex_col();
-        if let Some(editor) = &self.editor {
-            main = main.child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(editor.clone()),
-            );
-            main = main.child(self.activity(frame::corner(window), !self.macros_open));
-        } else if self.state.is_some() {
-            main = main.child(
-                div()
-                    .p_5()
-                    .text_color(kit.c("textDim"))
-                    .child(self.tr("EditorPage", "Choose a macro")),
-            );
-        }
-        div()
+        let mut page = div()
             .size_full()
             .flex()
             .flex_col()
             .child(header)
-            .children(banners)
+            .children(banners);
+        if let (Some(editor), Some(canvas)) = (self.editor.clone(), self.canvas.clone()) {
+            let palette = editor.read(cx).palette.clone();
+            let width = palette.read(cx).state.width;
+            let ghost = editor.read(cx).ghost_items(cx);
+            page = page
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .child(canvas)
+                        .when(!self.sidebar_collapsed, |d| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .bottom_0()
+                                    .w(px(width as f32))
+                                    .occlude()
+                                    .child(palette),
+                            )
+                        })
+                        .child(
+                            gpui::canvas(
+                                |_, _, _| (),
+                                move |_, _, window, cx| {
+                                    // Over everything, as the drag controller's ghost is.
+                                    paint_list(&ghost, point(px(0.0), px(0.0)), window, cx);
+                                },
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                        ),
+                )
+                .child(self.activity_panel(frame::corner(window), window, cx));
+        } else if self.state.is_some() {
+            page = page.child(
+                div().flex_1().flex().items_center().justify_center().child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(frame::icon(&kit, "blocks", 48.0, "textDim"))
+                        .child(
+                            div()
+                                .text_size(px(16.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(self.tr("EditorPage", "No macro selected")),
+                        )
+                        .child(div().text_color(kit.c("textDim")).child(
+                            self.tr("EditorPage", "Choose a macro above or create a new one."),
+                        )),
+                ),
+            );
+        }
+        page
+    }
+
+    /// ActivityPanel.qml: a status strip that opens into the run log.
+    fn activity_panel(
+        &mut self,
+        corner: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let kit = self.kit.clone();
+        let locale = self.locale().to_owned();
+        let t = |s| translate(&locale, "ActivityPanel", s).to_owned();
+        let macro_id = self.record["id"].as_str().unwrap_or_default().to_owned();
+        let empty = vec![];
+        let entries = self.state.as_ref().map_or(&empty, |s| &s.run_log);
+        let any_entries = !entries.is_empty();
+        let now = chrono::Utc::now().timestamp_millis();
+        let summary = activity::summary(entries, &macro_id);
+        let status = activity::status_text(&locale, &summary, now);
+        let (dot, tone) = activity::tones(&summary);
+        let errors = summary.recent_errors;
+        let ui = self.activity;
+        let shown: Vec<_> = if ui.all_macros {
+            entries.iter().collect()
+        } else {
+            summary.mine.clone()
+        };
+        let count = shown.len();
+        let offset = chrono::Local::now().offset().local_minus_utc() as i64;
+        let rows: Vec<AnyElement> = shown
+            .iter()
+            .map(|entry| {
+                let error = entry.level == Level::Error;
+                div()
+                    .w_full()
+                    .px(px(8.0))
+                    .py(px(3.0))
+                    .flex()
+                    .items_start()
+                    .gap(px(10.0))
+                    .rounded(px(4.0))
+                    .when(error, |d| d.bg(gpui::rgba(0xff484826)))
+                    .child(
+                        div()
+                            .font_family("monospace")
+                            .text_size(px(11.0))
+                            .text_color(kit.c("textDim"))
+                            .child(activity::clock(entry.time_ms, offset)),
+                    )
+                    .when(ui.all_macros, |d| {
+                        d.child(
+                            div()
+                                .w(px(110.0))
+                                .flex_none()
+                                .truncate()
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(kit.c("textDim"))
+                                .child(entry.source.clone()),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(12.0))
+                            .text_color(kit.c(if error {
+                                "danger"
+                            } else if entry.event.is_some() {
+                                "textDim"
+                            } else {
+                                "text"
+                            }))
+                            .child(entry.message.clone()),
+                    )
+                    .into_any_element()
+            })
+            .collect();
+        if count != self.activity_count {
+            self.activity_count = count;
+            self.activity_scroll.scroll_to_bottom();
+        }
+        let small = |text: String, on: bool| {
+            let mut b = button(text).primary(on).size(None, 22.0);
+            b.font_size = Some(11.0);
+            b
+        };
+        let tabs = if ui.expanded {
+            let this = self.widget(
+                "activity:this",
+                Widget::Button(small(t("This macro"), !ui.all_macros)),
+                window,
+                cx,
+            );
+            let all = self.widget(
+                "activity:all",
+                Widget::Button(small(t("All"), ui.all_macros)),
+                window,
+                cx,
+            );
+            let clear = self.widget(
+                "activity:clear",
+                Widget::Button(
+                    button("")
+                        .icon("trash")
+                        .size(Some(22.0), 22.0)
+                        .enabled(any_entries),
+                ),
+                window,
+                cx,
+            );
+            Some(
+                div()
+                    .flex()
+                    .gap(px(4.0))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(this)
+                    .child(all)
+                    .child(clear),
+            )
+        } else {
+            None
+        };
+        let strip = div()
+            .id("activity-strip")
+            .h(px(activity::STRIP))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .pl(px(12.0))
+            .pr(px(8.0))
+            .cursor(CursorStyle::PointingHand)
+            .on_click(cx.listener(|shell, _, _, cx| {
+                shell.activity.expanded = !shell.activity.expanded;
+                cx.notify();
+            }))
+            .child(div().size(px(8.0)).rounded(px(4.0)).bg(kit.c(dot)))
             .child(
                 div()
                     .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .when(self.macros_open, |d| d.child(sidebar))
-                    .child(main),
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(12.0))
+                    .text_color(kit.c(tone))
+                    .child(status),
             )
-    }
-
-    fn activity(&self, corner: gpui::Pixels, left_corner: bool) -> gpui::Stateful<gpui::Div> {
-        let kit = &self.kit;
-        let mut activity = div()
-            .id("activity")
-            .rounded_br(corner)
-            .when(left_corner, |d| d.rounded_bl(corner))
-            .h(px(ACTIVITY))
+            .when(errors > 0, |d| {
+                d.child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(kit.c("danger"))
+                        .child(activity::plural(
+                            &locale,
+                            "ActivityPanel",
+                            "%n error(s)",
+                            errors,
+                        )),
+                )
+            })
+            .children(tabs)
+            .child(frame::icon(
+                &kit,
+                if ui.expanded {
+                    "chevron-down"
+                } else {
+                    "chevron-up"
+                },
+                16.0,
+                "textDim",
+            ));
+        let mut panel = div()
+            .h(px(if ui.expanded {
+                activity::PANEL
+            } else {
+                activity::STRIP
+            }))
             .flex_none()
-            .overflow_y_scroll()
-            .border_t_1()
-            .border_color(kit.c("borderSoft"))
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .rounded_b(corner)
             .bg(kit.c("panel"))
-            .px_4()
-            .py_2()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Activity"));
-        let mut entries = self
-            .state
-            .iter()
-            .flat_map(|state| state.run_log.iter().rev())
-            .filter(|entry| self.record["id"] == entry.macro_id || entry.macro_id.is_empty())
-            .peekable();
-        if entries.peek().is_none() {
-            activity = activity.child(div().text_color(kit.c("textDim")).child("No activity yet"));
-        }
-        for entry in entries {
-            activity = activity.child(
+            .border_1()
+            .border_color(kit.c("borderSoft"))
+            .child(strip);
+        if ui.expanded {
+            panel = panel.child(div().h(px(1.0)).flex_none().bg(kit.c("borderSoft")));
+            let list = if rows.is_empty() {
                 div()
-                    .py_1()
-                    .child(format!("{} · {}", entry.source, entry.message)),
-            );
+                    .id("activity-list")
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(12.0))
+                    .text_color(kit.c("textDim"))
+                    .child(t(if ui.all_macros {
+                        "Nothing yet. Runs, triggers, log blocks and errors show up here."
+                    } else {
+                        "Nothing yet for this macro."
+                    }))
+            } else {
+                div()
+                    .id("activity-list")
+                    .flex_1()
+                    .min_h_0()
+                    .p(px(4.0))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.activity_scroll)
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.0))
+                    .children(rows)
+            };
+            panel = panel.child(list);
         }
-        activity
+        panel.into_any_element()
     }
 
     fn settings_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
@@ -1004,6 +2774,7 @@ impl Shell {
                     .into_any_element(),
                 div().flex_1().into_any_element(),
             ],
+            true,
             window,
         );
         let mut nav = div()
@@ -1056,8 +2827,8 @@ impl Shell {
             .find(|(tab, ..)| *tab == self.settings.tab)
             .map(|(_, name, _)| t(name))
             .unwrap_or_default();
-        let (width, _) = self.canvas_area(window);
-        let columns = if width + f64::from(SIDEBAR) - f64::from(NAV) - 56.0 >= 1120.0 {
+        let (width, _) = self.content_size(window);
+        let columns = if width - f64::from(NAV) - 56.0 >= 1120.0 {
             2
         } else {
             1
@@ -1370,26 +3141,64 @@ fn find_instruction<'a>(strands: &'a Value, id: &str) -> Option<&'a Value> {
         .find_map(|strand| walk(&strand["instructions"], id))
 }
 
+/// The debug bar's height: its row, and the variable chips when paused.
+fn debug_height(chips: bool) -> f32 {
+    7.0 + 28.0 + 7.0 + if chips { 32.0 } else { 0.0 }
+}
+
+/// A JSON value as text, strings without quotes.
+fn plain(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// A paused block's name for the debug bar, as EditorPage.blockLabel words it.
+fn block_label(record: &Value, id: &str, locale: &str) -> String {
+    let t = |s| translate(locale, "EditorPage", s).to_owned();
+    let Some(instruction) = find_instruction(&record["strands"], id) else {
+        return t("a block");
+    };
+    let kind = instruction["type"].as_str().unwrap_or_default();
+    if kind == "CallBlock" || kind == "BranchCallBlock" {
+        let defined = record["block_defs"]
+            .as_array()
+            .is_some_and(|defs| defs.iter().any(|d| d["id"] == instruction["block_id"]));
+        return t(if defined { "custom block" } else { "a block" });
+    }
+    let mut out = String::new();
+    let mut prev: Option<char> = None;
+    for c in kind.chars() {
+        if c.is_ascii_uppercase()
+            && prev.is_some_and(|p| p.is_ascii_lowercase() || p.is_ascii_digit())
+        {
+            out.push(' ');
+        }
+        out.push(c);
+        prev = Some(c);
+    }
+    out.to_lowercase()
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.widgets.begin();
         if !self.settings_page_open()
             && let (Some(canvas), Some(editor)) = (&self.canvas, &self.editor)
         {
-            let (available, height) = self.canvas_area(window);
+            let (width, height) = self.canvas_area(window);
             let palette = editor.read(cx).palette.clone();
-            let width = palette.read(cx).wanted_width(PALETTE.min(available / 2.0));
+            let palette_width = palette.read(cx).wanted_width(PALETTE);
             palette.update(cx, |palette, _| {
-                palette.state.width = width;
+                palette.state.width = palette_width;
                 palette.state.height = height;
             });
-            canvas.update(cx, |canvas, _| {
-                canvas.set_size(((available - width).max(0.0), height))
-            });
+            canvas.update(cx, |canvas, _| canvas.set_size((width, height)));
         }
         let kit = self.kit.clone();
         let content = if self.state.is_none() {
-            let header = self.page_header(vec![div().flex_1().into_any_element()], window);
+            let header = self.page_header(vec![div().flex_1().into_any_element()], true, window);
             div().size_full().flex().flex_col().child(header).child(
                 div()
                     .flex_1()
@@ -1445,28 +3254,11 @@ impl Render for Shell {
             .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .child(content)
             .children(error)
+            .children(self.dialog.as_ref().map(|d| d.view.clone()))
+            .children(self.menu.as_ref().map(|m| m.view.clone()))
             .into_any_element();
         frame::frame(page, &kit, window)
     }
-}
-
-fn list_row(
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    selected: bool,
-    kit: &Kit,
-) -> gpui::Stateful<gpui::Div> {
-    let hover = kit.c("panelRaised");
-    div()
-        .id(id.into())
-        .px_3()
-        .py_1()
-        .rounded(px(6.0))
-        .truncate()
-        .cursor(CursorStyle::PointingHand)
-        .when(selected, |d| d.bg(hover))
-        .hover(move |style| style.bg(hover))
-        .child(label.into())
 }
 
 fn system_dark(window: &Window) -> bool {
@@ -1480,8 +3272,10 @@ fn main() {
     gpui_platform::application().run(|cx: &mut App| {
         load_fonts(cx).expect("could not load Blockwork fonts");
         // Main.qml: 1220 x 850 content, at least 600 x 640, plus the Linux shadow.
+        // On Wayland, Qt's custom frame margins add the shadow again around
+        // that window, so the frame Qt shows is 36 px larger each way.
         let shadow = if cfg!(target_os = "linux") {
-            2.0 * SHADOW
+            4.0 * SHADOW
         } else {
             0.0
         };

@@ -88,18 +88,28 @@ pub fn frame(content: AnyElement, kit: &Kit, window: &mut Window) -> AnyElement 
         .overflow_hidden()
         .bg(kit.c("window"))
         .when(rounded(tiling), |d| {
-            d.rounded(px(RADIUS))
-                .border_1()
-                .border_color(kit.c("border"))
-                .shadow(vec![BoxShadow {
-                    color: gpui::black().opacity(0.35),
-                    offset: point(px(0.0), px(2.0)),
-                    blur_radius: px(SHADOW / 1.5),
-                    spread_radius: px(0.0),
-                    inset: false,
-                }])
+            d.rounded(px(RADIUS)).shadow(vec![BoxShadow {
+                color: gpui::black().opacity(0.35),
+                offset: point(px(0.0), px(2.0)),
+                blur_radius: px(SHADOW / 1.5),
+                spread_radius: px(0.0),
+                inset: false,
+            }])
         })
-        .child(content);
+        .child(content)
+        // Main.qml draws the outline over the page rather than around it.
+        .when(rounded(tiling), |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .rounded(px(RADIUS))
+                    .border_1()
+                    .border_color(kit.c("border")),
+            )
+        });
     div()
         .id("window-frame")
         .size_full()
@@ -255,22 +265,34 @@ pub fn window_buttons(kit: &Kit, window: &Window) -> AnyElement {
         .into_any_element()
 }
 
-/// Lucide icons the shell uses that blockstitch's set lacks.
-pub const EXTRA_ICONS: [(&str, &str); 4] = [
-    ("minus", r#"<path d="M5 12h14"/>"#),
-    (
-        "shield-check",
-        r#"<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>"#,
-    ),
-    (
-        "terminal",
-        r#"<path d="M12 19h8"/><path d="m4 17 6-6-6-6"/>"#,
-    ),
-    (
-        "triangle-alert",
-        r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#,
-    ),
-];
+/// Blockwork's Lucide set, which Qt adds to blockstitch's icons.
+const BLOCKWORK_ICONS: &str = include_str!("../../blockwork-qt/qml/Lucide/Icons.qml");
+
+/// Icons the shell uses that neither set has.
+const EXTRA_ICONS: [(&str, &str); 1] = [(
+    "activity",
+    r#"<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>"#,
+)];
+
+/// Blockwork's icon bodies by name, parsed from the generated Icons.qml.
+pub fn blockwork_icons() -> Vec<(String, String)> {
+    let mut icons: Vec<(String, String)> = BLOCKWORK_ICONS
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim().trim_end_matches(',');
+            let (name, body) = line.split_once(": ")?;
+            let name: String = serde_json::from_str(name).ok()?;
+            let body: String = serde_json::from_str(body).ok()?;
+            Some((name, body))
+        })
+        .collect();
+    icons.extend(
+        EXTRA_ICONS
+            .iter()
+            .map(|(name, body)| ((*name).to_owned(), (*body).to_owned())),
+    );
+    icons
+}
 
 #[cfg(test)]
 mod tests {
@@ -302,5 +324,23 @@ mod tests {
         let at = |x: f32, y: f32| resize_edge(point(px(x), px(y)), window, px(0.0));
         assert_eq!(at(500.0, 2.0), None);
         assert_eq!(at(3.0, 400.0), Some(ResizeEdge::Left));
+    }
+
+    #[test]
+    fn blockwork_icons_parse_from_the_qml_set() {
+        let icons = blockwork_icons();
+        assert!(icons.len() > 100);
+        let body = |name: &str| {
+            icons
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, b)| b.clone())
+        };
+        assert!(
+            body("battery-charging")
+                .unwrap()
+                .starts_with("<path d=\"m11 7")
+        );
+        assert!(body("activity").is_some());
     }
 }

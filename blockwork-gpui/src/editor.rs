@@ -146,8 +146,117 @@ pub fn registry(
     registry
 }
 
-pub fn palette_config(registry: &Registry, record: &Value, locale: &str) -> Config {
-    let prefabs: HashMap<String, Value> = CATALOG
+/// What `BlockCatalog.defaultValue` fills a prefab's `$default` slots from.
+fn default_value(source: &str, record: &Value, state: &Value) -> Option<Value> {
+    let first = |list: &Value, key: Option<&str>| {
+        list.as_array()?.iter().find_map(|v| {
+            match key {
+                Some(key) => v[key].as_str(),
+                None => v.as_str(),
+            }
+            .map(str::to_owned)
+        })
+    };
+    Some(match source {
+        "firstVariable" => {
+            let mut names: Vec<String> = record["variables"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().or(v["name"].as_str()).map(str::to_owned))
+                .collect();
+            names.sort_by_key(|n| n.to_lowercase());
+            names
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| blockstitch_view::layout::DEFAULT_VARIABLE.into())
+                .into()
+        }
+        "firstList" => first(&record["lists"], Some("name"))
+            .unwrap_or_default()
+            .into(),
+        "firstDict" => first(&record["dicts"], Some("name"))
+            .unwrap_or_default()
+            .into(),
+        "firstGlobal" => first(&state["globals"], Some("name"))
+            .unwrap_or_default()
+            .into(),
+        "firstSignal" => first(&record["signals"], None)
+            .unwrap_or_else(|| "go".into())
+            .into(),
+        "sidebarKey" => "a".into(),
+        "otherMacro" => state["macro_names"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .find(|n| !n.is_empty() && Some(*n) != record["name"].as_str())
+            .unwrap_or_default()
+            .into(),
+        _ => return None,
+    })
+}
+
+/// Replaces `$default` and `$month` slots the palette's prefabs hold.
+fn fill_defaults(value: &mut Value, record: &Value, state: &Value) {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    if let Some(filled) = value["$default"]
+        .as_str()
+        .and_then(|source| default_value(source, record, state))
+    {
+        *value = filled;
+    } else if let Some(month) = value["$month"].as_u64().filter(|m| (1..=12).contains(m)) {
+        *value = MONTHS[month as usize - 1].into();
+    } else if let Some(values) = value.as_array_mut() {
+        values
+            .iter_mut()
+            .for_each(|v| fill_defaults(v, record, state));
+    } else if let Some(entries) = value.as_object_mut() {
+        entries
+            .values_mut()
+            .for_each(|v| fill_defaults(v, record, state));
+    }
+}
+
+/// The app categories EditorPage.qml gives the palette.
+fn app_categories(locale: &str, browser: bool) -> Vec<blockstitch_view::palette::Category> {
+    let t = |s| translate(locale, "EditorPage", s).to_owned();
+    let category = |id: &str, name: &'static str, icon: &str, after: Option<&str>| {
+        blockstitch_view::palette::Category {
+            id: id.into(),
+            name: t(name),
+            icon: icon.into(),
+            after: after.map(str::to_owned),
+        }
+    };
+    let mut out = vec![
+        category("input", "Input", "keyboard", Some("events")),
+        category("system", "System", "settings", None),
+        category("screen", "Screen", "monitor", None),
+    ];
+    if browser {
+        out.push(category("browser", "Browser", "panels-top-left", None));
+    }
+    out
+}
+
+pub fn palette_config(registry: &Registry, record: &Value, state: &Value, locale: &str) -> Config {
+    // Browser blocks stay out until a browser paired once, unless the macro uses them.
+    let browser = state["browser"]["unlocked"] == true || state["macro_uses_browser"] == true;
+    let mut prefabs: HashMap<String, Value> = CATALOG
         .prefabs
         .iter()
         .filter_map(|(name, prefab)| {
@@ -156,6 +265,7 @@ pub fn palette_config(registry: &Registry, record: &Value, locale: &str) -> Conf
                 return None;
             }
             let mut prefab = prefab.clone();
+            fill_defaults(&mut prefab, record, state);
             materialize(&mut prefab, locale, &[], &[]);
             if has_directive(&prefab) {
                 return None;
@@ -164,9 +274,16 @@ pub fn palette_config(registry: &Registry, record: &Value, locale: &str) -> Conf
             Some((name.clone(), prefab))
         })
         .collect();
+    // A type with no catalog prefab starts from its plain defaults.
+    for name in CATALOG.palette_sections.iter().flat_map(|s| &s.items) {
+        if !CATALOG.prefabs.contains_key(name) && registry.row(name).is_some() {
+            prefabs.insert(name.clone(), json!({"type": name}));
+        }
+    }
     let sections: Vec<SectionSpec> = CATALOG
         .palette_sections
         .iter()
+        .filter(|section| browser || section.category != "browser")
         .filter_map(|section| {
             let items: Vec<_> = section
                 .items
@@ -189,7 +306,15 @@ pub fn palette_config(registry: &Registry, record: &Value, locale: &str) -> Conf
             .collect(),
         sections,
         sections_list_blocks: true,
+        list_instruction_types: CATALOG.list_instruction_types.clone(),
+        dict_instruction_types: CATALOG.dict_instruction_types.clone(),
+        dicts_enabled: true,
+        block_library_enabled: true,
+        app_categories: app_categories(locale, browser),
+        accordion_category: "input".into(),
         variables: array(record, "variables").unwrap_or_default(),
+        lists: array(record, "lists").unwrap_or_default(),
+        dicts: array(record, "dicts").unwrap_or_default(),
         block_definitions: array(record, "block_defs").unwrap_or_default(),
         prefabs,
         ..Default::default()
@@ -481,6 +606,20 @@ pub fn command(event: &CanvasEvent, record: &Value) -> Option<(&'static str, Val
         CanvasEvent::Menu(Sent::FloatingValueRemoved { floating }) => {
             ("remove_floating_value", json!({"floatingId":floating}))
         }
+        CanvasEvent::Menu(Sent::BlockMenuAction {
+            action,
+            strand,
+            instruction,
+            ..
+        }) => match action.as_str() {
+            "breakpoint" => (
+                "toggle_breakpoint",
+                json!({"blockId":instruction["id"].as_str()?}),
+            ),
+            "run_strand" => ("run_strand", json!({"strandId":strand})),
+            _ => return None,
+        },
+        CanvasEvent::BreakpointClicked(id) => ("toggle_breakpoint", json!({"blockId":id})),
         _ => return None,
     })
 }
@@ -537,7 +676,14 @@ mod tests {
     #[test]
     fn wait_palette_drop_produces_a_daemon_add_strand() {
         let registry = registry("en", &[], &[], Rc::default());
-        let config = palette_config(&registry, &json!({}), "en");
+        let config = palette_config(&registry, &json!({}), &json!({}), "en");
+        // Prefab-less events and `$default` slots are offered too.
+        let start = &config.sections[0].items;
+        assert_eq!(start[0], "WhenRan");
+        assert!(start.iter().any(|name| name == "WhenSignal"));
+        assert_eq!(config.prefabs["WhenSignal"]["name"]["value"], "go");
+        assert_eq!(config.app_categories.len(), 3);
+        assert!(!config.sections.iter().any(|s| s.category == "browser"));
         assert!(
             config
                 .sections
@@ -589,7 +735,6 @@ mod tests {
 
     #[test]
     fn rows_follow_the_app_state() {
-        use blockstitch_view::rows::Piece;
         let app = Rc::new(RefCell::new(condition_state(
             &json!({"start_at_startup": false}),
         )));

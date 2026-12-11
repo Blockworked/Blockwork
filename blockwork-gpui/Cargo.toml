@@ -13,6 +13,8 @@ blockwork-client = { path = "../blockwork-client" }
 # The G4 branch is local while the editor integration is in development.
 blockstitch-gpui = { path = "../../blockstitch/crates/blockstitch-gpui" }
 blockstitch-view = { path = "../../blockstitch/crates/blockstitch-view" }
+blockstitch-core = { path = "../../blockstitch/crates/blockstitch-core" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9" }
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9", features = ["wayland", "x11"] }
 serde = "1"

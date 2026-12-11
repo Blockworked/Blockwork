@@ -1,0 +1,323 @@
+//! The editor page's dialogs the G6 flows need: new macro, delete macro,
+//! move to folder, start from a template and recording settings. Each maps
+//! onto StitchDialog's spec and the daemon command its accept sends.
+
+use blockstitch_view::popups::Dialog;
+use blockwork_client::i18n::translate;
+use serde_json::{Value, json};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    NewMacro,
+    /// A library row's macro; `None` is the open one.
+    DeleteMacro {
+        id: Option<String>,
+        name: String,
+    },
+    MoveToFolder {
+        id: String,
+        name: String,
+        folder: String,
+    },
+    Template,
+    RecordingSettings,
+    /// Settings' language list; `selected` is the row picked so far.
+    Language {
+        selected: String,
+    },
+    Diagnostics {
+        report: Option<String>,
+        error: String,
+    },
+    /// Installs or rebuilds the KWin background input plugin.
+    KwinPlugin {
+        plugin: Value,
+        build: bool,
+        busy: bool,
+        outcome: String,
+        failed: bool,
+    },
+}
+
+/// One row of the language dialog: code, name and percent translated
+/// (negative for System default).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Language {
+    pub id: String,
+    pub text: String,
+    pub percent: f64,
+}
+
+/// The languages matching `query`, System default always first.
+pub fn languages(locale: &str, query: &str) -> Vec<Language> {
+    let mut rows: Vec<Language> = blockwork_client::i18n::language_details()
+        .into_iter()
+        .map(|d| Language {
+            text: crate::settings::language_name(&d.id),
+            percent: if d.total > 0 {
+                100.0 * d.translated as f64 / d.total as f64
+            } else {
+                0.0
+            },
+            id: d.id,
+        })
+        .collect();
+    rows.sort_by_key(|r| r.text.to_lowercase());
+    let q = query.trim().to_lowercase();
+    rows.retain(|r| r.text.to_lowercase().contains(&q) || r.id.to_lowercase().contains(&q));
+    rows.insert(
+        0,
+        Language {
+            id: String::new(),
+            text: tr(locale, "SettingsPage", "System default"),
+            percent: -1.0,
+        },
+    );
+    rows
+}
+
+fn tr(locale: &str, context: &str, source: &str) -> String {
+    translate(locale, context, source).to_owned()
+}
+
+/// StitchDialog's width in a window `ww` wide, as `preferredWidth` caps it.
+pub fn width(preferred: f64, ww: f64) -> f64 {
+    preferred.min((ww - 32.0).max(0.0))
+}
+
+/// How tall the template grid is for `count` cards.
+pub fn template_height(count: usize, wide: bool) -> f64 {
+    let rows = if wide { count.div_ceil(2) } else { count };
+    (rows as f64 * 102.0 - 10.0).max(0.0)
+}
+
+/// The dialog's frame: title, width, content height and footer buttons.
+pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dialog {
+    let (ww, wh) = window;
+    let app = |s| tr(locale, "AppDialog", s);
+    let ok_cancel = |ok: String| vec![(ok, true), (app("Cancel"), false)];
+    let (title, preferred, content_height, buttons) = match kind {
+        // A 260 px dialog: header 58, padding 4 and 6, footer 64.
+        Kind::NewMacro => (
+            tr(locale, "NewMacroDialog", "New macro"),
+            560.0,
+            128.0,
+            ok_cancel(tr(locale, "NewMacroDialog", "Create")),
+        ),
+        Kind::DeleteMacro { .. } => (
+            tr(locale, "EditorPage", "Delete macro?"),
+            444.0,
+            18.0,
+            vec![(app("Yes"), true), (app("Cancel"), false)],
+        ),
+        Kind::MoveToFolder { .. } => {
+            let folders = folders(state).len();
+            (
+                tr(locale, "LibraryPanel", "Move to folder"),
+                444.0,
+                if folders > 0 { 124.0 } else { 90.0 },
+                ok_cancel(app("OK")),
+            )
+        }
+        Kind::Template => {
+            let w = width(604.0, ww);
+            let count = state["templates"].as_array().map_or(0, Vec::len);
+            let h = template_height(count, w - 44.0 > 520.0);
+            (
+                tr(locale, "EditorPage", "Start from a template"),
+                604.0,
+                h.min(wh - 32.0 - 58.0 - 4.0 - 6.0 - 64.0).max(0.0),
+                vec![(app("Cancel"), false)],
+            )
+        }
+        Kind::RecordingSettings => (
+            tr(locale, "RecordingSettingsDialog", "Recording settings"),
+            444.0,
+            recording_height(state),
+            vec![(app("Close"), false)],
+        ),
+        // 620 px tall at most, less the frame.
+        Kind::Language { .. } => (
+            tr(locale, "SettingsPage", "Choose language"),
+            560.0,
+            (620.0f64.min(wh - 32.0) - 58.0 - 4.0 - 6.0 - 64.0).max(0.0),
+            ok_cancel(app("OK")),
+        ),
+        Kind::Diagnostics { .. } => (
+            tr(locale, "InputDiagnosticsDialog", "Input diagnostics"),
+            444.0,
+            32.0 + 10.0 + 300.0 + 10.0 + 38.0,
+            vec![(app("Close"), false)],
+        ),
+        Kind::KwinPlugin { .. } => (
+            tr(locale, "KwinPluginDialog", "Background input plugin"),
+            444.0,
+            220.0,
+            vec![(app("Close"), false)],
+        ),
+    };
+    Dialog {
+        title,
+        show_close: true,
+        width: width(preferred, ww),
+        content_height,
+        buttons,
+    }
+}
+
+/// RecordingSettingsDialog's column: switches 24 high, notes 16, spacing 14.
+fn recording_height(state: &Value) -> f64 {
+    let mut parts = vec![24.0, 24.0, 16.0];
+    if state["touch_recording_supported"] == true {
+        parts.push(24.0);
+    }
+    parts.push(24.0);
+    if state["controller_input_enabled"] != true {
+        parts.push(16.0);
+    }
+    parts.push(24.0);
+    parts.push(1.0);
+    // Countdown title, note, slider row.
+    parts.push(18.0 + 6.0 + 16.0 + 6.0 + 32.0);
+    parts.iter().sum::<f64>() + 14.0 * (parts.len() - 1) as f64
+}
+
+/// Every folder in the library, sorted.
+pub fn folders(state: &Value) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for e in state["library"].as_array().into_iter().flatten() {
+        if let Some(f) = e["folder"].as_str().filter(|f| !f.is_empty())
+            && !out.iter().any(|o| o == f)
+        {
+            out.push(f.to_owned());
+        }
+    }
+    out.sort_by_key(|f| f.to_lowercase());
+    out
+}
+
+/// The command footer button `index` sends, with `text` the dialog's field.
+pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Value)> {
+    if index != 0 {
+        return None;
+    }
+    match kind {
+        Kind::NewMacro => {
+            let title = text.trim();
+            (!title.is_empty()).then(|| {
+                (
+                    "new_macro",
+                    json!({
+                        "title": title, "speedMultiplier": 1, "maxRunSecs": 0,
+                        "maxLoopIterations": 0, "alwaysListen": false, "catchUpMissed": false,
+                        "onlyInWindow": "", "power": "Any", "activeFrom": "", "activeUntil": "",
+                        "activeDays": 0, "permissions": null
+                    }),
+                )
+            })
+        }
+        Kind::DeleteMacro { id: Some(id), .. } => Some(("delete_macro", json!({"id": id}))),
+        Kind::DeleteMacro { id: None, .. } => Some(("remove_macro", json!({}))),
+        Kind::MoveToFolder { id, .. } => {
+            Some(("set_macro_folder", json!({"id": id, "folder": text})))
+        }
+        Kind::Language { selected } => Some(("set_language", json!({"language": selected}))),
+        Kind::Template
+        | Kind::RecordingSettings
+        | Kind::Diagnostics { .. }
+        | Kind::KwinPlugin { .. } => None,
+    }
+}
+
+/// Whether footer button `index` closes the dialog. A new macro needs a title.
+pub fn closes(kind: &Kind, index: usize, text: &str) -> bool {
+    !(index == 0 && *kind == Kind::NewMacro && text.trim().is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dialogs_send_the_qt_commands() {
+        assert_eq!(accept(&Kind::NewMacro, 0, "  "), None);
+        assert!(!closes(&Kind::NewMacro, 0, ""));
+        assert!(closes(&Kind::NewMacro, 1, ""));
+        let (command, args) = accept(&Kind::NewMacro, 0, " Farm ").unwrap();
+        assert_eq!(command, "new_macro");
+        assert_eq!(args["title"], "Farm");
+        assert_eq!(args["power"], "Any");
+        let delete = Kind::DeleteMacro {
+            id: Some("m".into()),
+            name: "Farm".into(),
+        };
+        assert_eq!(
+            accept(&delete, 0, ""),
+            Some(("delete_macro", json!({"id": "m"})))
+        );
+        assert_eq!(accept(&delete, 1, ""), None);
+        let current = Kind::DeleteMacro {
+            id: None,
+            name: String::new(),
+        };
+        assert_eq!(accept(&current, 0, "").unwrap().0, "remove_macro");
+        let language = Kind::Language {
+            selected: "de".into(),
+        };
+        assert_eq!(
+            accept(&language, 0, ""),
+            Some(("set_language", json!({"language": "de"})))
+        );
+        assert_eq!(accept(&language, 1, ""), None);
+        let mv = Kind::MoveToFolder {
+            id: "m".into(),
+            name: "Farm".into(),
+            folder: String::new(),
+        };
+        assert_eq!(
+            accept(&mv, 0, "Work"),
+            Some(("set_macro_folder", json!({"id": "m", "folder": "Work"})))
+        );
+    }
+
+    #[test]
+    fn frames_follow_the_qml_sizes() {
+        let state = json!({
+            "library": [{"folder": "work"}, {"folder": ""}, {"folder": "Games"}, {"folder": "work"}],
+            "templates": [{}, {}, {}],
+        });
+        assert_eq!(folders(&state), ["Games", "work"]);
+        let new = spec(&Kind::NewMacro, "", &state, (1220.0, 850.0));
+        assert_eq!((new.width, new.content_height), (560.0, 128.0));
+        assert_eq!(new.buttons[0], ("Create".to_owned(), true));
+        assert_eq!(width(560.0, 500.0), 468.0);
+        let templates = spec(&Kind::Template, "", &state, (1220.0, 850.0));
+        assert_eq!(templates.content_height, 194.0);
+        assert_eq!(template_height(3, false), 296.0);
+        let language = spec(
+            &Kind::Language {
+                selected: String::new(),
+            },
+            "",
+            &state,
+            (1256.0, 886.0),
+        );
+        assert_eq!((language.width, language.content_height), (560.0, 488.0));
+    }
+
+    #[test]
+    fn languages_filter_and_keep_system_first() {
+        let all = languages("", "");
+        assert_eq!(all[0].id, "");
+        assert!(all[0].percent < 0.0);
+        assert!(all.len() > 20);
+        assert!(
+            all.iter()
+                .any(|l| l.id == "en" && (l.percent - 100.0).abs() < 1e-9)
+        );
+        let german = languages("", "deut");
+        assert_eq!(german.len(), 2);
+        assert_eq!(german[1].id, "de");
+        assert_eq!(languages("", "pt_br")[1].id, "pt_BR");
+    }
+}

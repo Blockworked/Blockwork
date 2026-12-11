@@ -20,6 +20,7 @@ pub struct ButtonSpec {
     pub disabled: bool,
     pub width: Option<f64>,
     pub height: Option<f64>,
+    pub font_size: Option<f64>,
 }
 
 impl ButtonSpec {
@@ -106,6 +107,7 @@ impl Widget {
                 enabled: !b.disabled,
                 implicit_width: b.width,
                 implicit_height: b.height,
+                font_size: b.font_size,
                 ..Default::default()
             }),
             Widget::Switch {

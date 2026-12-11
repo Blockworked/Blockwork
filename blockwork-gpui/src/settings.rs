@@ -264,48 +264,73 @@ pub fn sections(state: &Value, ui: &Ui) -> Vec<Section> {
         Tab::General => general(state, ui, locale),
         Tab::Hotkeys => hotkeys(state, ui, locale),
         Tab::Editor => editor(state, ui, locale),
-        Tab::Input => vec![Section {
-            title: t("Controllers"),
-            blocks: vec![
-                row(
-                    t("Controller input"),
-                    t("Read physical controller buttons, sticks and connection events."),
-                    vec![switch(
-                        "controller_input",
+        Tab::Input => vec![
+            Section {
+                title: t("Controllers"),
+                blocks: vec![
+                    row(
                         t("Controller input"),
-                        truthy(&state["controller_input_enabled"]),
-                        true,
-                    )],
-                ),
-                row(
-                    t("Controller deadzone"),
-                    t("Ignore small stick movements near the center."),
-                    vec![ctl(
-                        "controller_deadzone",
-                        Widget::Slider {
-                            value: state["controller_deadzone"].as_f64().unwrap_or(0.12),
-                            from: 0.0,
-                            to: 0.95,
-                            step: 0.01,
-                            ticks: false,
-                            width: 140.0,
-                        },
-                    )],
-                ),
-                row(
-                    t("Virtual controller output"),
-                    t(
-                        "Create a virtual gamepad for playback. Currently requires Linux and /dev/uinput access.",
+                        t("Read physical controller buttons, sticks and connection events."),
+                        vec![switch(
+                            "controller_input",
+                            t("Controller input"),
+                            truthy(&state["controller_input_enabled"]),
+                            true,
+                        )],
                     ),
-                    vec![switch(
-                        "virtual_gamepad",
+                    row(
+                        t("Controller deadzone"),
+                        t("Ignore small stick movements near the center."),
+                        vec![
+                            ctl(
+                                "controller_deadzone",
+                                Widget::Slider {
+                                    value: state["controller_deadzone"].as_f64().unwrap_or(0.12),
+                                    from: 0.0,
+                                    to: 0.95,
+                                    step: 0.01,
+                                    ticks: false,
+                                    width: 140.0,
+                                },
+                            ),
+                            Piece::Text(
+                                format!(
+                                    "{}%",
+                                    (state["controller_deadzone"].as_f64().unwrap_or(0.12) * 100.0)
+                                        .round()
+                                ),
+                                "text",
+                            ),
+                        ],
+                    ),
+                    row(
                         t("Virtual controller output"),
-                        truthy(&state["virtual_gamepad_enabled"]),
-                        true,
+                        t(
+                            "Create a virtual gamepad for playback. Currently requires Linux and /dev/uinput access.",
+                        ),
+                        vec![switch(
+                            "virtual_gamepad",
+                            t("Virtual controller output"),
+                            truthy(&state["virtual_gamepad_enabled"]),
+                            true,
+                        )],
+                    ),
+                ],
+            },
+            Section {
+                title: t("Diagnostics"),
+                blocks: vec![row(
+                    t("Input diagnostics"),
+                    t(
+                        "See which devices, permissions and services recording and playback can use, to copy into a bug report.",
+                    ),
+                    vec![ctl(
+                        "diagnostics",
+                        Widget::Button(button(t("Show")).icon("activity")),
                     )],
-                ),
-            ],
-        }],
+                )],
+            },
+        ],
         Tab::Access => access(state, ui, locale),
         Tab::Integrations => integrations(state, ui, locale),
     }
@@ -314,7 +339,6 @@ pub fn sections(state: &Value, ui: &Ui) -> Vec<Section> {
 fn general(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
     let t = |s: &str| tr(locale, s);
     let system = t("System default");
-    let languages = language_choices();
     let language = str_of(state, "language");
     let speed = speed_index(state["animation_speed"].as_f64().unwrap_or(1.0));
     let preferences = vec![
@@ -351,20 +375,16 @@ fn general(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
         row(
             t("Language"),
             String::new(),
-            vec![combo(
+            vec![ctl(
                 "language",
-                languages
-                    .iter()
-                    .map(|code| {
-                        if code.is_empty() {
-                            system.clone()
-                        } else {
-                            language_name(code)
-                        }
+                Widget::Button(
+                    button(if language.is_empty() {
+                        system.clone()
+                    } else {
+                        language_name(language)
                     })
-                    .collect(),
-                languages.iter().position(|c| c == language).unwrap_or(0),
-                true,
+                    .size(Some(210.0), 38.0),
+                ),
             )],
         ),
         row(
@@ -775,6 +795,27 @@ fn access(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
         },
         if ready { "running" } else { "textDim" },
     )];
+    let plugin_state = plugin.and_then(|p| p["state"].as_str()).unwrap_or_default();
+    if cfg!(target_os = "linux") && (matches!(plugin_state, "missing" | "stale") || installed) {
+        pieces.push(ctl(
+            "kwin_install",
+            Widget::Button(
+                button(t(if installed {
+                    "Update plugin"
+                } else {
+                    "Install plugin"
+                }))
+                .icon("download")
+                .primary(!matches!(plugin_state, "ready" | "relogin")),
+            ),
+        ));
+    }
+    if cfg!(target_os = "linux") && plugin_state == "relogin" {
+        pieces.push(ctl(
+            "kwin_build",
+            Widget::Button(button(t("Build here instead")).icon("hammer")),
+        ));
+    }
     if installed {
         pieces.push(ctl(
             "kwin_remove",
@@ -1144,6 +1185,7 @@ pub enum Effect {
     OpenUrl(String),
     /// Empties a field once its text is used.
     ClearField(&'static str),
+    Dialog(crate::dialogs::Kind),
 }
 
 fn port(text: &str) -> Option<u16> {
@@ -1169,6 +1211,24 @@ pub fn action(key: &str, input: Input, state: &Value, ui: &Ui) -> Vec<Effect> {
         ("start_at_startup", Toggle(on)) => {
             vec![Send("set_start_at_startup", json!({"enabled":on}))]
         }
+        ("language", Click) => vec![Dialog(crate::dialogs::Kind::Language {
+            selected: str_of(state, "language").to_owned(),
+        })],
+        ("diagnostics", Click) => vec![Dialog(crate::dialogs::Kind::Diagnostics {
+            report: None,
+            error: String::new(),
+        })],
+        ("kwin_install" | "kwin_build", Click) => vec![Dialog(crate::dialogs::Kind::KwinPlugin {
+            plugin: ui
+                .background
+                .as_ref()
+                .map(|s| s["plugin"].clone())
+                .unwrap_or_default(),
+            build: key == "kwin_build",
+            busy: false,
+            outcome: String::new(),
+            failed: false,
+        })],
         ("language", Pick(i)) => language_choices()
             .get(i)
             .map(|language| vec![Send("set_language", json!({"language":language}))])
