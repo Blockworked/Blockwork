@@ -16,19 +16,23 @@ use gpui::{
 use serde_json::Value;
 
 use crate::page_controls::Controls;
-use crate::{Shell, community, inspector};
+use crate::{Shell, community, inspector, window_designer};
 
 /// What one stacked dialog shows.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Page {
     /// CommunityCatalogDialog.qml.
     Community,
+    /// WindowDesigner.qml.
+    Designer,
 }
 
 /// A daemon reply a page waits for.
 pub enum Wait {
     Community(community::Wait),
     Inspector,
+    /// The designer's Apply.
+    Designer,
 }
 
 pub struct Open {
@@ -46,6 +50,9 @@ pub struct Pages {
     pub waits: HashMap<String, Wait>,
     pub community: community::Ui,
     pub inspector: Option<gpui::WindowHandle<inspector::Inspector>>,
+    pub designer: Option<window_designer::Designer>,
+    /// Design Window clicks, opened once the shell renders with a window.
+    pub queued_designs: Vec<blockstitch_view::value_drag::InstructionAt>,
 }
 
 /// Draws one stacked dialog's content from the shell.
@@ -100,6 +107,7 @@ impl Shell {
         let (data, error) = (reply.data.clone(), reply.error.clone());
         match wait {
             Wait::Community(w) => self.community_reply(w, data, error, cx),
+            Wait::Designer => self.designer_reply(error, cx),
             Wait::Inspector => {
                 if let Some(handle) = self.pages.inspector {
                     let _ = handle.update(cx, |i, _, cx| i.reading(data, error, cx));
@@ -120,6 +128,11 @@ impl Shell {
         match action {
             "community" => self.open_community(window, cx),
             "inspector" => self.open_inspector(cx),
+            "window_designer" => {
+                if let Some(at) = window_designer::first_window_block(&self.record) {
+                    self.open_designer(at, window, cx);
+                }
+            }
             _ => return false,
         }
         true
@@ -134,6 +147,11 @@ impl Shell {
                 self.community_height(wh),
                 vec![],
             ),
+            Page::Designer => {
+                let title = tr(self.locale(), "WindowDesigner", "Design Window");
+                let h = 720f64.min(wh - 32.0);
+                (title.clone(), 1080.0, content_height(&title, h), vec![])
+            }
         };
         Dialog {
             title,
@@ -148,6 +166,7 @@ impl Shell {
     fn page_busy(&self, page: &Page) -> bool {
         match page {
             Page::Community => self.pages.community.downloading,
+            Page::Designer => self.pages.designer.as_ref().is_some_and(|d| d.saving),
         }
     }
 
@@ -211,6 +230,7 @@ impl Shell {
         }
         match &page {
             Page::Community => self.community_closed(),
+            Page::Designer => self.pages.designer = None,
         }
         self.pages.stack.retain(|o| o.id != id);
         cx.notify();
@@ -222,6 +242,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        for at in std::mem::take(&mut self.pages.queued_designs) {
+            self.open_designer(at, window, cx);
+        }
         let viewport = window.viewport_size();
         let size = (f64::from(viewport.width), f64::from(viewport.height));
         let specs: Vec<Dialog> = self
@@ -282,6 +305,7 @@ impl Shell {
         };
         let body = match &page {
             Page::Community => self.community_body(&mut ui, window, cx),
+            Page::Designer => self.designer_body(&mut ui, window, cx),
         };
         controls.end();
         if let Some(open) = self.pages.stack.iter_mut().find(|o| o.id == id) {
@@ -315,8 +339,24 @@ impl Shell {
         };
         match page {
             Page::Community => self.community_control(id, key, event, window, cx),
+            Page::Designer => self.designer_control(id, key, event, window, cx),
         }
         cx.notify();
+    }
+
+    /// Canvas requests the pages answer: the Design Window button.
+    pub(crate) fn canvas_page_event(
+        &mut self,
+        event: &blockstitch_gpui::canvas::CanvasEvent,
+        cx: &mut Context<Self>,
+    ) {
+        if let blockstitch_gpui::canvas::CanvasEvent::PieceActionRequested { action, at } = event
+            && action == "designWindow"
+            && !crate::header::recording_busy(&self.state_json)
+        {
+            self.pages.queued_designs.push(at.clone());
+            cx.notify();
+        }
     }
 
     /// The text typed in dialog `id`'s field `key`.
@@ -352,5 +392,15 @@ impl Ui<'_> {
         let key = format!("{}:{key}", self.id);
         self.controls
             .get(&key, spec, size, Shell::page_control, window, cx)
+    }
+}
+
+/// Qt's `%n` plural for English and languages with one form.
+pub fn count_text(text: String, n: u64) -> String {
+    let text = text.replace("%n", &n.to_string());
+    if n == 1 {
+        text.replace("(s)", "")
+    } else {
+        text.replace("(s)", "s")
     }
 }

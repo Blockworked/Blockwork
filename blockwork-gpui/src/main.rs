@@ -13,6 +13,7 @@ mod page_controls;
 mod pages;
 mod settings;
 mod widgets;
+mod window_designer;
 
 use std::{
     cell::{Cell, RefCell},
@@ -524,6 +525,7 @@ impl Shell {
                     self.clear_editor();
                     self.canvas_events =
                         Some(cx.subscribe(&editor, |shell, _, event: &CanvasEvent, cx| {
+                            shell.canvas_page_event(event, cx);
                             if let Some((command, args)) =
                                 editor::command(event, &shell.record, &shell.labels())
                             {
@@ -1034,6 +1036,7 @@ impl Shell {
                 cx,
             ),
             "inspector" => self.open_inspector(cx),
+            "designer" => self.designer_action(&id, cx),
             "undo" | "redo" | "save_macro" | "clear_breakpoints" | "emergency_stop" => {
                 self.request(action, json!({}), cx)
             }
