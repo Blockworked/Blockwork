@@ -6,10 +6,11 @@ use std::sync::LazyLock;
 use blockstitch_gpui::canvas::{CanvasEvent, Document, TrashEdit};
 use blockstitch_view::{
     drag::Edit,
-    menus::Sent,
+    menus::{HostItem, Sent},
     palette::{Config, SectionSpec},
     palette_drag::PaletteEdit,
     rows::{Registry, Resolver},
+    snap::Step,
     value_drag::ValueEdit,
 };
 use blockwork_client::{
@@ -42,6 +43,40 @@ fn array<T: serde::de::DeserializeOwned>(record: &Value, key: &str) -> serde_jso
     } else {
         serde_json::from_value(value.clone())
     }
+}
+
+/// EditorPage's `blockMenu()` rows for one block: Run strand only on a
+/// strand's top block (not a definition's header), and the recording target.
+pub fn block_menu(
+    locale: &str,
+    instruction: &Value,
+    strand: &str,
+    path: &[Step],
+    target: &str,
+) -> Vec<HostItem> {
+    let t = |s| translate(locale, "EditorPage", s).to_owned();
+    let item = |id: &str, icon: &str, text: String| HostItem {
+        id: id.into(),
+        icon: icon.into(),
+        text,
+        danger: false,
+    };
+    let mut rows = vec![];
+    if path.len() == 1
+        && path[0].index == 0
+        && instruction.is_object()
+        && instruction["type"] != "BlockHeader"
+    {
+        rows.push(item("run_strand", "play", t("Run strand")));
+    }
+    rows.push(item("breakpoint", "circle-dot", t("Toggle breakpoint")));
+    let target = if target == strand {
+        t("Recording Target (current)")
+    } else {
+        t("Set Recording Target")
+    };
+    rows.push(item("recording_target", "target", target));
+    rows
 }
 
 /// App state keys that catalog rows test with `state:` conditions.
@@ -876,6 +911,7 @@ pub fn command(
                 json!({"blockId":instruction["id"].as_str()?}),
             ),
             "run_strand" => ("run_strand", json!({"strandId":strand})),
+            "recording_target" => ("set_recording_target", json!({"strandId":strand})),
             _ => return None,
         },
         CanvasEvent::BreakpointClicked(id) => ("toggle_breakpoint", json!({"blockId":id})),
@@ -892,6 +928,50 @@ mod tests {
         clock_12h: false,
         apps: &[],
     };
+
+    #[test]
+    fn block_menu_matches_the_qt_rows() {
+        let top = [Step {
+            index: 0,
+            slot: None,
+        }];
+        let second = [Step {
+            index: 1,
+            slot: None,
+        }];
+        let wait = json!({"id": "w", "type": "Wait"});
+        let ids =
+            |rows: Vec<HostItem>| rows.into_iter().map(|r| (r.id, r.text)).collect::<Vec<_>>();
+        let rows = ids(block_menu("en", &wait, "s1", &top, "s1"));
+        assert_eq!(rows[0].0, "run_strand");
+        assert_eq!(rows[1].0, "breakpoint");
+        assert_eq!(rows[2].1, "Recording Target (current)");
+        let rows = ids(block_menu("en", &wait, "s1", &second, "s2"));
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].1, "Set Recording Target");
+        let header = json!({"id": "h", "type": "BlockHeader"});
+        assert_eq!(block_menu("en", &header, "s1", &top, "").len(), 2);
+        let action = |name: &str| {
+            command(
+                &CanvasEvent::Menu(Sent::BlockMenuAction {
+                    action: name.into(),
+                    strand: "s1".into(),
+                    path: top.to_vec(),
+                    instruction: wait.clone(),
+                }),
+                &Value::Null,
+                &LABELS,
+            )
+        };
+        assert_eq!(
+            action("recording_target"),
+            Some(("set_recording_target", json!({"strandId": "s1"})))
+        );
+        assert_eq!(
+            action("run_strand"),
+            Some(("run_strand", json!({"strandId": "s1"})))
+        );
+    }
 
     #[test]
     fn canvas_uses_the_shared_wait_row() {

@@ -65,6 +65,16 @@ pub fn corner(window: &Window) -> Pixels {
     }
 }
 
+/// AppDialog's dim inset: Main.qml's `shadowMargin` and `cornerRadius`.
+pub fn dim_inset(window: &Window) -> (f64, f64) {
+    match window.window_decorations() {
+        Decorations::Client { tiling } if !window.is_maximized() && !tiling.is_tiled() => {
+            (f64::from(SHADOW), f64::from(RADIUS))
+        }
+        _ => (0.0, 0.0),
+    }
+}
+
 /// Whether the shell draws its own frame and window buttons.
 pub fn client(window: &Window) -> bool {
     matches!(window.window_decorations(), Decorations::Client { .. })

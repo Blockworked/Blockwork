@@ -26,9 +26,11 @@ redo and save through the daemon. The header has the macro menu, Record with
 its settings, and narrower layouts as the window shrinks. Dialogs cover new
 macro, templates, delete, move to folder, macro settings, recording settings,
 import review, bundles, Community macros, language, input diagnostics and the
-KWin plugin. On Linux it draws its own frame like the Qt app: shadow, rounded
-outline, resize grips, a draggable title bar and window buttons. Secret entry
-and per-target block menus are still missing.
+KWin plugin, and Settings' secret entry. Block menus follow Qt per target
+(Run strand on a strand's top block, the recording target), fields have
+Qt's text menu, and run trace rows, linked errors and the debugger bar
+reveal their block. On Linux it draws its own frame like the Qt app: shadow,
+rounded outline, resize grips, a draggable title bar and window buttons.
 
 For captures, `BLOCKWORK_GPUI_OPEN` opens something once the macro shows:
 `library`, `community`, `trace`, `import:<path>`, `macro_settings:<tab>` or a

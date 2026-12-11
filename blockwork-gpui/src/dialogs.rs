@@ -52,6 +52,10 @@ pub enum Kind {
         report: Option<String>,
         error: String,
     },
+    /// Settings' secret dialog; `editing` names the secret being changed.
+    Secret {
+        editing: String,
+    },
     /// Installs or rebuilds the KWin background input plugin.
     KwinPlugin {
         plugin: Value,
@@ -223,6 +227,17 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
             32.0 + 10.0 + 300.0 + 10.0 + 38.0,
             vec![(app("Close"), false)],
         ),
+        // Two labels and two fields, 8 apart.
+        Kind::Secret { editing } => (
+            if editing.is_empty() {
+                tr(locale, "SettingsPage", "Add a secret")
+            } else {
+                tr(locale, "SettingsPage", "Change \"%1\"").replace("%1", editing)
+            },
+            424.0,
+            124.0,
+            ok_cancel(app("OK")),
+        ),
         Kind::KwinPlugin { .. } => (
             tr(locale, "KwinPluginDialog", "Background input plugin"),
             444.0,
@@ -333,6 +348,7 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
             }),
         )),
         Kind::Template
+        | Kind::Secret { .. }
         | Kind::RecordingSettings
         | Kind::MacroSettings { .. }
         | Kind::Bundle { .. }
@@ -340,6 +356,45 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
         | Kind::Community(_)
         | Kind::Diagnostics { .. }
         | Kind::KwinPlugin { .. } => None,
+    }
+}
+
+/// The secret dialog's OK: `set_secret` once both a name and a value are in.
+pub fn secret(name: &str, value: &str) -> Option<(&'static str, Value)> {
+    let name = name.trim();
+    (!name.is_empty() && !value.is_empty())
+        .then(|| ("set_secret", json!({"name": name, "value": value})))
+}
+
+/// Whether the dialog is busy: no close button, and Escape or a press
+/// outside does nothing (`closePolicy: busy ? NoAutoClose : CloseOnEscape`).
+pub fn busy(kind: &Kind) -> bool {
+    match kind {
+        Kind::KwinPlugin { busy, .. } => *busy,
+        // CommunityCatalogDialog's `downloading`: a release is being reviewed.
+        Kind::Community(c) => c.busy && c.selected.is_some(),
+        _ => false,
+    }
+}
+
+/// Whether footer button `index` can be pressed, with `text` the field:
+/// Create waits for a title, and a busy dialog has no Close.
+pub fn button_enabled(kind: &Kind, index: usize, text: &str) -> bool {
+    match kind {
+        Kind::NewMacro => index != 0 || !text.trim().is_empty(),
+        _ => !busy(kind),
+    }
+}
+
+/// The field that takes the keyboard when the dialog opens, and whether
+/// its text starts selected.
+pub fn focus_field(kind: &Kind) -> Option<(&'static str, bool)> {
+    match kind {
+        Kind::NewMacro => Some(("dialog:field", false)),
+        Kind::MoveToFolder { .. } => Some(("dialog:field", true)),
+        Kind::Secret { editing } if editing.is_empty() => Some(("dialog:secret_name", false)),
+        Kind::Secret { .. } => Some(("dialog:field", false)),
+        _ => None,
     }
 }
 
@@ -399,6 +454,57 @@ mod tests {
             accept(&mv, 0, "Work"),
             Some(("set_macro_folder", json!({"id": "m", "folder": "Work"})))
         );
+    }
+
+    #[test]
+    fn secrets_and_busy_dialogs_follow_qt() {
+        assert_eq!(secret(" ", "v"), None);
+        assert_eq!(secret("api", ""), None);
+        assert_eq!(
+            secret(" api ", "v"),
+            Some(("set_secret", json!({"name": "api", "value": "v"})))
+        );
+        let change = Kind::Secret {
+            editing: "api".into(),
+        };
+        assert_eq!(accept(&change, 0, "v"), None);
+        assert!(closes(&change, 0, ""));
+        assert_eq!(focus_field(&change), Some(("dialog:field", false)));
+        let add = Kind::Secret {
+            editing: String::new(),
+        };
+        assert_eq!(focus_field(&add), Some(("dialog:secret_name", false)));
+        assert_eq!(
+            spec(&add, "", &json!({}), (1220.0, 850.0)).title,
+            "Add a secret"
+        );
+        assert_eq!(
+            spec(&change, "", &json!({}), (1220.0, 850.0)).title,
+            "Change \"api\""
+        );
+        assert!(!button_enabled(&Kind::NewMacro, 0, " "));
+        assert!(button_enabled(&Kind::NewMacro, 0, "Farm"));
+        assert!(button_enabled(&Kind::NewMacro, 1, ""));
+        let kwin = |busy| Kind::KwinPlugin {
+            plugin: Value::Null,
+            build: false,
+            busy,
+            outcome: String::new(),
+            failed: false,
+        };
+        assert!(busy(&kwin(true)) && !busy(&kwin(false)));
+        assert!(!button_enabled(&kwin(true), 0, ""));
+        let listing = Kind::Community(Community {
+            busy: true,
+            ..Default::default()
+        });
+        assert!(!busy(&listing));
+        let reviewing = Kind::Community(Community {
+            busy: true,
+            selected: Some(json!({})),
+            ..Default::default()
+        });
+        assert!(busy(&reviewing));
     }
 
     #[test]

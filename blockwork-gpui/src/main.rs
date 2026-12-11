@@ -23,16 +23,17 @@ use blockstitch_core::diagnostics::CanvasMarks;
 use blockstitch_gpui::{
     FONT_FAMILY,
     canvas::{CanvasEvent, StitchCanvas},
-    controls::{ControlEvent, Kit},
+    controls::{ControlEvent, EditAction, Kit, StitchControl},
     editor::StitchEditor,
     load_fonts, paint_list,
     palette::StitchPalette,
     popups::{DialogEvent, MenuEvent, StitchDialog, StitchMenu},
 };
 use blockstitch_view::{
+    controls::Control,
     measure::NORMAL,
-    menus::{HostItem, MenuSetup},
-    popups::MenuItem,
+    menus::MenuSetup,
+    popups::{MENU_WIDTH, MenuItem},
 };
 use blockwork_client::{
     daemon::{self, Event, EventSink, Request},
@@ -41,11 +42,11 @@ use blockwork_client::{
     state::{AppEntryDto, StateDto},
 };
 use gpui::{
-    AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, Entity, FontWeight, KeyDownEvent,
-    ModifiersChangedEvent, MouseButton, MouseDownEvent, Pixels, Point, Render, ScrollHandle,
-    SharedString, Subscription, TitlebarOptions, WeakEntity, Window, WindowAppearance,
-    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, anchored, canvas,
-    deferred, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, Entity, Focusable, FontWeight,
+    KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, Pixels, Point, Render,
+    ScrollHandle, SharedString, Subscription, TitlebarOptions, WeakEntity, Window,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
+    anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
@@ -82,6 +83,8 @@ struct OpenMenu {
 struct OpenDialog {
     kind: dialogs::Kind,
     view: Entity<StitchDialog>,
+    /// Busy and each footer button's enabled, as last applied.
+    chrome: Option<(bool, Vec<bool>)>,
     _events: Subscription,
 }
 
@@ -127,6 +130,10 @@ struct Shell {
     completed_trace: Value,
     /// What catalog rows' `state:` conditions read.
     condition_state: Rc<RefCell<Value>>,
+    /// The open macro's recording target strand, for the block menu.
+    recording_target: Rc<RefCell<String>>,
+    /// The field the open text menu edits.
+    text_field: Option<WeakEntity<StitchControl>>,
     /// Macros with a strand running, from the daemon's trace.
     running: Vec<String>,
     /// The runner's canvas marks by macro id, from the daemon's trace.
@@ -265,6 +272,8 @@ impl Shell {
             activity_scroll: ScrollHandle::new(),
             anchors: Rc::default(),
             moving: Rc::default(),
+            recording_target: Rc::default(),
+            text_field: None,
             _editor_observer: None,
             _activation: activation,
         }
@@ -453,6 +462,10 @@ impl Shell {
                     .map(|entry| &entry.name)
                     .eq(state.globals.iter().map(|entry| &entry.name))
         });
+        *self.recording_target.borrow_mut() = record["recording_target_strand_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         let different_macro = self.record["id"] != record["id"];
         let mut rebuilt = false;
         if record.is_null() {
@@ -500,16 +513,22 @@ impl Shell {
                         );
                         canvas.set_duration_scale(state.animation_speed);
                         canvas.set_menu_setup(MenuSetup {
-                            block_menu: vec![HostItem {
-                                id: "breakpoint".into(),
-                                icon: "circle-dot".into(),
-                                text: translate(&state.language, "EditorPage", "Toggle breakpoint")
-                                    .into(),
-                                danger: false,
-                            }],
                             offer_clear: false,
                             ..Default::default()
                         });
+                        let (locale, target) =
+                            (state.language.clone(), self.recording_target.clone());
+                        canvas.set_block_menu_provider(Some(Box::new(
+                            move |instruction, strand, path| {
+                                editor::block_menu(
+                                    &locale,
+                                    instruction,
+                                    strand,
+                                    path,
+                                    &target.borrow(),
+                                )
+                            },
+                        )));
                         canvas
                     });
                     let editor = cx.new(|cx| StitchEditor::new(kit, palette, canvas.clone(), cx));
@@ -798,6 +817,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let ControlEvent::ContextMenu(x, y) = *event {
+            if let Some(field) = self.widgets.control(key) {
+                self.text_menu(field, point(px(x as f32), px(y as f32)), window, cx);
+            }
+            return;
+        }
         if let Some(command) = key.strip_prefix("header:") {
             if *event == ControlEvent::Clicked {
                 self.header_action(command, window, cx);
@@ -838,7 +863,21 @@ impl Shell {
                     }
                     "trace" => self.activity.trace = true,
                     "clear" => self.request("clear_run_log", json!({}), cx),
-                    _ => {}
+                    _ => {
+                        // A trace row: `trace:<failure>:<caller>`.
+                        let id = action
+                            .strip_prefix("trace:")
+                            .and_then(|at| at.split_once(':'))
+                            .and_then(|(group, i)| {
+                                let rows = activity::trace_rows(&self.completed_trace);
+                                rows.get(group.parse::<usize>().ok()?)?
+                                    .get(i.parse::<usize>().ok()?)
+                                    .cloned()
+                            });
+                        if let Some(id) = id {
+                            self.reveal(&id, cx);
+                        }
+                    }
                 }
                 cx.notify();
             }
@@ -898,10 +937,11 @@ impl Shell {
                 }
             }
             "macro_menu" | "edit_menu" if !self.just_closed() => {
-                let rows = if action == "macro_menu" {
-                    header::macro_menu(self.locale(), &self.state_json)
+                // EditorPage's implicitWidth: 200 for the macro menu, 170 for Edit.
+                let (rows, width) = if action == "macro_menu" {
+                    (header::macro_menu(self.locale(), &self.state_json), 200.0)
                 } else {
-                    header::edit_menu(self.locale(), &self.state_json)
+                    (header::edit_menu(self.locale(), &self.state_json), 170.0)
                 };
                 let at = self.below(action);
                 self.open_menu(
@@ -909,6 +949,7 @@ impl Shell {
                     rows.into_iter()
                         .map(|r| (r.action.to_owned(), r.item))
                         .collect(),
+                    width,
                     window,
                     cx,
                 );
@@ -946,12 +987,17 @@ impl Shell {
         &mut self,
         at: Point<Pixels>,
         rows: Vec<(String, MenuItem)>,
+        width: f64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let (actions, items): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
         let kit = self.kit.clone();
-        let view = cx.new(|cx| StitchMenu::new(kit, items, at, window, cx));
+        let view = cx.new(|cx| {
+            let mut menu = StitchMenu::new(kit, items, at, window, cx);
+            menu.width = width;
+            menu
+        });
         let events = cx.subscribe_in(&view, window, |shell, _, event: &MenuEvent, window, cx| {
             let action = match event {
                 MenuEvent::Triggered(i) => shell
@@ -974,7 +1020,86 @@ impl Shell {
         });
     }
 
+    /// Scrolls the canvas to block `id` and outlines it (`revealInstruction`).
+    fn reveal(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(canvas) = &self.canvas {
+            canvas.update(cx, |canvas, cx| {
+                canvas.reveal_instruction(id, cx);
+            });
+        }
+    }
+
+    /// TextEditingMenu for a field's right click.
+    fn text_menu(
+        &mut self,
+        field: Entity<StitchControl>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let control = field.read(cx);
+        let Some((can_undo, can_redo, selected)) = control.edit_state() else {
+            return;
+        };
+        let editable = !matches!(&control.control, Control::Field(f) if f.read_only);
+        let can_copy = control.can_copy();
+        let any_text = control.text().is_some_and(|t| !t.is_empty());
+        let can_paste = cx.read_from_clipboard().is_some();
+        let t = |s| translate(self.locale(), "TextEditingMenu", s).to_owned();
+        let item = |icon: &str, text: String, enabled: bool| MenuItem {
+            text,
+            icon_name: icon.into(),
+            enabled,
+            ..Default::default()
+        };
+        let rows = vec![
+            (
+                "text:undo".into(),
+                item("undo", t("Undo"), editable && can_undo),
+            ),
+            (
+                "text:redo".into(),
+                item("redo", t("Redo"), editable && can_redo),
+            ),
+            (
+                "text:cut".into(),
+                item("scissors", t("Cut"), editable && can_copy),
+            ),
+            ("text:copy".into(), item("copy", t("Copy"), can_copy)),
+            (
+                "text:paste".into(),
+                item("clipboard-paste", t("Paste"), editable && can_paste),
+            ),
+            (
+                "text:delete".into(),
+                item("trash", t("Delete"), editable && selected),
+            ),
+            (
+                "text:select_all".into(),
+                item("text-select", t("Select All"), any_text),
+            ),
+        ];
+        self.text_field = Some(field.downgrade());
+        self.open_menu(at, rows, MENU_WIDTH, window, cx);
+    }
+
     fn menu_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(edit) = action.strip_prefix("text:") {
+            let edit = match edit {
+                "undo" => EditAction::Undo,
+                "redo" => EditAction::Redo,
+                "cut" => EditAction::Cut,
+                "copy" => EditAction::Copy,
+                "paste" => EditAction::Paste,
+                "delete" => EditAction::Delete,
+                _ => EditAction::SelectAll,
+            };
+            if let Some(field) = self.text_field.take().and_then(|f| f.upgrade()) {
+                window.focus(&field.read(cx).focus_handle(cx), cx);
+                field.update(cx, |f, cx| f.edit(edit, cx));
+            }
+            return;
+        }
         let current = self.record["id"].as_str().unwrap_or_default().to_owned();
         let (action, id) = action.split_once(':').unwrap_or((action, &current));
         let id = id.to_owned();
@@ -1213,7 +1338,7 @@ impl Shell {
             ),
             (format!("delete:{id}"), item("trash", t("Delete"), true)),
         ];
-        self.open_menu(at, rows, window, cx);
+        self.open_menu(at, rows, 190.0, window, cx);
     }
 
     /// LibraryPanel's folder menu.
@@ -1234,6 +1359,7 @@ impl Shell {
         self.open_menu(
             at,
             vec![(format!("bundle_folder:{folder}"), item)],
+            220.0,
             window,
             cx,
         );
@@ -1255,11 +1381,23 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let body = cx.new(|_| DialogBody { shell });
         let kit = self.kit.clone();
-        let view = cx.new(|cx| StitchDialog::new(kit, spec, body.into(), window, cx));
+        let (dim_margin, dim_radius) = frame::dim_inset(window);
+        let view = cx.new(|cx| {
+            let mut dialog = StitchDialog::new(kit, spec, body.into(), window, cx);
+            dialog.dim_margin = dim_margin;
+            dialog.dim_radius = dim_radius;
+            dialog
+        });
         let events = cx.subscribe_in(
             &view,
             window,
             |shell, _, event: &DialogEvent, window, cx| match event {
+                // Escape, a press outside and the close button wait while busy.
+                DialogEvent::Rejected
+                    if shell
+                        .dialog
+                        .as_ref()
+                        .is_some_and(|d| dialogs::busy(&d.kind)) => {}
                 DialogEvent::Rejected => {
                     let dismissed = shell
                         .dialog
@@ -1279,12 +1417,59 @@ impl Shell {
                 }
             },
         );
+        let focus = dialogs::focus_field(&kind);
         self.dialog = Some(OpenDialog {
             kind,
-            view,
+            view: view.clone(),
+            chrome: None,
             _events: events,
         });
+        self.sync_dialog(window, cx);
+        if let Some((key, select)) = focus {
+            // Build the fields now so the first one can take the keyboard.
+            let _ = self.dialog_body(window, cx);
+            if let Some(field) = self.dialog_widgets.control(key) {
+                if select {
+                    field.update(cx, |f, cx| f.edit(EditAction::SelectAll, cx));
+                }
+                let handle = field.read(cx).focus_handle(cx);
+                view.update(cx, |d, _| d.focus_on_open(handle));
+            }
+        }
         cx.notify();
+    }
+
+    /// Applies the open dialog's busy state and footer buttons when they change.
+    fn sync_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.dialog else {
+            return;
+        };
+        let text = self
+            .dialog_widgets
+            .text("dialog:field", cx)
+            .unwrap_or_default();
+        let busy = dialogs::busy(&open.kind);
+        let count = open.view.read(cx).spec.buttons.len();
+        let enabled: Vec<bool> = (0..count)
+            .map(|i| dialogs::button_enabled(&open.kind, i, &text))
+            .collect();
+        let chrome = Some((busy, enabled.clone()));
+        if open.chrome == chrome {
+            return;
+        }
+        let old_busy = open.chrome.as_ref().map(|c| c.0);
+        let view = open.view.clone();
+        view.update(cx, |d, cx| {
+            for (i, on) in enabled.iter().enumerate() {
+                d.set_button_enabled(i, *on, cx);
+            }
+            if old_busy != Some(busy) {
+                d.set_show_close(!busy, window, cx);
+            }
+        });
+        if let Some(open) = &mut self.dialog {
+            open.chrome = chrome;
+        }
     }
 
     fn close_dialog(&mut self, cx: &mut Context<Self>) {
@@ -1305,6 +1490,20 @@ impl Shell {
             }
             self.save_bundle(selected.clone(), name.clone(), cx);
         }
+        if let dialogs::Kind::Secret { editing } = &kind
+            && index == 0
+        {
+            let name = if editing.is_empty() {
+                self.dialog_widgets
+                    .text("dialog:secret_name", cx)
+                    .unwrap_or_default()
+            } else {
+                editing.clone()
+            };
+            if let Some((command, args)) = dialogs::secret(&name, text) {
+                self.request(command, args, cx);
+            }
+        }
         if let Some((command, args)) =
             dialogs::accept(&kind, index, text).or_else(|| dialogs::dismissed(&kind, Some(index)))
         {
@@ -1322,6 +1521,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let ControlEvent::ContextMenu(x, y) = *event {
+            if let Some(field) = self.dialog_widgets.control(key) {
+                self.text_menu(field, point(px(x as f32), px(y as f32)), window, cx);
+            }
+            return;
+        }
         if let Some(control) = key.strip_prefix("files:") {
             return self.files_control(control, event, cx);
         }
@@ -1505,6 +1710,38 @@ impl Shell {
                     .replace("%1", &name)))
                     .child(field)
                     .child(chips)
+            }
+            dialogs::Kind::Secret { editing } => {
+                let t = |s| translate(&locale, "SettingsPage", s).to_owned();
+                let name = self.dialog_widget(
+                    "dialog:secret_name",
+                    Widget::Masked {
+                        text: editing.clone(),
+                        placeholder: t("api token"),
+                        width,
+                        password: false,
+                        read_only: !editing.is_empty(),
+                    },
+                    window,
+                    cx,
+                );
+                let value = self.dialog_widget(
+                    "dialog:field",
+                    Widget::Masked {
+                        text: String::new(),
+                        placeholder: t("Paste it here"),
+                        width,
+                        password: true,
+                        read_only: false,
+                    },
+                    window,
+                    cx,
+                );
+                body.gap(px(8.0))
+                    .child(div().child(t("Name")))
+                    .child(name)
+                    .child(div().child(t("Value")))
+                    .child(value)
             }
             dialogs::Kind::Template => {
                 let wide = width > 520.0;
@@ -2658,7 +2895,24 @@ impl Shell {
                                 16.0,
                                 if paused { "warning" } else { "running" },
                             ))
-                            .child(div().flex_1().truncate().child(text))
+                            .child({
+                                let paused_at = strands
+                                    .first()
+                                    .and_then(|s| s["block_id"].as_str())
+                                    .map(str::to_owned);
+                                div()
+                                    .id("debug-text")
+                                    .flex_1()
+                                    .truncate()
+                                    .child(text)
+                                    .when_some(paused_at, |d, id| {
+                                        d.cursor(CursorStyle::PointingHand).on_click(
+                                            cx.listener(move |shell, _, _, cx| {
+                                                shell.reveal(&id, cx)
+                                            }),
+                                        )
+                                    })
+                            })
                             .children(buttons),
                     )
                     .children(chips)
@@ -2780,9 +3034,14 @@ impl Shell {
         let offset = chrono::Local::now().offset().local_minus_utc() as i64;
         let rows: Vec<AnyElement> = shown
             .iter()
-            .map(|entry| {
+            .enumerate()
+            .map(|(i, entry)| {
                 let error = entry.level == Level::Error;
+                // ActivityPanel's `linked`: an error on a block of this macro.
+                let linked = (error && !entry.block_id.is_empty() && entry.macro_id == macro_id)
+                    .then(|| entry.block_id.clone());
                 div()
+                    .id(("activity-row", i))
                     .w_full()
                     .px(px(8.0))
                     .py(px(3.0))
@@ -2824,6 +3083,12 @@ impl Shell {
                             }))
                             .child(entry.message.clone()),
                     )
+                    .when_some(linked, |d, id| {
+                        d.cursor(CursorStyle::PointingHand)
+                            .hover(|s| s.bg(gpui::rgba(0xff484840)))
+                            .child(frame::icon(&kit, "crosshair", 14.0, "danger"))
+                            .on_click(cx.listener(move |shell, _, _, cx| shell.reveal(&id, cx)))
+                    })
                     .into_any_element()
             })
             .collect();
@@ -3441,6 +3706,7 @@ fn block_label(record: &Value, id: &str, locale: &str) -> String {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_dialog(window, cx);
         self.widgets.begin();
         if !self.settings_page_open()
             && let (Some(canvas), Some(editor)) = (&self.canvas, &self.editor)

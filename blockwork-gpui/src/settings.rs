@@ -1114,7 +1114,7 @@ fn integrations(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
         browser.push(Block::Note(t("Open the extension's menu in your browser, choose Pairing and paste the key. A new key disconnects every browser until it gets the new one.")));
     }
 
-    let secrets = state["secret_names"]
+    let mut secrets: Vec<Block> = state["secret_names"]
         .as_array()
         .into_iter()
         .flatten()
@@ -1125,12 +1125,22 @@ fn integrations(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
             detail: String::new(),
             detail_tone: "textDim",
             mono: false,
-            pieces: vec![ctl(
-                format!("secret_delete:{name}"),
-                Widget::Button(button(t("Delete")).icon("trash-2")),
-            )],
+            pieces: vec![
+                ctl(
+                    format!("secret_change:{name}"),
+                    Widget::Button(button(t("Change")).icon("pencil")),
+                ),
+                ctl(
+                    format!("secret_delete:{name}"),
+                    Widget::Button(button(t("Delete")).icon("trash-2")),
+                ),
+            ],
         })
         .collect();
+    secrets.push(Block::Pieces(vec![ctl(
+        "secret_add",
+        Widget::Button(button(t("Add secret...")).icon("plus")),
+    )]));
     vec![
         Section {
             title: t("Local servers"),
@@ -1384,6 +1394,12 @@ pub fn action(key: &str, input: Input, state: &Value, ui: &Ui) -> Vec<Effect> {
         ("key_copy", Click) => vec![Call("browser_key", json!({}), Reply::CopyKey)],
         ("key_new", Click) => vec![HideKey, Send("new_browser_key", json!({}))],
         ("secret_delete", Click) => vec![Send("delete_secret", json!({"name":arg}))],
+        ("secret_change", Click) => vec![Dialog(crate::dialogs::Kind::Secret {
+            editing: arg.to_owned(),
+        })],
+        ("secret_add", Click) => vec![Dialog(crate::dialogs::Kind::Secret {
+            editing: String::new(),
+        })],
         _ => vec![],
     }
 }

@@ -88,6 +88,14 @@ pub enum Widget {
         placeholder: String,
         width: f64,
     },
+    /// A field with Qt's `readOnly` or `echoMode: TextInput.Password`.
+    Masked {
+        text: String,
+        placeholder: String,
+        width: f64,
+        password: bool,
+        read_only: bool,
+    },
 }
 
 pub fn button(text: impl Into<String>) -> ButtonSpec {
@@ -164,13 +172,34 @@ impl Widget {
                 enabled: true,
                 ..Default::default()
             }),
+            Widget::Masked {
+                text,
+                placeholder,
+                password,
+                read_only,
+                ..
+            } => Control::Field(Field {
+                text,
+                placeholder_text: placeholder,
+                enabled: true,
+                password,
+                read_only,
+                ..Default::default()
+            }),
+        }
+    }
+
+    fn text(&self) -> Option<&String> {
+        match self {
+            Widget::Field { text, .. } | Widget::Masked { text, .. } => Some(text),
+            _ => None,
         }
     }
 
     fn width(&self) -> Option<f64> {
         match self {
             Widget::Combo { width, .. } | Widget::Slider { width, .. } => Some(*width),
-            Widget::Field { width, .. } => Some(*width),
+            Widget::Field { width, .. } | Widget::Masked { width, .. } => Some(*width),
             _ => None,
         }
     }
@@ -221,6 +250,11 @@ impl Widgets {
         self.entries.get(key)?.control.read(cx).text()
     }
 
+    /// The control shown as `key`, for its focus or text menu.
+    pub fn control(&self, key: &str) -> Option<Entity<StitchControl>> {
+        Some(self.entries.get(key)?.control.clone())
+    }
+
     pub fn get<T: 'static>(
         &mut self,
         key: &str,
@@ -251,14 +285,9 @@ impl Widgets {
         if entry.shown.as_ref() != Some(&widget) {
             let spec = widget.spec();
             let width = widget.width();
-            let text = match &widget {
-                Widget::Field { text, .. } => Some(text.clone()),
-                _ => None,
-            };
-            let field_changed = match (&entry.shown, &widget) {
-                (Some(Widget::Field { text: old, .. }), Widget::Field { text: new, .. }) => {
-                    old != new
-                }
+            let text = widget.text().cloned();
+            let field_changed = match (entry.shown.as_ref().and_then(Widget::text), &text) {
+                (Some(old), Some(new)) => old != new,
                 _ => true,
             };
             entry.control.update(cx, |c, cx| {
