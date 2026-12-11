@@ -31,8 +31,11 @@ outline, resize grips, a draggable title bar and window buttons. Secret entry
 and per-target block menus are still missing.
 
 For captures, `BLOCKWORK_GPUI_OPEN` opens something once the macro shows:
-`library`, `community`, `trace`, `import:<path>`, `macro_settings:<tab>` or a
-macro menu action such as `bundle`. `BLOCKWORK_GPUI_TRACE` names a completed
+`library`, `community`, `trace`, `import:<path>`, `macro_settings:<tab>`,
+`onboarding` (the welcome page), `trainer` or `trainer:<project folder>` (the
+detector trainer), `trainer_dialog:<name>` (the trainer with `new_project`,
+`train`, `model_test`, `rename_label` or `remove_training` open, once a project
+is) or a macro menu action such as `bundle`. `BLOCKWORK_GPUI_TRACE` names a completed
 run trace (`{documentId, failures}`) for the activity panel's Run trace tab.
 
 For a smoke run that leaves your macros and settings alone, point `HOME` and
@@ -49,3 +52,12 @@ captures both with Spectacle and compares them with blockstitch's
 and fails below `PARITY_MIN_SSIM` (0.9 by default). `PARITY_MACRO` picks
 another fixture, `PARITY_SETTLE` the seconds to wait before capture, and
 `PARITY_KEEP=1` keeps the temporary state folder.
+
+## Page parity
+
+`parity/pages.sh <out-dir> [dark|light] [scene...]` does the same for the
+welcome page and the detector trainer. Scenes are `onboarding`,
+`trainer-empty`, `trainer-projects`, `trainer-review` and `trainer-approved`.
+`parity/trainer_fixture.py` writes each scene's projects, and
+`parity/drive.py` opens the page through the daemon before the app starts,
+so both apps begin on the same screen.
