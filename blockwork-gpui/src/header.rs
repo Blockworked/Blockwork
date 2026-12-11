@@ -184,7 +184,13 @@ mod tests {
         };
         assert_eq!(
             enabled(macro_menu("", &empty)),
-            ["globals", "new_macro", "template", "inspector", "emergency_stop"]
+            [
+                "globals",
+                "new_macro",
+                "template",
+                "inspector",
+                "emergency_stop"
+            ]
         );
         let open = json!({"current_macro": {"id": "a"}, "breakpoints": ["b"], "can_undo": true});
         assert_eq!(enabled(macro_menu("", &open)).len(), 11);

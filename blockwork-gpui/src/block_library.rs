@@ -1461,7 +1461,13 @@ impl Shell {
             ));
         }
         rows.push(("library:sign_out".to_owned(), item("log-out", "Sign out")));
-        self.open_menu(window.mouse_position(), rows, window, cx);
+        self.open_menu(
+            window.mouse_position(),
+            rows,
+            blockstitch_view::popups::MENU_WIDTH,
+            window,
+            cx,
+        );
     }
 
     /// A row of the library's menus (account, report).
@@ -1587,7 +1593,13 @@ impl Shell {
                     )
                 })
                 .collect();
-                self.open_menu(window.mouse_position(), rows, window, cx);
+                self.open_menu(
+                    window.mouse_position(),
+                    rows,
+                    blockstitch_view::popups::MENU_WIDTH,
+                    window,
+                    cx,
+                );
             }
             (Page::Library, "pack_web", ControlEvent::Clicked) => cx.open_url(s(&pack, "page")),
             (Page::Library, "post_comment", ControlEvent::Clicked) => {

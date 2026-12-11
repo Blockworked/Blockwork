@@ -23,8 +23,8 @@ use crate::app_selector::{Selector, Target};
 use crate::data_dialogs::{
     BUTTON, DataKind, DataName, FIELD, NameKind, Names, RenameSignal, SetValue, names, names_height,
 };
-use crate::launch_options::Options;
 use crate::dialog_controls::PageControls;
+use crate::launch_options::Options;
 use crate::schedule::Picker;
 use crate::{Pending, Shell, dialogs};
 

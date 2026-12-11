@@ -352,8 +352,6 @@ pub fn secret(name: &str, value: &str) -> Option<(&'static str, Value)> {
 pub fn busy(kind: &Kind) -> bool {
     match kind {
         Kind::KwinPlugin { busy, .. } => *busy,
-        // CommunityCatalogDialog's `downloading`: a release is being reviewed.
-        Kind::Community(c) => c.busy && c.selected.is_some(),
         _ => false,
     }
 }
@@ -475,17 +473,6 @@ mod tests {
         };
         assert!(busy(&kwin(true)) && !busy(&kwin(false)));
         assert!(!button_enabled(&kwin(true), 0, ""));
-        let listing = Kind::Community(Community {
-            busy: true,
-            ..Default::default()
-        });
-        assert!(!busy(&listing));
-        let reviewing = Kind::Community(Community {
-            busy: true,
-            selected: Some(json!({})),
-            ..Default::default()
-        });
-        assert!(busy(&reviewing));
     }
 
     #[test]

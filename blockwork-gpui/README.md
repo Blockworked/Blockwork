@@ -37,8 +37,11 @@ outline, resize grips, a draggable title bar and window buttons.
 For captures, `BLOCKWORK_GPUI_OPEN` opens something once the macro shows:
 `library`, `community`, `block_library` (or `block_library:<pack key>` for a
 pack's page), `window_designer` (the macro's first window block), `inspector`,
-`trace`, `import:<path>`, `macro_settings:<tab>` or a macro menu action such
-as `bundle`. The editor's block and data dialogs open with
+`trace`, `import:<path>`, `macro_settings:<tab>`, `onboarding` (the welcome
+page), `trainer` or `trainer:<project folder>` (the detector trainer),
+`trainer_dialog:<name>` (the trainer with `new_project`, `train`,
+`model_test`, `rename_label` or `remove_training` open, once a project is)
+or a macro menu action such as `bundle`. The editor's block and data dialogs open with
 `schedule[:<cron>]`, `app_selector`, `launch_options`, `signals`,
 `rename_signal:<name>`, `variable`, `list`, `dict`, `rename_variable:<name>`,
 `globals`, `signal_picker[:<name>]` or `set_value:<variable>`.
@@ -76,3 +79,10 @@ over `parity/pages/macro.json` in this shell, and the same dialog in Qt
 through blockwork-qt's QML test runner (offscreen, with Plasma's default
 font settings), then compares the dialog's box. `<page>` takes the same
 names as `BLOCKWORK_GPUI_OPEN`. `PARITY_DAEMON` names the daemon binary.
+
+`parity/trainer.sh <out-dir> [dark|light] [scene...]` does the same for the
+welcome page and the detector trainer. Scenes are `onboarding`,
+`trainer-empty`, `trainer-projects`, `trainer-review` and `trainer-approved`.
+`parity/trainer_fixture.py` writes each scene's projects, and
+`parity/drive.py` opens the page through the daemon before the app starts,
+so both apps begin on the same screen.

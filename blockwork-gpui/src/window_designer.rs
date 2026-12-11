@@ -888,7 +888,13 @@ impl Shell {
                 item("trash", "Remove", true, true),
             ),
         ];
-        self.open_menu(window.mouse_position(), rows, window, cx);
+        self.open_menu(
+            window.mouse_position(),
+            rows,
+            blockstitch_view::popups::MENU_WIDTH,
+            window,
+            cx,
+        );
     }
 
     /// A row of the actions menu.

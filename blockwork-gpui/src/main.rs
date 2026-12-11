@@ -15,10 +15,14 @@ mod inspector;
 mod launch_options;
 mod library;
 mod macro_settings;
+mod onboarding;
 mod page_controls;
 mod pages;
 mod schedule;
 mod settings;
+mod trainer;
+mod trainer_dialogs;
+mod trainer_page;
 mod widgets;
 mod window_designer;
 
@@ -171,6 +175,8 @@ struct Shell {
     /// Where anchored buttons were last painted, by key.
     anchors: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
     moving: Rc<Cell<bool>>,
+    /// The detector trainer page, while it shows.
+    trainer: Option<trainer_page::Page>,
     _editor_observer: Option<Subscription>,
     _activation: Subscription,
 }
@@ -290,6 +296,7 @@ impl Shell {
             moving: Rc::default(),
             recording_target: Rc::default(),
             text_field: None,
+            trainer: None,
             _editor_observer: None,
             _activation: activation,
         }
@@ -408,7 +415,9 @@ impl Shell {
                 self.apply_marks(cx);
             }
             Event::Reply(reply) => {
-                if self.page_reply(&reply, cx) {
+                if self.page_reply(&reply, cx)
+                    || self.trainer_reply(&reply.key, reply.data.clone(), reply.error.clone(), cx)
+                {
                     return;
                 }
                 if self
@@ -1125,6 +1134,9 @@ impl Shell {
             return;
         }
         let current = self.record["id"].as_str().unwrap_or_default().to_owned();
+        if let Some(action) = action.strip_prefix("trainer:") {
+            return self.trainer_menu(action, window, cx);
+        }
         let (action, id) = action.split_once(':').unwrap_or((action, &current));
         let id = id.to_owned();
         let name = self.library_name(&id);
@@ -1186,11 +1198,22 @@ impl Shell {
     }
 
     /// Opens what `BLOCKWORK_GPUI_OPEN` names: `library`, `community`, `trace`,
-    /// `import:<path>`, `macro_settings:<tab>` or a macro menu action.
+    /// `import:<path>`, `macro_settings:<tab>`, `onboarding`, `trainer[:<project>]`,
+    /// `trainer_dialog:<name>` or a macro menu action.
     fn startup(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action.split_once(':') {
             _ if action == "library" => self.library = Some(library::Ui::default()),
             _ if self.page_startup(action, window, cx) => {}
+            _ if action == "onboarding" => {
+                self.request("set_onboarding_done", json!({"done": false}), cx)
+            }
+            _ if action == "trainer" || action.starts_with("trainer_dialog:") => {
+                self.request("open_detector_trainer", json!({}), cx)
+            }
+            Some(("trainer", path)) => {
+                self.request("open_detector_trainer", json!({}), cx);
+                self.request("detector_open_project", json!({"path": path}), cx);
+            }
             _ if action == "trace" => {
                 self.activity.expanded = true;
                 self.activity.trace = true;
@@ -3739,6 +3762,7 @@ fn block_label(record: &Value, id: &str, locale: &str) -> String {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_dialog(window, cx);
+        self.sync_trainer(window, cx);
         self.widgets.begin();
         if !self.settings_page_open()
             && let (Some(canvas), Some(editor)) = (&self.canvas, &self.editor)
@@ -3773,6 +3797,10 @@ impl Render for Shell {
                             .unwrap_or_else(|| self.tr("Main", "Starting Blockwork...")),
                     ),
             )
+        } else if onboarding::shown(&self.state_json) {
+            self.onboarding_page(window, cx)
+        } else if trainer_page::open(&self.state_json) {
+            self.trainer_page(window, cx)
         } else if self.settings_page_open() {
             self.settings_page(window, cx)
         } else {
