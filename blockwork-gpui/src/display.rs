@@ -99,7 +99,7 @@ impl Labels<'_> {
     }
 
     /// `Schedules.clock`.
-    fn clock(&self, hour: u32, minute: u32) -> String {
+    pub fn clock(&self, hour: u32, minute: u32) -> String {
         let h = hour % 24;
         if !self.clock_12h {
             return format!("{h:02}:{minute:02}");
@@ -346,7 +346,7 @@ fn field(text: &str, min: u32, max: u32, names: &[&str]) -> Option<Vec<u32>> {
 }
 
 /// `Schedules.parseTime`: "09:30", "9", "9:30 pm" as 24-hour (hour, minute).
-fn parse_time(text: &str) -> Option<(u32, u32)> {
+pub fn parse_time(text: &str) -> Option<(u32, u32)> {
     let mut t = text.trim().to_lowercase();
     let mut pm = None;
     for (suffix, is_pm) in [("a.m.", false), ("p.m.", true), ("am", false), ("pm", true)] {

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use blockstitch_gpui::controls::{ControlEvent, Kit, StitchControl};
-use blockstitch_view::controls::{Button, Combo, Control, Field, Slider, Switch};
+use blockstitch_view::controls::{Button, Check, Combo, Control, Field, Slider, Switch};
 use gpui::{AnyElement, Context, Entity, Subscription, Window, prelude::*};
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -65,6 +65,10 @@ pub enum Widget {
         checked: bool,
         enabled: bool,
     },
+    Check {
+        text: String,
+        checked: bool,
+    },
     Combo {
         labels: Vec<String>,
         current: usize,
@@ -118,6 +122,12 @@ impl Widget {
                 name,
                 checked,
                 enabled,
+                ..Default::default()
+            }),
+            Widget::Check { text, checked } => Control::Check(Check {
+                text,
+                checked,
+                enabled: true,
                 ..Default::default()
             }),
             Widget::Combo {

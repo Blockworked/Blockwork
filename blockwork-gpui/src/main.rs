@@ -5,6 +5,7 @@ mod editor;
 mod frame;
 mod header;
 mod library;
+mod macro_settings;
 mod settings;
 mod widgets;
 
@@ -114,6 +115,8 @@ struct Shell {
     record: Value,
     /// Installed apps, for app pick labels; asked for once a block names one.
     apps: Option<Vec<AppEntryDto>>,
+    /// `BLOCKWORK_GPUI_OPEN`: a menu action to run once a macro opens, for captures.
+    startup_action: Option<String>,
     /// What catalog rows' `state:` conditions read.
     condition_state: Rc<RefCell<Value>>,
     /// Macros with a strand running, from the daemon's trace.
@@ -226,6 +229,7 @@ impl Shell {
             canvas_events: None,
             record: Value::Null,
             apps: None,
+            startup_action: std::env::var("BLOCKWORK_GPUI_OPEN").ok(),
             condition_state: Rc::default(),
             running: vec![],
             marks: Value::Null,
@@ -579,6 +583,9 @@ impl Shell {
         self.state = Some(state);
         if rebuilt || breakpoints_changed {
             self.apply_marks(cx);
+        }
+        if rebuilt && let Some(action) = self.startup_action.take() {
+            self.startup(&action, window, cx);
         }
     }
 
@@ -949,6 +956,9 @@ impl Shell {
         match action {
             "new_macro" => self.open_dialog(dialogs::Kind::NewMacro, window, cx),
             "template" => self.open_dialog(dialogs::Kind::Template, window, cx),
+            "macro_settings" => {
+                self.open_dialog(dialogs::Kind::MacroSettings { tab: 0 }, window, cx)
+            }
             "duplicate_macro" => {
                 self.library = None;
                 self.request("duplicate_macro", json!({"id": id}), cx)
@@ -988,6 +998,19 @@ impl Shell {
                 self.request(action, json!({}), cx)
             }
             _ => {}
+        }
+    }
+
+    /// Opens what `BLOCKWORK_GPUI_OPEN` names: `library`, `macro_settings:<tab>`
+    /// or a macro menu action.
+    fn startup(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match action.split_once(':') {
+            _ if action == "library" => self.library = Some(library::Ui::default()),
+            Some(("macro_settings", tab)) => {
+                let tab = tab.parse().unwrap_or(0);
+                self.open_dialog(dialogs::Kind::MacroSettings { tab }, window, cx)
+            }
+            _ => self.menu_action(action, window, cx),
         }
     }
 
@@ -1207,6 +1230,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(control) = key.strip_prefix("ms:") {
+            return self.macro_settings_control(control, event, cx);
+        }
         let on =
             |command: &'static str, field: &str, value: bool| (command, json!({ field: value }));
         let send = match (key, event) {
@@ -1432,12 +1458,17 @@ impl Shell {
                     );
                 }
                 body.child(
+                    // min_h_0 lets the flex item shrink below its cards and scroll.
                     div()
                         .id("templates")
-                        .size_full()
+                        .flex_1()
+                        .min_h_0()
                         .overflow_y_scroll()
                         .child(grid),
                 )
+            }
+            dialogs::Kind::MacroSettings { tab } => {
+                self.macro_settings_body(body, tab, width, window, cx)
             }
             dialogs::Kind::Language { .. }
             | dialogs::Kind::Diagnostics { .. }

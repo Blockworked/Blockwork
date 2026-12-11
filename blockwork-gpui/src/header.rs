@@ -48,14 +48,20 @@ fn danger(mut r: Row) -> Row {
 }
 
 /// The macro actions menu. Entries for pages and windows that come in G7
-/// (macro settings, detector trainer, signals, globals, inspector, export as
-/// runnable) stay out.
+/// (detector trainer, signals, globals, inspector, export as runnable) stay out.
 pub fn macro_menu(locale: &str, state: &Value) -> Vec<Row> {
     let has_macro = !state["current_macro"].is_null();
     let breakpoints = state["breakpoints"]
         .as_array()
         .is_some_and(|b| !b.is_empty());
     vec![
+        row(
+            locale,
+            "macro_settings",
+            "sliders",
+            "Macro settings",
+            has_macro,
+        ),
         row(locale, "new_macro", "plus", "New macro", true),
         row(locale, "template", "sparkles", "New from template...", true),
         row(
@@ -178,11 +184,11 @@ mod tests {
             ["new_macro", "template", "emergency_stop"]
         );
         let open = json!({"current_macro": {"id": "a"}, "breakpoints": ["b"], "can_undo": true});
-        assert_eq!(enabled(macro_menu("", &open)).len(), 7);
+        assert_eq!(enabled(macro_menu("", &open)).len(), 8);
         assert_eq!(enabled(edit_menu("", &open)), ["undo", "save_macro"]);
         let rows = macro_menu("", &open);
         assert!(rows.iter().filter(|r| r.item.danger).count() == 2);
-        assert_eq!(rows[0].item.text, "New macro");
+        assert_eq!(rows[0].item.text, "Macro settings");
     }
 
     #[test]

@@ -21,6 +21,10 @@ pub enum Kind {
     },
     Template,
     RecordingSettings,
+    /// The open macro's settings, on tab 0 General, 1 Triggers or 2 Permissions.
+    MacroSettings {
+        tab: usize,
+    },
     /// Settings' language list; `selected` is the row picked so far.
     Language {
         selected: String,
@@ -136,6 +140,13 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
             recording_height(state),
             vec![(app("Close"), false)],
         ),
+        // 660 px tall at most, less the frame.
+        Kind::MacroSettings { .. } => (
+            tr(locale, "EditorPage", "Macro settings"),
+            560.0,
+            (660.0f64.min(wh - 32.0) - 58.0 - 4.0 - 6.0 - 64.0).max(0.0),
+            vec![(app("Close"), false)],
+        ),
         // 620 px tall at most, less the frame.
         Kind::Language { .. } => (
             tr(locale, "SettingsPage", "Choose language"),
@@ -224,6 +235,7 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
         Kind::Language { selected } => Some(("set_language", json!({"language": selected}))),
         Kind::Template
         | Kind::RecordingSettings
+        | Kind::MacroSettings { .. }
         | Kind::Diagnostics { .. }
         | Kind::KwinPlugin { .. } => None,
     }
