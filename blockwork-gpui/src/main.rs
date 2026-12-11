@@ -7,6 +7,7 @@ mod frame;
 mod header;
 mod library;
 mod macro_settings;
+mod onboarding;
 mod settings;
 mod widgets;
 
@@ -1033,11 +1034,14 @@ impl Shell {
     }
 
     /// Opens what `BLOCKWORK_GPUI_OPEN` names: `library`, `community`, `trace`,
-    /// `import:<path>`, `macro_settings:<tab>` or a macro menu action.
+    /// `import:<path>`, `macro_settings:<tab>`, `onboarding` or a macro menu action.
     fn startup(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action.split_once(':') {
             _ if action == "library" => self.library = Some(library::Ui::default()),
             _ if action == "community" => self.open_community(window, cx),
+            _ if action == "onboarding" => {
+                self.request("set_onboarding_done", json!({"done": false}), cx)
+            }
             _ if action == "trace" => {
                 self.activity.expanded = true;
                 self.activity.trace = true;
@@ -3475,6 +3479,8 @@ impl Render for Shell {
                             .unwrap_or_else(|| self.tr("Main", "Starting Blockwork...")),
                     ),
             )
+        } else if onboarding::shown(&self.state_json) {
+            self.onboarding_page(window, cx)
         } else if self.settings_page_open() {
             self.settings_page(window, cx)
         } else {
