@@ -35,8 +35,6 @@ pub enum Request {
         instruction: Value,
     },
     /// pickScreenPoint and pickScreenRegion: a screen reporter's arguments.
-    /// Not reachable yet: blockstitch-gpui has no value pick buttons.
-    #[allow(dead_code)]
     Value {
         location: Value,
         value: Value,

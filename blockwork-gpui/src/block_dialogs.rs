@@ -66,6 +66,8 @@ pub struct Ui {
     pub apps_generation: u64,
     /// The window's size, for the dialog's frame.
     pub window_size: (f64, f64),
+    /// A time slot's popup, while it shows.
+    pub time: Option<crate::time_picker::SlotTime>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -104,6 +106,8 @@ pub fn opens(action: &str) -> bool {
     matches!(
         name,
         "schedule"
+            | "time"
+            | "date_time"
             | "app_selector"
             | "launch_options"
             | "signals"
@@ -457,6 +461,7 @@ impl Shell {
         };
         match page {
             "sched" => self.schedule_control(control, event, cx),
+            "time" => self.time_control(control, event, cx),
             "apps" => self.apps_control(control, event, cx),
             "launch" => self.launch_control(control, event, cx),
             _ => self.data_control(page, control, event, window, cx),
@@ -553,6 +558,17 @@ impl Shell {
             })
         };
         let d = match name {
+            // A slot's popup, for captures: it writes nowhere.
+            "time" | "date_time" => {
+                return self.open_slot_time(
+                    Value::Null,
+                    arg,
+                    name == "date_time",
+                    (240.0, 160.0, 90.0, 24.0),
+                    window,
+                    cx,
+                );
+            }
             "schedule" => {
                 let (strand, path, ins) = first_block(&record, "WhenCron")
                     .unwrap_or_else(|| (String::new(), json!([]), Value::Null));
@@ -607,7 +623,9 @@ impl Shell {
             &editor,
             window,
             |shell, _, event: &CanvasEvent, window, cx| {
-                if let CanvasEvent::PieceActionRequested { action, at } = event {
+                if let CanvasEvent::PickRequested(request) = event {
+                    shell.pick_slot(request, window, cx);
+                } else if let CanvasEvent::PieceActionRequested { action, at } = event {
                     let path = serde_json::to_value(&at.path).unwrap_or_default();
                     let id = at.instruction["id"].as_str().unwrap_or_default().to_owned();
                     let current = crate::editor::find_instruction(&shell.record["strands"], &id)

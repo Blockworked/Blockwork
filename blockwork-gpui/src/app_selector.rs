@@ -28,8 +28,7 @@ pub enum Target {
         id: String,
     },
     /// A value slot naming an app by what its windows report ("window") or
-    /// its running program ("process"). The canvas has no pick event for slots yet.
-    #[allow(dead_code)]
+    /// its running program ("process").
     Slot { location: Value, kind: String },
 }
 

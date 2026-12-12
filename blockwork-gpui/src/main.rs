@@ -36,6 +36,8 @@ mod schedule;
 mod screen_overlay;
 mod screen_picker;
 mod settings;
+mod slot_picks;
+mod time_picker;
 mod trainer;
 mod trainer_dialogs;
 mod trainer_page;
@@ -3879,6 +3881,7 @@ impl Render for Shell {
             .children(self.dialog.as_ref().map(|d| d.view.clone()))
             .children(pages)
             .children(self.menu.as_ref().map(|m| m.view.clone()))
+            .children(self.slot_time_popup(window, cx))
             .into_any_element();
         frame::frame(page, &kit, window)
     }

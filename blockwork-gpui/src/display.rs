@@ -383,7 +383,7 @@ pub fn parse_time(text: &str) -> Option<(u32, u32)> {
 }
 
 /// `Schedules.parseDateTime`.
-fn parse_date_time(text: &str) -> Option<(u32, u32, u32, u32, u32)> {
+pub fn parse_date_time(text: &str) -> Option<(u32, u32, u32, u32, u32)> {
     let text = text.trim();
     let (date, time) = match text.split_once([' ', 'T']) {
         Some((date, time)) => (date, Some(time)),

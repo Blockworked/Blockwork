@@ -102,6 +102,8 @@ pub struct Names {
     pub kind: NameKind,
     /// Where a chosen name goes: `put_value`'s location, or nowhere.
     pub location: Option<Value>,
+    /// A signal block whose name (or expression switch) a choice sets.
+    pub block: Option<SignalBlock>,
     pub selected: String,
     pub query: String,
     pub creating: bool,
@@ -115,6 +117,7 @@ impl Names {
         Names {
             kind,
             location: None,
+            block: None,
             selected: selected.into(),
             query: String::new(),
             creating: false,
@@ -177,6 +180,30 @@ impl Names {
             "put_value",
             json!({"location": location, "value": {"kind": "Text", "value": name}}),
         ))
+    }
+}
+
+/// The signal block `pickSignal` was asked from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SignalBlock {
+    pub macro_id: String,
+    pub strand: String,
+    pub path: Value,
+    pub id: String,
+}
+
+impl SignalBlock {
+    /// EditorPage's `pickSignal` choice: an expression, or a plain name.
+    pub fn edit(&self, current: &Value, name: &str, expression: bool) -> (&'static str, Value) {
+        let mut updated = current.clone();
+        updated["expression"] = expression.into();
+        if !expression {
+            updated["name"] = json!({"kind": "Text", "value": name});
+        }
+        (
+            "edit_instruction",
+            json!({"strandId": self.strand, "path": self.path, "instruction": updated}),
+        )
     }
 }
 
@@ -277,7 +304,7 @@ impl Shell {
                 if let Some(BlockDialog::Names(d)) = self.block_dialog().cloned() {
                     let matches = d.matches(&names(d.kind, &self.state_json));
                     if let [only] = matches.as_slice() {
-                        self.use_name(only.clone(), cx);
+                        self.use_name(only.clone(), false, cx);
                     }
                 }
             }
@@ -299,22 +326,33 @@ impl Shell {
                 self.refresh_block_dialog(cx);
             }
             ("names", "expression", ControlEvent::Clicked) => {
-                // Only signal pickers on a block offer an expression; none reach here yet.
-                self.close_dialog(cx);
+                let selected = match self.block_dialog() {
+                    Some(BlockDialog::Names(d)) => d.selected.clone(),
+                    _ => String::new(),
+                };
+                self.use_name(selected, true, cx);
             }
             ("names", "cancel", ControlEvent::Clicked) => self.close_dialog(cx),
             ("names", _, ControlEvent::Clicked) => {
                 if let Some(name) = control.strip_prefix("use:") {
-                    self.use_name(name.to_owned(), cx);
+                    self.use_name(name.to_owned(), false, cx);
                 }
             }
             _ => {}
         }
     }
 
-    fn use_name(&mut self, name: String, cx: &mut Context<Self>) {
+    fn use_name(&mut self, name: String, expression: bool, cx: &mut Context<Self>) {
         let used = match self.block_dialog() {
-            Some(BlockDialog::Names(d)) => d.used(&name),
+            Some(BlockDialog::Names(d)) => match &d.block {
+                // The block as it is now, in the same macro.
+                Some(b) => (self.record["id"] == b.macro_id)
+                    .then(|| crate::editor::find_instruction(&self.record["strands"], &b.id))
+                    .flatten()
+                    .map(|current| b.edit(current, &name, expression)),
+                None if expression => None,
+                None => d.used(&name),
+            },
             _ => None,
         };
         self.close_dialog(cx);
@@ -382,15 +420,16 @@ impl Shell {
                     d.busy = false;
                     d.error = error;
                 }
-                None if d.kind == NameKind::Signal && d.location.is_none() => self
-                    .replace_block_dialog(
+                None if d.kind == NameKind::Signal && d.location.is_none() && d.block.is_none() => {
+                    self.replace_block_dialog(
                         BlockDialog::Signals {
                             error: String::new(),
                         },
                         window,
                         cx,
-                    ),
-                None => self.use_name(name, cx),
+                    )
+                }
+                None => self.use_name(name, false, cx),
             },
             (Wait::SetValue(target), Some(BlockDialog::SetValue(d))) => match error {
                 Some(error) if d.target == target => d.error = error,
@@ -752,7 +791,7 @@ impl Shell {
                                 s.child(crate::frame::icon(&kit, "check", 14.0, "accent"))
                             })
                             .on_click(cx.listener(move |shell, _, _, cx| {
-                                shell.use_name(chosen.clone(), cx)
+                                shell.use_name(chosen.clone(), false, cx)
                             })),
                     );
                 }

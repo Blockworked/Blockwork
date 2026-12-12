@@ -14,7 +14,6 @@ use crate::Shell;
 use crate::block_dialogs::{BlockDialog, label, line};
 use crate::dialog_controls::button;
 use crate::display::{Cron, Labels, range_of, step_of};
-use crate::frame;
 
 pub const MINUTE_STEPS: [u32; 11] = [1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30];
 pub const HOUR_STEPS: [u32; 7] = [1, 2, 3, 4, 6, 8, 12];
@@ -39,12 +38,7 @@ pub const MODES: [(Mode, &str); 4] = [
     (Mode::Custom, "Custom"),
 ];
 
-/// The open time picker: the hour and minute shown so far.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Clock {
-    pub hour: u32,
-    pub minute: u32,
-}
+pub use crate::time_picker::Clock;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picker {
@@ -346,7 +340,7 @@ impl Shell {
     }
 
     /// Changes the open schedule picker, then its frame follows.
-    fn edit_picker(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Picker)) {
+    pub(crate) fn edit_picker(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Picker)) {
         if let Some(p) = self.picker_mut() {
             f(p);
         }
@@ -389,6 +383,7 @@ impl Shell {
                 p.clock = Some(Clock {
                     hour: p.hour,
                     minute: p.minute,
+                    date: None,
                 })
             }),
             ("days_all", ControlEvent::Clicked) => self.edit_picker(cx, |p| p.days = [true; 7]),
@@ -402,6 +397,7 @@ impl Shell {
                     p.clock = Some(Clock {
                         hour: n.hour(),
                         minute: n.minute(),
+                        date: None,
                     })
                 })
             }
@@ -809,229 +805,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let kit = self.kit.clone();
-        let locale = self.locale().to_owned();
-        let t = |s: &str| blockwork_client::i18n::translate(&locale, "TimePicker", s).to_owned();
-        let now_b = self.block_control_widget(
-            "bd:sched:clock_now",
-            Control::Button(Button {
-                flat: true,
-                implicit_height: Some(32.0),
-                ..button(t("Now"), "")
-            }),
-            None,
-            window,
-            cx,
-        );
-        let cancel = self.block_control_widget(
-            "bd:sched:clock_cancel",
-            Control::Button(Button {
-                implicit_height: Some(32.0),
-                ..button(t("Cancel"), "")
-            }),
-            None,
-            window,
-            cx,
-        );
-        let set_b = self.block_control_widget(
-            "bd:sched:clock_set",
-            Control::Button(Button {
-                primary: true,
-                implicit_height: Some(32.0),
-                ..button(t("Set"), "")
-            }),
-            None,
-            window,
-            cx,
-        );
-        let twelve = self.labels().clock_12h;
         let at: Option<Bounds<Pixels>> = self.block.anchor.get();
-        let pad = |n: u32| format!("{n:02}");
-        let hour_label = |h: u32| {
-            if twelve {
-                (if h % 12 == 0 { 12 } else { h % 12 }).to_string()
-            } else {
-                pad(h)
-            }
-        };
-        let set = move |c: Clock| {
-            move |shell: &mut Shell,
-                  _: &gpui::ClickEvent,
-                  _: &mut Window,
-                  cx: &mut Context<Shell>| {
-                shell.edit_picker(cx, |p| p.clock = Some(c))
-            }
-        };
-        let nudge = |id: &'static str, icon: &str, c: Clock| {
-            div()
-                .id(id)
-                .w(px(64.0))
-                .h(px(22.0))
-                .rounded(px(5.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor(CursorStyle::PointingHand)
-                .hover(|s| s.bg(kit.c("hover")))
-                .child(frame::icon(&kit, icon, 16.0, "textDim"))
-                .on_click(cx.listener(set(c)))
-        };
-        let part = |text: String| {
-            div()
-                .w(px(64.0))
-                .h(px(52.0))
-                .rounded(px(8.0))
-                .border_1()
-                .bg(kit.c("field"))
-                .border_color(kit.c("border"))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(label(&kit, text, 30.0, 600, "text"))
-        };
-        let step = |c: Clock, hour: bool, by: i32| {
-            let mut c = c;
-            if hour {
-                c.hour = ((c.hour as i32 + by).rem_euclid(24)) as u32;
-            } else {
-                c.minute = ((c.minute as i32 + by).rem_euclid(60)) as u32;
-            }
-            c
-        };
-        let column = |hour: bool, text: String| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .child(nudge(
-                    if hour { "hour_up" } else { "minute_up" },
-                    "chevron-up",
-                    step(clock, hour, 1),
-                ))
-                .child(part(text))
-                .child(nudge(
-                    if hour { "hour_down" } else { "minute_down" },
-                    "chevron-down",
-                    step(clock, hour, -1),
-                ))
-        };
-        let dots = div()
-            .w(px(6.0))
-            .flex()
-            .flex_col()
-            .gap(px(12.0))
-            .child(div().size(px(6.0)).rounded_full().bg(kit.c("textDim")))
-            .child(div().size(px(6.0)).rounded_full().bg(kit.c("textDim")));
-        let mut header = div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(px(10.0))
-            .child(column(true, hour_label(clock.hour)))
-            .child(dots)
-            .child(column(false, pad(clock.minute)));
-        if twelve {
-            let mut meridiem = div().flex().flex_col().gap(px(4.0));
-            for (i, text) in ["AM", "PM"].into_iter().enumerate() {
-                let on = (clock.hour >= 12) == (i == 1);
-                let flipped = Clock {
-                    hour: (clock.hour + 12) % 24,
-                    ..clock
-                };
-                meridiem = meridiem.child(
-                    div()
-                        .id(("meridiem", i))
-                        .w(px(50.0))
-                        .h(px(30.0))
-                        .rounded(px(6.0))
-                        .border_1()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor(CursorStyle::PointingHand)
-                        .bg(kit.c(if on { "accent" } else { "field" }))
-                        .border_color(kit.c(if on { "accentHover" } else { "border" }))
-                        .child(label(
-                            &kit,
-                            text.into(),
-                            13.0,
-                            if on { 600 } else { 400 },
-                            if on { "#ffffff" } else { "text" },
-                        ))
-                        .when(!on, |d| d.on_click(cx.listener(set(flipped)))),
-                );
-            }
-            header = header.child(meridiem);
-        }
-        let grid = |values: Vec<u32>, labels: Vec<String>, current: u32, hour: bool| {
-            let mut g = div().w(px(248.0)).flex().flex_wrap().gap(px(4.0));
-            for (i, (v, text)) in values.into_iter().zip(labels).enumerate() {
-                let chosen = v == current;
-                let c = if hour {
-                    Clock { hour: v, ..clock }
-                } else {
-                    Clock { minute: v, ..clock }
-                };
-                g = g.child(
-                    div()
-                        .id((if hour { "hour" } else { "minute" }, i))
-                        .w(px(38.0))
-                        .h(px(30.0))
-                        .rounded(px(6.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor(CursorStyle::PointingHand)
-                        .bg(kit.c(if chosen { "accent" } else { "field" }))
-                        .when(!chosen, |d| d.hover(|s| s.bg(kit.c("hover"))))
-                        .child(label(
-                            &kit,
-                            text,
-                            13.0,
-                            if chosen { 600 } else { 400 },
-                            if chosen { "#ffffff" } else { "text" },
-                        ))
-                        .on_click(cx.listener(set(c))),
-                );
-            }
-            g
-        };
-        let hours: Vec<u32> = if twelve {
-            (0..12)
-                .map(|i| i + if clock.hour >= 12 { 12 } else { 0 })
-                .collect()
-        } else {
-            (0..24).collect()
-        };
-        let hour_labels = hours.iter().map(|h| hour_label(*h)).collect();
-        let minutes: Vec<u32> = (0..12).map(|i| i * 5).collect();
-        let minute_labels = minutes.iter().map(|m| pad(*m)).collect();
-        let small = |text: String| label(&kit, text, 11.0, 500, "textDim");
-        let panel = div()
-            .id("clock")
-            .occlude()
-            .p(px(14.0))
-            .rounded(px(10.0))
-            .border_1()
-            .bg(kit.c("panelRaised"))
-            .border_color(kit.c("border"))
-            .flex()
-            .flex_col()
-            .gap(px(12.0))
-            .child(header)
-            .child(small(t("Hour")))
-            .child(grid(hours, hour_labels, clock.hour, true))
-            .child(small(t("Minute")))
-            .child(grid(minutes, minute_labels, clock.minute, false))
-            .child(
-                div()
-                    .flex()
-                    .gap(px(8.0))
-                    .child(now_b)
-                    .child(div().flex_1())
-                    .child(cancel)
-                    .child(set_b),
-            );
+        let panel = self.clock_panel(clock, crate::time_picker::Owner::Schedule, window, cx);
         let origin = at.map_or(point(px(0.0), px(0.0)), |b| {
             point(b.origin.x, b.origin.y + b.size.height + px(6.0))
         });
