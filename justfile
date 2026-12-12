@@ -160,6 +160,20 @@ uninstall:
     sudo rm -rf {{LIBDIR}}
     sudo rm -f /usr/bin/blockwork /usr/bin/blockwork-agent /usr/share/applications/blockwork.desktop /usr/share/icons/hicolor/256x256/apps/blockwork.png
 
+# Experimental GPUI frontend: a release build installed beside the Qt app.
+[linux]
+gpui-build:
+    cargo build --release --locked -p blockwork-daemon
+    cd blockwork-gpui && cargo build --release --locked
+
+[linux]
+gpui-install: gpui-build
+    sudo packaging/linux/install-gpui.sh "" /usr
+
+[linux]
+gpui-uninstall:
+    sudo rm -f {{LIBDIR}}/blockwork-gpui /usr/bin/blockwork-gpui /usr/share/applications/com.blockworked.Blockwork.GPUI.desktop
+
 [windows]
 install: build
     pwsh -NoProfile -File scripts/install-windows.ps1 -ReleaseDirectory target/release -SkipBuild

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Blockwork GPUI preview
+Comment=Try the experimental Blockwork frontend
+Exec=blockwork-gpui
+Terminal=false
+Type=Application
+Icon=blockwork
+Categories=Utility;
+Keywords=Macro;Manager;
+StartupWMClass=com.blockworked.Blockwork.GPUI
