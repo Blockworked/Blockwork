@@ -1472,6 +1472,7 @@ impl Shell {
         let spec = dialogs::spec(&kind, self.locale(), &self.state_json, size);
         self.dialog_widgets = Widgets::new(self.kit.clone());
         self.dialog_query.clear();
+        self.settings.language_focus = None;
         if matches!(kind, dialogs::Kind::Diagnostics { .. }) {
             let key = self.send("input_diagnostics", json!({}), None, cx);
             self.pending.insert(key, Pending::Diagnostics);
@@ -2087,17 +2088,54 @@ impl Shell {
                     cx,
                 );
                 let wide = width - 2.0 >= 360.0;
+                let rows = dialogs::languages(&locale, &self.dialog_query);
+                // The list takes the keyboard on open, at the chosen row.
+                let focus = match &self.settings.language_focus {
+                    Some(f) => f.clone(),
+                    None => {
+                        let f = cx.focus_handle();
+                        window.focus(&f, cx);
+                        let at = rows.iter().position(|r| r.id == selected).unwrap_or(0);
+                        self.settings.language_scroll.scroll_to_item(at);
+                        self.settings.language_focus = Some(f.clone());
+                        f
+                    }
+                };
+                let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
                 let mut list = div()
                     .id("languages")
+                    .track_focus(&focus)
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.settings.language_scroll)
                     .flex()
-                    .flex_col();
-                for (i, row) in dialogs::languages(&locale, &self.dialog_query)
-                    .into_iter()
-                    .enumerate()
-                {
+                    .flex_col()
+                    .on_key_down(cx.listener(move |shell, event: &KeyDownEvent, window, cx| {
+                        let by: i64 = match event.keystroke.key.as_str() {
+                            "up" => -1,
+                            "down" => 1,
+                            "enter" => {
+                                let text = String::new();
+                                shell.finish_dialog(0, &text, window, cx);
+                                cx.stop_propagation();
+                                return;
+                            }
+                            _ => return,
+                        };
+                        if let Some(dialogs::Kind::Language { selected }) =
+                            shell.dialog.as_mut().map(|d| &mut d.kind)
+                            && !ids.is_empty()
+                        {
+                            let at = ids.iter().position(|id| id == selected).unwrap_or(0) as i64;
+                            let next = (at + by).clamp(0, ids.len() as i64 - 1) as usize;
+                            *selected = ids[next].clone();
+                            shell.settings.language_scroll.scroll_to_item(next);
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }));
+                for (i, row) in rows.into_iter().enumerate() {
                     let on = row.id == selected;
                     let id = row.id.clone();
                     list = list.child(
