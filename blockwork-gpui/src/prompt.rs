@@ -389,6 +389,9 @@ impl PromptView {
         let focus = cx.focus_handle();
         if kind != "tooltip" {
             window.focus(&focus, cx);
+        }
+        // Layer-shell boxes take the keyboard on their own; activating one is an error.
+        if !matches!(kind.as_str(), "tooltip" | "menu") {
             window.activate_window();
         }
         let tooltip_ms = request.duration_ms.unwrap_or(3000.0).max(0.0);

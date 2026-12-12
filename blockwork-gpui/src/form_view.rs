@@ -423,11 +423,8 @@ impl FormView {
         let pressed = self.slider_drag.as_deref() == Some(k);
         let bounds = self.slider_bounds.clone();
         let key = k.to_owned();
-        let groove = if kit.dark {
-            gpui::rgb(0x2c2c2c)
-        } else {
-            gpui::rgb(0xcacaca)
-        };
+        // Qt's fallback `midlight`, the same in both themes.
+        let groove = gpui::rgb(0x2c2c2c);
         div()
             .relative()
             .w(px(w as f32))
