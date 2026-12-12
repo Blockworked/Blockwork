@@ -8,7 +8,7 @@
 #   PLATFORM_APP      gpui (default), qt, or a program path
 #   PLATFORM_SCALE    output scale, e.g. 1.25 or 1.5 (default 1)
 #   PLATFORM_OUTPUTS  number of outputs, side by side (default 1)
-#   PLATFORM_SIZE     each output's size in device pixels (default 1600x1100)
+#   PLATFORM_SIZE     each output's mode in device pixels (default 1600x1100)
 #   PLATFORM_LAYOUT   xkb layout, e.g. de or fr (default us)
 #   PLATFORM_OPEN     BLOCKWORK_GPUI_OPEN for the shell
 #   PLATFORM_STEPS    fake-input steps (screen pixels) before the second shot
@@ -73,6 +73,11 @@ spectacle --background --nonotify --fullscreen --output '$out/$name-after.png' >
 fi
 cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
+# kwin's --scale only enlarges the virtual mode; set the real output scale here.
+for i in \$(seq 0 $((outputs - 1))); do
+    kscreen-doctor "output.Virtual-\$i.scale.$scale" > /dev/null 2>&1 || echo "could not scale Virtual-\$i" >&2
+done
+sleep 1
 $([[ -n $a11y ]] && printf '%s\n' \
     "# No systemd here to activate them: start the a11y bus and registry by hand." \
     "/usr/lib/at-spi-bus-launcher --launch-immediately > /dev/null 2>&1 &" \
@@ -99,7 +104,7 @@ chmod 700 "$state/session"
     unset DISPLAY WAYLAND_DISPLAY
     dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
         --no-kactivities --socket "bwg-$name-$$" --width "${size%x*}" --height "${size#*x}" \
-        --scale "$scale" --output-count "$outputs" --exit-with-session "$state/session" \
+        --output-count "$outputs" --exit-with-session "$state/session" \
         > "$out/$name-kwin.log" 2>&1 || true
 )
 [[ -s $out/$name-before.png ]] || { echo "no screenshot for $name; see $out/$name-kwin.log" >&2; exit 1; }
