@@ -17,8 +17,10 @@ mod library;
 mod macro_settings;
 mod onboarding;
 mod overlay_window;
+mod overlays;
 mod page_controls;
 mod pages;
+mod recording_overlay;
 mod schedule;
 mod settings;
 mod trainer;
@@ -178,6 +180,8 @@ struct Shell {
     moving: Rc<Cell<bool>>,
     /// The detector trainer page, while it shows.
     trainer: Option<trainer_page::Page>,
+    /// The recording overlay and the screen pickers.
+    overlays: overlays::Overlays,
     _editor_observer: Option<Subscription>,
     _activation: Subscription,
 }
@@ -298,6 +302,7 @@ impl Shell {
             recording_target: Rc::default(),
             text_field: None,
             trainer: None,
+            overlays: Default::default(),
             _editor_observer: None,
             _activation: activation,
         }
@@ -1205,6 +1210,7 @@ impl Shell {
         match action.split_once(':') {
             _ if action == "library" => self.library = Some(library::Ui::default()),
             _ if self.page_startup(action, window, cx) => {}
+            _ if self.overlay_startup(action, cx) => {}
             _ if action == "onboarding" => {
                 self.request("set_onboarding_done", json!({"done": false}), cx)
             }
@@ -3024,7 +3030,8 @@ impl Shell {
                             .top_0()
                             .left_0()
                             .size_full(),
-                        ),
+                        )
+                        .children(self.recording_overlay(cx)),
                 )
                 .child(self.activity_panel(frame::corner(window), window, cx));
         } else if self.state.is_some() {
