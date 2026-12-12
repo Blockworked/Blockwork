@@ -10,8 +10,9 @@ use blockstitch_gpui::controls::{Bare, ControlEvent, Kit, StitchControl};
 use blockstitch_view::controls::{Button, Check, Combo, Control, Field};
 use blockstitch_view::measure::TextMeasure;
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, Focusable, FontWeight, Image, ImageFormat,
-    MouseButton, MouseMoveEvent, ObjectFit, PathPromptOptions, Window, div, img, prelude::*, px,
+    AnyElement, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Image, ImageFormat,
+    MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, PathPromptOptions, ScrollHandle,
+    Stateful, Window, canvas, div, img, point, prelude::*, px,
 };
 use serde_json::{Value, json};
 
@@ -89,6 +90,25 @@ pub struct FormLine(pub String);
 
 impl EventEmitter<FormLine> for FormView {}
 
+/// A scroll bar thumb drag: where it started and how far one pixel scrolls.
+struct BarDrag {
+    key: String,
+    start_y: f64,
+    start_offset: f64,
+    ratio: f64,
+}
+
+/// A thumb's top and height on a track `h` tall.
+fn thumb(h: f64, max: f64, offset: f64) -> (f64, f64) {
+    let size = (h * h / (h + max)).max(24.0).min(h);
+    let top = if max > 0.0 {
+        (offset / max).clamp(0.0, 1.0) * (h - size)
+    } else {
+        0.0
+    };
+    (top, size)
+}
+
 struct SplitDrag {
     path: String,
     handle: usize,
@@ -109,6 +129,10 @@ pub struct FormView {
     hovered: Option<String>,
     areas: HashMap<String, (Entity<StitchControl>, gpui::Subscription)>,
     images: HashMap<String, Arc<Image>>,
+    scrolls: HashMap<String, ScrollHandle>,
+    bar_drag: Option<BarDrag>,
+    /// Scroll areas under the pointer: Qt's bar shows while hovered.
+    bar_hover: std::collections::HashSet<String>,
 }
 
 fn key(path: &[usize]) -> String {
@@ -136,6 +160,9 @@ impl FormView {
             hovered: None,
             areas: HashMap::new(),
             images: HashMap::new(),
+            scrolls: HashMap::new(),
+            bar_drag: None,
+            bar_hover: Default::default(),
         }
     }
 
@@ -272,22 +299,24 @@ impl FormView {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    if this.drag.take().is_some() | this.slider_drag.take().is_some() {
+                    if this.drag.take().is_some()
+                        | this.slider_drag.take().is_some()
+                        | this.bar_drag.take().is_some()
+                    {
                         cx.notify();
                     }
                 }),
             )
-            .child(
-                div()
-                    .id("form-scroll")
-                    .absolute()
-                    .left(px(20.0))
-                    .top(px(20.0))
-                    .w(px(inner_w as f32))
-                    .h(px(avail as f32))
-                    .overflow_y_scroll()
-                    .child(grid),
-            );
+            .child({
+                let area = div().id("form-scroll").overflow_y_scroll().child(grid);
+                at(
+                    20.0,
+                    20.0,
+                    inner_w,
+                    avail,
+                    self.scrolled("form".into(), area, inner_w, avail, cx),
+                )
+            });
         if footer_h > 0.0 {
             let rows = layout::footer_rows(&self.form, &m, inner_w);
             let mut y = height - 20.0 - footer_h;
@@ -319,6 +348,20 @@ impl FormView {
     }
 
     fn drag_split(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(bar) = &self.bar_drag {
+            if event.pressed_button != Some(MouseButton::Left) {
+                self.bar_drag = None;
+                return;
+            }
+            if let Some(handle) = self.scrolls.get(&bar.key) {
+                let max = f64::from(handle.max_offset().y);
+                let dy = f64::from(event.position.y) - bar.start_y;
+                let y = (bar.start_offset + dy * bar.ratio).clamp(0.0, max);
+                handle.set_offset(point(handle.offset().x, px(-y as f32)));
+                cx.notify();
+            }
+            return;
+        }
         if let Some(k) = self.slider_drag.clone() {
             if event.pressed_button == Some(MouseButton::Left) {
                 self.slide(&k, f64::from(f32::from(event.position.x)), cx);
@@ -340,6 +383,107 @@ impl FormView {
         widths[b] = total - widths[a];
         self.splits.insert(drag.path.clone(), widths);
         cx.notify();
+    }
+
+    /// `area` scrolling vertically in `w` x `h`, with Qt's bar while the
+    /// pointer is over an area that overflows.
+    fn scrolled(
+        &mut self,
+        key: String,
+        area: Stateful<Div>,
+        w: f64,
+        h: f64,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let handle = self.scrolls.entry(key.clone()).or_default().clone();
+        let max = f64::from(handle.max_offset().y);
+        let offset = -f64::from(handle.offset().y);
+        let pressed = self.bar_drag.as_ref().is_some_and(|b| b.key == key);
+        let over = self.bar_hover.contains(&key);
+        let hover_key = key.clone();
+        let mut el = div()
+            .id(gpui::SharedString::from(format!("bar-{key}")))
+            .relative()
+            .w(px(w as f32))
+            .h(px(h as f32))
+            .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                if *on {
+                    this.bar_hover.insert(hover_key.clone());
+                } else {
+                    this.bar_hover.remove(&hover_key);
+                }
+                cx.notify();
+            }))
+            .child(area.size_full().track_scroll(&handle));
+        if max > 0.5 && h > 24.0 && (over || pressed) {
+            let (top, size) = thumb(h, max, offset);
+            let grab = handle.clone();
+            let kit = self.kit.clone();
+            el = el.child(
+                div()
+                    .absolute()
+                    .right_0()
+                    .top_0()
+                    .w(px(10.0))
+                    .h(px(h as f32))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            let max = f64::from(grab.max_offset().y);
+                            let offset = -f64::from(grab.offset().y);
+                            let (top, size) = thumb(h, max, offset);
+                            let y = f64::from(ev.position.y);
+                            let local = y - f64::from(grab.bounds().origin.y);
+                            let ratio = max / (h - size).max(1.0);
+                            // A press off the thumb centres it on the pointer first.
+                            let offset = if local < top || local > top + size {
+                                let to = ((local - size / 2.0) * ratio).clamp(0.0, max);
+                                grab.set_offset(point(grab.offset().x, px(-to as f32)));
+                                to
+                            } else {
+                                offset
+                            };
+                            this.bar_drag = Some(BarDrag {
+                                key: key.clone(),
+                                start_y: y,
+                                start_offset: offset,
+                                ratio,
+                            });
+                            cx.notify();
+                        }),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .right(px(2.0))
+                            .top(px(top as f32))
+                            .w(px(6.0))
+                            .h(px(size as f32))
+                            .rounded(px(3.0))
+                            .bg(kit.c("textDim"))
+                            .opacity(if pressed { 0.75 } else { 0.45 }),
+                    ),
+            );
+        }
+        // Layout and wheel scrolling move the handle after this render: draw again then.
+        let watch = handle.clone();
+        el.child(
+            canvas(
+                move |_, window, _| {
+                    let now = (
+                        f64::from(watch.max_offset().y),
+                        -f64::from(watch.offset().y),
+                    );
+                    if (now.0 - max).abs() > 0.5 || (now.1 - offset).abs() > 0.5 {
+                        window.request_animation_frame();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_0(),
+        )
     }
 
     /// A Basic TextArea in a ScrollView: no box, just its lines.
@@ -605,11 +749,11 @@ impl FormView {
             "scroll" => {
                 let kids = children(node);
                 let body = self.grid(&kids, 1, w, None, h, enabled, window, cx);
-                div()
+                let area = div()
                     .id(gpui::SharedString::from(format!("scroll-{k}")))
-                    .size_full()
                     .overflow_y_scroll()
-                    .child(body)
+                    .child(body);
+                self.scrolled(format!("scroll-{k}"), area, w, h, cx)
                     .into_any_element()
             }
             "tabs" => self.tabs(node, path, w, h, enabled, window, cx),
@@ -941,8 +1085,6 @@ impl FormView {
         let list_h = (h - lh - 4.0).max(0.0);
         let mut list = div()
             .id(gpui::SharedString::from(format!("table-{k}")))
-            .w(px(w as f32))
-            .h(px(list_h as f32))
             .overflow_y_scroll()
             .flex()
             .flex_col();
@@ -977,7 +1119,7 @@ impl FormView {
             .flex_col()
             .gap(px(4.0))
             .child(head)
-            .child(list)
+            .child(self.scrolled(format!("table-{k}"), list, w, list_h, cx))
             .into_any_element()
     }
 
@@ -995,8 +1137,6 @@ impl FormView {
         let current = model::text_of(&self.form.value(node));
         let mut list = div()
             .id(gpui::SharedString::from(format!("list-{k}")))
-            .w(px(w as f32))
-            .h(px(h as f32))
             .overflow_y_scroll()
             .flex()
             .flex_col();
@@ -1053,7 +1193,8 @@ impl FormView {
                     ),
             );
         }
-        list.into_any_element()
+        self.scrolled(format!("list-{k}"), list, w, h, cx)
+            .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]
