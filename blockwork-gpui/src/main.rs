@@ -1,8 +1,11 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 mod activity;
 mod app_selector;
 mod block_dialogs;
 mod block_library;
 mod community;
+mod crash_log;
 mod data_dialogs;
 mod dialog_controls;
 mod dialogs;
@@ -3874,6 +3877,7 @@ fn system_dark(window: &Window) -> bool {
 }
 
 fn main() {
+    crash_log::install();
     if prompt::requested() {
         return prompt::run();
     }

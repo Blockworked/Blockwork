@@ -22,6 +22,9 @@ serde_json = "1"
 tokio = { version = "1.53", features = ["sync"] }
 async-channel = "2"
 anyhow = "1"
+# Logging and crash output on stderr, as blockwork-qt does.
+tracing-subscriber = "0.3.23"
+tracing-log = "0.2.0"
 
 # Overlay windows: X11 focus and monitors.
 [target.'cfg(target_os = "linux")'.dependencies]
