@@ -19,6 +19,7 @@ mod form_view;
 mod frame;
 mod header;
 mod inspector;
+mod keys;
 mod launch_options;
 mod library;
 mod macro_settings;
@@ -2283,7 +2284,7 @@ impl Shell {
         }
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         if self.state_json["combo_capture"].is_null() || event.is_held {
             // The debugger's F8 and F10, while its bar shows.
@@ -2308,7 +2309,7 @@ impl Shell {
         if key == "escape" {
             self.request("cancel_combo_capture", json!({}), cx);
         } else if let Some(code) = settings::web_code(key) {
-            let modifiers = settings::modifier_bits(&event.keystroke.modifiers);
+            let modifiers = keys::combo_modifiers(&event.keystroke.modifiers, &window.modifiers());
             self.request(
                 "combo_capture_event",
                 json!({"code": code, "modifiers": modifiers}),
