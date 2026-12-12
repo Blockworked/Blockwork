@@ -21,10 +21,10 @@ Report anything that is not on this list.
 
 ## Differences you may notice
 
-- **Some menu items are missing.** The macro menu has no "Detector trainer..."
-  or "Export as runnable..." yet. Use the regular app for those.
-- **No tooltips** on the header's icon buttons. Screen readers still read
-  their names.
+- **Some pickers are missing.** Controller, USB device and detection model
+  slots don't open their pickers yet, and the native element list (the
+  fallback when an element can't be told apart on screen) isn't there.
+  Use the regular app for those.
 - **Text looks slightly different** on Linux. Both apps use Atkinson
   Hyperlegible Next, but they draw it with different text engines, so a
   letter can sit a pixel off.
@@ -36,16 +36,31 @@ Report anything that is not on this list.
 - **The tray's Open item** opens whichever frontend started the daemon. Quit
   Blockwork from the tray first if you want the tray to open the preview.
 
+## Where the preview looks different on purpose
+
+These follow the Blockworked design language and are kept:
+
+- Tooltips are drawn from the app's own colors, and every icon button
+  waits the same half second before showing one.
+- Menu dividers are a little stronger, so they still show on the menu's
+  raised background.
+- Deleting a macro, a detector project or the training files uses a red
+  Delete or Remove button.
+- The detector trainer's progress bar sweeps while it can't tell how far
+  along training is, and installing the KWin plugin shows a bar too.
+- The time and date picker floats with a soft shadow.
+- Code and paths use the system's monospace font from the design
+  language's list (SF Mono, Cascadia Code, JetBrains Mono, Menlo, Consolas).
+
 ## Accessibility
 
 Screen readers (Orca, Narrator, VoiceOver) can find and press the main
 controls: the header buttons, the window buttons, and every switch, combo
 box, slider and text field in Settings and in dialogs. Known gaps:
 
-- Focus moving between controls is not announced.
-- A greyed-out button is read as if you could press it.
 - Headings and plain text on pages are not read.
-- Blocks on the canvas are not exposed at all.
+- Blocks on the canvas are listed, but their slots can't be edited from
+  the keyboard yet.
 - Some button names are English only.
 
 ## Platforms
