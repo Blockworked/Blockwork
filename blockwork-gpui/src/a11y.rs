@@ -66,6 +66,20 @@ pub fn node(widget: &Widget, name: Option<&str>) -> Node {
             node.name = named("");
             node.value = labels.get(*current).cloned();
         }
+        Widget::Choose {
+            labels,
+            current,
+            placeholder,
+            ..
+        } => {
+            node.role = Role::ComboBox;
+            node.name = named("");
+            node.value = Some(
+                current
+                    .and_then(|i| labels.get(i).cloned())
+                    .unwrap_or_else(|| placeholder.clone()),
+            );
+        }
         Widget::Slider {
             value,
             from,

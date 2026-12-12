@@ -75,6 +75,14 @@ pub enum Widget {
         enabled: bool,
         width: f64,
     },
+    /// A combo that can show nothing chosen yet: `placeholder`, dimmed.
+    Choose {
+        labels: Vec<String>,
+        current: Option<usize>,
+        placeholder: String,
+        enabled: bool,
+        width: f64,
+    },
     Slider {
         value: f64,
         from: f64,
@@ -149,6 +157,19 @@ impl Widget {
                 enabled,
                 ..Default::default()
             }),
+            Widget::Choose {
+                labels,
+                current,
+                placeholder,
+                enabled,
+                ..
+            } => Control::Combo(Combo {
+                model: labels,
+                current_index: current.unwrap_or(usize::MAX),
+                enabled,
+                placeholder_text: placeholder,
+                ..Default::default()
+            }),
             Widget::Slider {
                 value,
                 from,
@@ -198,7 +219,9 @@ impl Widget {
 
     fn width(&self) -> Option<f64> {
         match self {
-            Widget::Combo { width, .. } | Widget::Slider { width, .. } => Some(*width),
+            Widget::Combo { width, .. }
+            | Widget::Choose { width, .. }
+            | Widget::Slider { width, .. } => Some(*width),
             Widget::Field { width, .. } | Widget::Masked { width, .. } => Some(*width),
             _ => None,
         }

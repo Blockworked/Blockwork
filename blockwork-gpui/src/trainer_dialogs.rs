@@ -82,7 +82,7 @@ impl Shell {
         self.kit.measure.wrapped(text, size, NORMAL, width).1
     }
 
-    fn button_width(&self, spec: crate::widgets::ButtonSpec) -> f64 {
+    pub(crate) fn button_width(&self, spec: crate::widgets::ButtonSpec) -> f64 {
         let b = blockstitch_view::controls::Button {
             text: spec.text,
             icon_name: spec.icon,
@@ -973,15 +973,13 @@ impl Shell {
                 .unwrap_or_default()
                 .to_owned()
         };
-        let (labels, current) = match models.iter().position(|m| *m == ui.model) {
-            Some(i) => (models.clone(), i),
-            None => (vec![shown_model], 0),
-        };
+        let current = models.iter().position(|m| *m == ui.model);
         let picker = self.trainer_dialog_widget(
             "d:model",
-            Widget::Combo {
-                labels,
+            Widget::Choose {
+                labels: models.clone(),
                 current,
+                placeholder: shown_model,
                 enabled: free && !models.is_empty(),
                 width: (width - file_width - 5.0).max(100.0),
             },

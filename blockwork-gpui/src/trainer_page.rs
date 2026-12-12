@@ -11,6 +11,7 @@ use std::{
 };
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::label::{Elide, StitchLabel};
 use blockstitch_view::popups::MenuItem;
 use gpui::{
     AnyElement, Bounds, Context, CursorStyle, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
@@ -690,6 +691,14 @@ impl Shell {
             window,
             cx,
         );
+        // The column's width, for the paths elided in the middle.
+        let column_w = (self.content_size(window).0 - 48.0).clamp(0.0, 640.0);
+        let open_w = self.button_width(button(ui.tr("Open")));
+        let meta_w = (column_w - 24.0 - 20.0 - open_w - 32.0 - 12.0).max(0.0);
+        let measure = kit.painter().measure;
+        let folder_w =
+            (column_w - 18.0 - 20.0 - measure.advance(&ui.tr("Projects folder"), 12.0, 400) - 32.0)
+                .max(0.0);
         let mut rows = vec![];
         let anchors = self.trainer.as_ref().unwrap().row_anchors.clone();
         for (i, row) in ui.project_entries.iter().enumerate() {
@@ -771,11 +780,10 @@ impl Shell {
                             )
                             .when(!meta.is_empty(), |d| {
                                 d.child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(11.0))
-                                        .text_color(kit.c("textDim"))
-                                        .child(meta),
+                                    StitchLabel::new(&kit, meta)
+                                        .size(11.0)
+                                        .tone(&kit, "textDim")
+                                        .elide(Elide::Middle, meta_w),
                                 )
                             }),
                     )
@@ -883,16 +891,18 @@ impl Shell {
                             .child(ui.tr("Projects folder")),
                     )
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(12.0))
-                            .child(if ui.projects_folder.is_empty() {
-                                ui.tr("Loading...")
-                            } else {
-                                ui.projects_folder.clone()
-                            }),
+                        div().flex_1().min_w_0().child(
+                            StitchLabel::new(
+                                &kit,
+                                if ui.projects_folder.is_empty() {
+                                    ui.tr("Loading...")
+                                } else {
+                                    ui.projects_folder.clone()
+                                },
+                            )
+                            .size(12.0)
+                            .elide(Elide::Middle, folder_w),
+                        ),
                     )
                     .child(folder_button),
             )
@@ -1025,17 +1035,17 @@ impl Shell {
         let inner = 300.0 - 24.0;
         let labels: Vec<String> = ui.windows.iter().map(|w| ui.window_label(w)).collect();
         let (labels, current) = if armed {
-            (vec![ui.window_label(&trainer["armed"])], 0)
-        } else if let Some(i) = ui.window_index.filter(|i| *i < labels.len()) {
-            (labels, i)
+            (vec![ui.window_label(&trainer["armed"])], Some(0))
         } else {
-            (vec![ui.tr("Choose a window")], 0)
+            let current = ui.window_index.filter(|i| *i < labels.len());
+            (labels, current)
         };
         let picker = self.trainer_widget(
             "window",
-            Widget::Combo {
+            Widget::Choose {
                 labels,
                 current,
+                placeholder: ui.tr("Choose a window"),
                 enabled: !armed && !ui.windows.is_empty() && free,
                 width: inner - 6.0 - 40.0,
             },
