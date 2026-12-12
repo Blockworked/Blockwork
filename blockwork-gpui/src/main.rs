@@ -18,6 +18,7 @@ mod macro_settings;
 mod onboarding;
 mod page_controls;
 mod pages;
+mod prompt_form;
 mod schedule;
 mod settings;
 mod trainer;
