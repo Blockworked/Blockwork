@@ -9,6 +9,7 @@ mod dialogs;
 mod display;
 mod editor;
 mod files;
+mod form_layout;
 mod frame;
 mod header;
 mod inspector;
