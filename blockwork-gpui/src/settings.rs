@@ -38,6 +38,8 @@ const LAYOUTS: [&str; 5] = ["rail", "chips", "accordion", "flyout", "tiles"];
 #[derive(Default)]
 pub struct Ui {
     pub tab: Tab,
+    /// The KWin plugin dialog's bar while it installs.
+    pub kwin_progress: Option<gpui::Entity<blockstitch_gpui::progress::StitchProgress>>,
     pub confirm_canary: bool,
     /// The webhook token or pairing key while shown.
     pub token: Option<String>,

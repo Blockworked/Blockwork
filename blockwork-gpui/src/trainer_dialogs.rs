@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use blockstitch_gpui::progress::StitchProgress;
 use blockstitch_gpui::{
     controls::{ControlEvent, EditAction},
     popups::{DialogEvent, StitchDialog},
@@ -1237,12 +1238,22 @@ impl Shell {
             } else {
                 ui.tr("Checking training status…")
             };
-            let progress = job["progress"].as_f64().unwrap_or(-1.0);
-            let fill = if progress < 0.0 {
-                0.28
-            } else {
-                progress.min(1.0)
-            };
+            let progress = job["progress"].as_f64().filter(|p| *p >= 0.0);
+            let viewport = window.viewport_size();
+            let width = dialogs::width(520.0, f64::from(f32::from(viewport.width))) - 44.0;
+            let scale = self.state_json["animation_speed"].as_f64().unwrap_or(1.0);
+            let kit_now = kit.clone();
+            let bar = self.trainer.as_mut().map(|page| {
+                let bar = page.progress.get_or_insert_with(|| {
+                    cx.new(|_| StitchProgress::new(kit_now, progress, width))
+                });
+                bar.update(cx, |bar, cx| {
+                    bar.size = (width, 6.0);
+                    bar.duration_scale = scale;
+                    bar.set_value(progress, cx);
+                });
+                bar.clone()
+            });
             let detail = job["detail"]
                 .as_str()
                 .filter(|_| ui.train_busy())
@@ -1253,21 +1264,7 @@ impl Shell {
                     .flex_col()
                     .gap(px(8.0))
                     .child(message)
-                    .child(
-                        div()
-                            .w_full()
-                            .h(px(6.0))
-                            .rounded(px(3.0))
-                            .overflow_hidden()
-                            .bg(kit.c("field"))
-                            .child(
-                                div()
-                                    .h_full()
-                                    .w(gpui::relative(fill as f32))
-                                    .rounded(px(3.0))
-                                    .bg(kit.c("accent")),
-                            ),
-                    )
+                    .children(bar)
                     .when(!detail.is_empty(), |d| {
                         d.child(
                             div()
@@ -1277,6 +1274,9 @@ impl Shell {
                         )
                     }),
             );
+        }
+        if !working && let Some(page) = self.trainer.as_mut() {
+            page.progress = None;
         }
         let log: Vec<String> = job["log"]
             .as_array()

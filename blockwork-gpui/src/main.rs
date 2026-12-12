@@ -2270,9 +2270,33 @@ impl Shell {
                     .child(lead)
                     .child(dim(t("Blockwork downloads the build made for your KWin (%1) from its GitHub releases, or builds it on this computer when there isn't one. It's installed for your user only, so no password is needed, and Remove in Settings > Access takes it out again.").replace("%1", &field("kwin"))));
                 if busy {
-                    column = column.child(dim(t(
-                        "Installing... building it here can take a minute or two.",
-                    )));
+                    // A sweeping bar under the text, so a long build reads as working.
+                    let (kit_bar, scale) = (
+                        kit.clone(),
+                        self.state_json["animation_speed"].as_f64().unwrap_or(1.0),
+                    );
+                    let bar = self
+                        .settings
+                        .kwin_progress
+                        .get_or_insert_with(|| {
+                            cx.new(|_| {
+                                blockstitch_gpui::progress::StitchProgress::new(
+                                    kit_bar, None, width,
+                                )
+                            })
+                        })
+                        .clone();
+                    bar.update(cx, |bar, _| {
+                        bar.size = (width, 6.0);
+                        bar.duration_scale = scale;
+                    });
+                    column = column
+                        .child(dim(t(
+                            "Installing... building it here can take a minute or two.",
+                        )))
+                        .child(bar);
+                } else {
+                    self.settings.kwin_progress = None;
                 }
                 if !outcome.is_empty() {
                     let mut text = outcome.clone();

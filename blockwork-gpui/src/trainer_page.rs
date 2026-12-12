@@ -45,6 +45,8 @@ pub struct Page {
     row_anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// A dialog `BLOCKWORK_GPUI_OPEN` asks for once the project loads.
     pending_dialog: Option<String>,
+    /// The training dialog's progress bar.
+    pub progress: Option<gpui::Entity<blockstitch_gpui::progress::StitchProgress>>,
     _poll: Task<()>,
 }
 
@@ -110,6 +112,7 @@ impl Shell {
                 region_start: None,
                 row_anchors: Rc::default(),
                 pending_dialog,
+                progress: None,
                 _poll: poll,
             });
         }
