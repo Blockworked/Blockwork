@@ -1,0 +1,295 @@
+{
+ "block_defs": [],
+ "comments": [],
+ "description": "Shows one form, then what it got. No input.",
+ "dicts": [],
+ "floating_values": [],
+ "format_version": 7,
+ "id": "prompt-parity",
+ "name": "Prompt parity",
+ "lists": [
+  {
+   "editor_visible": false,
+   "editor_x": 0,
+   "editor_y": 0,
+   "name": "formats",
+   "items": [
+    {
+     "kind": "Text",
+     "value": "PDF"
+    },
+    {
+     "kind": "Text",
+     "value": "HTML"
+    },
+    {
+     "kind": "Text",
+     "value": "Text"
+    }
+   ]
+  }
+ ],
+ "recording_target": null,
+ "settings": {
+  "active_days": 0,
+  "active_hours": null,
+  "always_listen": false,
+  "catch_up_missed": false,
+  "max_loop_iterations": 0,
+  "max_run_secs": 0,
+  "only_in_window": "",
+  "power": "Any"
+ },
+ "signals": [],
+ "speed_multiplier": 1.0,
+ "strands": [
+  {
+   "id": "main",
+   "x": 40,
+   "y": 40,
+   "instructions": [
+    {
+     "id": "start",
+     "kind": "WhenRan"
+    },
+    {
+     "id": "win",
+     "kind": {
+      "ShowWindow": {
+       "title": {
+        "kind": "Text",
+        "value": "Daily report"
+       },
+       "body": [
+        {
+         "id": "name",
+         "kind": {
+          "WindowTextBox": {
+           "label": {
+            "kind": "Text",
+            "value": "Name"
+           },
+           "name": "name",
+           "key": "",
+           "size": {
+            "kind": "Text",
+            "value": ""
+           }
+          }
+         }
+        },
+        {
+         "id": "email",
+         "kind": {
+          "WindowCheckbox": {
+           "label": {
+            "kind": "Text",
+            "value": "Send by email"
+           },
+           "name": "email",
+           "key": "",
+           "size": {
+            "kind": "Text",
+            "value": ""
+           }
+          }
+         }
+        },
+        {
+         "id": "format",
+         "kind": {
+          "WindowChoice": {
+           "label": {
+            "kind": "Text",
+            "value": "Format"
+           },
+           "list": "formats",
+           "name": "format",
+           "key": "",
+           "size": {
+            "kind": "Text",
+            "value": ""
+           }
+          }
+         }
+        },
+        {
+         "id": "detail",
+         "kind": {
+          "WindowInput": {
+           "input": "slider",
+           "label": {
+            "kind": "Text",
+            "value": "Detail"
+           },
+           "name": "detail",
+           "options": {
+            "kind": "Text",
+            "value": "[]"
+           },
+           "key": "",
+           "size": {
+            "kind": "Text",
+            "value": ""
+           },
+           "icon": {
+            "kind": "Text",
+            "value": ""
+           }
+          }
+         }
+        },
+        {
+         "id": "save",
+         "kind": {
+          "WindowButton": {
+           "label": {
+            "kind": "Text",
+            "value": "Save"
+           },
+           "close": true,
+           "body": [],
+           "key": "",
+           "size": {
+            "kind": "Text",
+            "value": ""
+           },
+           "icon": {
+            "kind": "Text",
+            "value": ""
+           },
+           "variant": "primary"
+          }
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": "show",
+     "kind": {
+      "ShowMessage": {
+       "kind": "Op",
+       "op": "Join",
+       "args": [
+        {
+         "kind": "Var",
+         "name": "name"
+        },
+        {
+         "kind": "Op",
+         "op": "Join",
+         "args": [
+          {
+           "kind": "Text",
+           "value": "|"
+          },
+          {
+           "kind": "Op",
+           "op": "Join",
+           "args": [
+            {
+             "kind": "Var",
+             "name": "email"
+            },
+            {
+             "kind": "Op",
+             "op": "Join",
+             "args": [
+              {
+               "kind": "Text",
+               "value": "|"
+              },
+              {
+               "kind": "Op",
+               "op": "Join",
+               "args": [
+                {
+                 "kind": "Var",
+                 "name": "format"
+                },
+                {
+                 "kind": "Op",
+                 "op": "Join",
+                 "args": [
+                  {
+                   "kind": "Text",
+                   "value": "|"
+                  },
+                  {
+                   "kind": "Var",
+                   "name": "detail"
+                  }
+                 ],
+                 "saved": {
+                  "kind": "Text",
+                  "value": ""
+                 }
+                }
+               ],
+               "saved": {
+                "kind": "Text",
+                "value": ""
+               }
+              }
+             ],
+             "saved": {
+              "kind": "Text",
+              "value": ""
+             }
+            }
+           ],
+           "saved": {
+            "kind": "Text",
+            "value": ""
+           }
+          }
+         ],
+         "saved": {
+          "kind": "Text",
+          "value": ""
+         }
+        }
+       ],
+       "saved": {
+        "kind": "Text",
+        "value": ""
+       }
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "variables": [
+  {
+   "name": "name",
+   "value": {
+    "kind": "Text",
+    "value": "Ann"
+   }
+  },
+  {
+   "name": "email",
+   "value": {
+    "kind": "Number",
+    "value": 0.0
+   }
+  },
+  {
+   "name": "format",
+   "value": {
+    "kind": "Text",
+    "value": "PDF"
+   }
+  },
+  {
+   "name": "detail",
+   "value": {
+    "kind": "Number",
+    "value": 40.0
+   }
+  }
+ ]
+}
