@@ -468,6 +468,12 @@ pub struct Ui<'a> {
 }
 
 impl Ui<'_> {
+    /// The hover tooltip of control `key`, once it has been asked for.
+    pub fn tip(&self, key: &str, text: String, cx: &mut gpui::App) {
+        self.controls
+            .tip(&format!("{}:{key}", self.id), Some(text), cx);
+    }
+
     /// A keyed control, sized `size` (implicit when `None`).
     pub fn control(
         &mut self,

@@ -2661,7 +2661,9 @@ impl Shell {
                 cx,
             ));
         }
+        ui.tip("pack_report", t("Report this pack"), cx);
         if !s(&pack, "page").is_empty() {
+            ui.tip("pack_web", t("Open on the website"), cx);
             actions = actions.child(ui.control(
                 "pack_web",
                 Control::Button(button("", "external-link")),

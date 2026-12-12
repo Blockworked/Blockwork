@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
-use blockstitch_gpui::canvas::{CanvasEvent, Document, TrashEdit};
+use blockstitch_gpui::canvas::{CanvasEvent, CanvasTip, Document, TrashEdit};
 use blockstitch_view::{
     drag::Edit,
     menus::{HostItem, Sent},
@@ -77,6 +77,26 @@ pub fn block_menu(
     };
     rows.push(item("recording_target", "target", target));
     rows
+}
+
+/// The canvas tooltips in Qt's words, through the catalog: the contexts
+/// are the blockstitch QML files that show them.
+pub fn tooltip_provider(locale: String) -> blockstitch_gpui::canvas::TooltipProvider {
+    Rc::new(move |tip: &CanvasTip, english: Option<&str>| {
+        let t = |context: &str, s: &str| translate(&locale, context, s).to_owned();
+        Some(match tip {
+            CanvasTip::Breakpoint { .. } => t("InstructionBlock", english?),
+            CanvasTip::KeyCapture => t("KeycapLeaf", english?),
+            CanvasTip::AddComponent => t("BlockPiece", english?),
+            CanvasTip::RemoveComponent { label } => {
+                t("BlockPiece", "Remove %1").replace("%1", label)
+            }
+            CanvasTip::Expand { multiline: true } => t("BoxLeaf", english?),
+            CanvasTip::Expand { multiline: false } => t("TextLeaf", english?),
+            // Marker messages, the strand badge and pick tips come translated.
+            _ => english?.to_owned(),
+        })
+    })
 }
 
 /// App state keys that catalog rows test with `state:` conditions.
@@ -929,6 +949,26 @@ mod tests {
         clock_12h: false,
         apps: &[],
     };
+
+    #[test]
+    fn canvas_tips_read_through_the_catalog() {
+        let provider = tooltip_provider("en".into());
+        let remove = CanvasTip::RemoveComponent {
+            label: "Shift".into(),
+        };
+        assert_eq!(
+            provider(&remove, Some("Remove Shift")).as_deref(),
+            Some("Remove Shift")
+        );
+        let pick = CanvasTip::Pick {
+            action: "pickScreenPoint".into(),
+            tip: None,
+        };
+        assert_eq!(provider(&pick, None), None);
+        let breakpoint = CanvasTip::Breakpoint { block: "b".into() };
+        let english = breakpoint.default_text(None);
+        assert_eq!(provider(&breakpoint, english.as_deref()), english);
+    }
 
     #[test]
     fn block_menu_matches_the_qt_rows() {

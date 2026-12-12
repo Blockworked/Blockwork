@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use blockstitch_gpui::controls::{ControlEvent, Kit, StitchControl};
 use blockstitch_view::controls::{Button, Check, Combo, Control, Field};
-use gpui::{AnyElement, Context, Entity, Focusable, Subscription, Window, prelude::*};
+use gpui::{AnyElement, App, Context, Entity, Focusable, Subscription, Window, prelude::*};
 
 pub type Handler<T> = fn(&mut T, &str, &ControlEvent, &mut Window, &mut Context<T>);
 
@@ -70,6 +70,15 @@ impl Controls {
             kit,
             entries: HashMap::new(),
             used: HashSet::new(),
+        }
+    }
+
+    /// Sets the hover tooltip (Qt's `ToolTip.text`) of the control shown as `key`.
+    pub fn tip(&self, key: &str, text: Option<String>, cx: &mut App) {
+        if let Some(entry) = self.entries.get(key)
+            && entry.control.read(cx).tooltip != text
+        {
+            entry.control.update(cx, |c, cx| c.set_tooltip(text, cx));
         }
     }
 

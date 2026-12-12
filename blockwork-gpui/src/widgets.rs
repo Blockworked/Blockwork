@@ -219,6 +219,8 @@ pub struct Widgets {
     used: HashSet<String>,
     /// Accessible names for controls whose own text doesn't say what they are.
     names: HashMap<String, String>,
+    /// Hover tooltips (Qt's `ToolTip.text`), set for this render.
+    tips: HashMap<String, String>,
 }
 
 impl Widgets {
@@ -228,6 +230,7 @@ impl Widgets {
             entries: HashMap::new(),
             used: HashSet::new(),
             names: HashMap::new(),
+            tips: HashMap::new(),
         }
     }
 
@@ -240,6 +243,11 @@ impl Widgets {
         let used = &self.used;
         self.entries.retain(|key, _| used.contains(key));
         self.names.retain(|key, _| used.contains(key));
+    }
+
+    /// Shows `text` on hover over the control shown as `key`, this render.
+    pub fn tip(&mut self, key: &str, text: impl Into<String>) {
+        self.tips.insert(key.to_owned(), text.into());
     }
 
     /// Shows `widget` again on the next render, undoing what a click did to it.
@@ -311,6 +319,10 @@ impl Widgets {
                 cx.notify();
             });
             entry.shown = Some(widget.clone());
+        }
+        let tip = self.tips.remove(key).filter(|t| !t.is_empty());
+        if entry.control.read(cx).tooltip != tip {
+            entry.control.update(cx, |c, cx| c.set_tooltip(tip, cx));
         }
         // The kit only fades a disabled button's box, so its label read as live.
         let faded = matches!(&entry.shown, Some(Widget::Button(b)) if b.disabled && !b.primary);

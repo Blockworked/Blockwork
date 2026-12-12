@@ -56,7 +56,7 @@ use std::{
 use blockstitch_core::diagnostics::CanvasMarks;
 use blockstitch_gpui::{
     FONT_FAMILY,
-    canvas::{CanvasEvent, StitchCanvas},
+    canvas::{CanvasEvent, StitchCanvas, StrandMark},
     controls::{ControlEvent, EditAction, Kit, StitchControl},
     editor::StitchEditor,
     load_fonts, paint_list,
@@ -174,6 +174,8 @@ struct Shell {
     /// EditorPage.qml's `sidebarCollapsed`: the palette is hidden.
     sidebar_collapsed: bool,
     library: Option<library::Ui>,
+    /// The library button's "Macro library" tooltip.
+    library_tip: blockstitch_gpui::tooltip::Tip,
     /// The G7 library and tools pages.
     pages: pages::Pages,
     menu: Option<OpenMenu>,
@@ -315,6 +317,7 @@ impl Shell {
             anchors: Rc::default(),
             moving: Rc::default(),
             recording_target: Rc::default(),
+            library_tip: Default::default(),
             text_field: None,
             trainer: None,
             overlays: Default::default(),
@@ -571,6 +574,9 @@ impl Shell {
                         });
                         let (locale, target) =
                             (state.language.clone(), self.recording_target.clone());
+                        canvas.set_tooltip_provider(Some(editor::tooltip_provider(
+                            state.language.clone(),
+                        )));
                         canvas.set_block_menu_provider(Some(Box::new(
                             move |instruction, strand, path| {
                                 editor::block_menu(
@@ -681,6 +687,7 @@ impl Shell {
         if rebuilt || breakpoints_changed {
             self.apply_marks(cx);
         }
+        self.apply_strand_mark(cx);
         self.sync_import_review(window, cx);
         if rebuilt && let Some(action) = self.startup_action.take() {
             self.startup(&action, window, cx);
@@ -754,6 +761,19 @@ impl Shell {
                 canvas.set_run_marks(&marks, cx);
                 canvas.set_breakpoints(breakpoints, cx);
             });
+        }
+    }
+
+    /// Badges the recording target strand (`markedStrandId`).
+    fn apply_strand_mark(&mut self, cx: &mut Context<Self>) {
+        let target = self.recording_target.borrow().clone();
+        let mark = (!target.is_empty()).then(|| StrandMark {
+            strand: target,
+            text: self.tr("BlockCatalog", "Recording target"),
+            color: None,
+        });
+        if let Some(canvas) = &self.canvas {
+            canvas.update(cx, |canvas, cx| canvas.set_marked_strand(mark, cx));
         }
     }
 
@@ -2355,9 +2375,18 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let phase = header::phase(&self.state_json);
+        let full = format!("header:{key}");
         if let Some(name) = a11y::header_name(key, self.sidebar_collapsed, phase) {
             let name = self.tr("EditorPage", name);
-            self.widgets.name(&format!("header:{key}"), name);
+            // Run has its label beside the icon until the toolbar narrows.
+            if key != "run" || header::tier(self.content_size(window).0) >= 2 {
+                self.widgets.tip(&full, name.clone());
+            }
+            self.widgets.name(&full, name);
+        }
+        if let Some(tip) = header::tooltip(key) {
+            let tip = self.tr("EditorPage", tip);
+            self.widgets.tip(&full, tip);
         }
         self.widget(&format!("header:{key}"), Widget::Button(spec), window, cx)
     }
@@ -2455,9 +2484,21 @@ impl Shell {
             .bg(kit.c("panelRaised"))
             .hover(|s| s.bg(kit.c("hover")))
             .cursor(CursorStyle::PointingHand)
-            .on_click(
-                cx.listener(|shell, _, window, cx| shell.header_action("library", window, cx)),
-            )
+            .on_click(cx.listener(|shell, _, window, cx| {
+                shell.library_tip.clear(cx);
+                shell.header_action("library", window, cx)
+            }))
+            .on_hover(cx.listener(|shell, hovered: &bool, _, cx| {
+                let at = shell.anchors.borrow().get("library").copied();
+                let target = at.filter(|_| *hovered && shell.library.is_none()).map(|b| {
+                    let top = point(b.origin.x + b.size.width / 2.0, b.origin.y);
+                    let text = shell.tr("EditorPage", "Macro library");
+                    (text, top, blockstitch_gpui::tooltip::TOOLTIP_DELAY)
+                });
+                shell
+                    .library_tip
+                    .hover(target, |s: &mut Shell| &mut s.library_tip, cx);
+            }))
             .child(
                 div()
                     .flex_1()
@@ -2468,6 +2509,7 @@ impl Shell {
             )
             .child(frame::icon(&kit, "chevron-down", 14.0, "textDim"));
         let library = self.anchor("library", library);
+        let library_tip = self.library_tip.element(&kit);
         let macro_menu =
             self.header_button("macro_menu", icon_button("ellipsis", true), window, cx);
         let macro_menu = self.anchor("macro_menu", macro_menu);
@@ -2562,6 +2604,7 @@ impl Shell {
             .flex_none()
             .child(header)
             .children(popup)
+            .children(library_tip)
             .into_any_element()
     }
 
@@ -2767,6 +2810,8 @@ impl Shell {
             window,
             cx,
         );
+        let browse = self.tr("LibraryPanel", "Browse Community macros");
+        self.widgets.tip("library:community", browse);
         let community = self.widget(
             "library:community",
             Widget::Button(button("").icon("globe").size(Some(32.0), 32.0)),
@@ -3211,6 +3256,8 @@ impl Shell {
                     cx,
                 )
             });
+            let clear_tip = self.tr("ActivityPanel", "Clear the log");
+            self.widgets.tip("activity:clear", clear_tip);
             let clear = self.widget(
                 "activity:clear",
                 Widget::Button(
@@ -3524,7 +3571,13 @@ impl Shell {
         pieces
             .into_iter()
             .map(|piece| match piece {
-                Piece::Control(key, widget) => self.widget(&key, widget, window, cx),
+                Piece::Control(key, widget) => {
+                    if let Some(tip) = settings::tooltip(&key) {
+                        let tip = self.tr("SettingsPage", tip);
+                        self.widgets.tip(&key, tip);
+                    }
+                    self.widget(&key, widget, window, cx)
+                }
                 Piece::Status(text, tone) => div()
                     .flex()
                     .items_center()

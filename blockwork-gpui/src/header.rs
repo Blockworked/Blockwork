@@ -114,6 +114,16 @@ pub fn edit_menu(locale: &str, state: &Value) -> Vec<Row> {
     ]
 }
 
+/// The debugger bar's tooltips.
+pub fn tooltip(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "pause" => "Pause before the next block (F8)",
+        "resume" => "Run on until the next breakpoint (F8)",
+        "step" => "Run one block, then pause again (F10)",
+        _ => return None,
+    })
+}
+
 /// The recording phase: "Idle", "Countdown" or "Active".
 pub fn phase(state: &Value) -> &str {
     state["recording_phase"]["phase"].as_str().unwrap_or("Idle")

@@ -108,6 +108,16 @@ fn plural(locale: &str, source: &str, n: usize) -> String {
     form.replace("%n", &n.to_string())
 }
 
+/// SettingsPage's tooltips on its icon buttons.
+pub fn tooltip(key: &str) -> Option<&'static str> {
+    Some(match key.split_once(':').map_or(key, |(k, _)| k) {
+        "named_reset" => "Reset to default",
+        "named_clear" => "Clear shortcut",
+        "binding_remove" => "Remove shortcut",
+        _ => return None,
+    })
+}
+
 fn ctl(key: impl Into<String>, widget: Widget) -> Piece {
     Piece::Control(key.into(), widget)
 }

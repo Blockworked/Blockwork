@@ -209,10 +209,22 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // DetectorTrainerPage's tooltips on its icon buttons.
+        let tip = match key {
+            "refresh" => Some("Refresh windows"),
+            "undo" => Some("Undo the last review"),
+            "redo" => Some("Redo the last review"),
+            _ => None,
+        };
         match &mut self.trainer {
-            Some(page) => page
-                .widgets
-                .get(key, widget, Self::trainer_control, window, cx),
+            Some(page) => {
+                if let Some(tip) = tip {
+                    let tip = page.ui.tr(tip);
+                    page.widgets.tip(key, tip);
+                }
+                page.widgets
+                    .get(key, widget, Self::trainer_control, window, cx)
+            }
             None => div().into_any_element(),
         }
     }

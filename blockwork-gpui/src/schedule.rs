@@ -661,6 +661,9 @@ impl Shell {
                     window,
                     cx,
                 );
+                if let Some(controls) = &self.block.controls {
+                    controls.tip("bd:sched:help", Some(t("Cron syntax").into()), cx);
+                }
                 let mut column = div()
                     .flex()
                     .flex_col()

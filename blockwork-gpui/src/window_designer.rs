@@ -1286,6 +1286,8 @@ impl Shell {
             window,
             cx,
         );
+        ui.tip("move", to("Move to another container"), cx);
+        ui.tip("more", to("Component actions"), cx);
         let add_text = if add_parent["layout"] == "tabs" {
             to("Add tab")
         } else {

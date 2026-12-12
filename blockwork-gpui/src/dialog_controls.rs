@@ -35,6 +35,15 @@ impl PageControls {
         }
     }
 
+    /// Sets the hover tooltip (Qt's `ToolTip.text`) of the control shown as `key`.
+    pub fn tip(&self, key: &str, text: Option<String>, cx: &mut App) {
+        if let Some(entry) = self.entries.get(key)
+            && entry.control.read(cx).tooltip != text
+        {
+            entry.control.update(cx, |c, cx| c.set_tooltip(text, cx));
+        }
+    }
+
     pub fn begin(&mut self) {
         self.used.clear();
     }
