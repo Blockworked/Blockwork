@@ -1,9 +1,8 @@
-//! Accessibility roles and names for the shell's Stitch controls, through
-//! GPUI's AccessKit tree: the GPUI side of Qt's `Accessible.role` and
-//! `Accessible.name`. StitchControl draws itself without a node, so each one
-//! is wrapped in a node that names it and takes the screen reader's actions.
+//! Accessible names for the shell's Stitch controls (Qt's `Accessible.name`).
+//! The kit puts each control's node in GPUI's AccessKit tree; the shell
+//! only names the ones whose own text doesn't say what they are.
 
-use gpui::{AccessibleAction, AnyElement, Role, SharedString, Toggled, div, prelude::*};
+use gpui::Role;
 
 use crate::widgets::Widget;
 
@@ -167,42 +166,6 @@ pub fn icon_name(icon: &str) -> &'static str {
         "eye-off" => "Hide",
         _ => "",
     }
-}
-
-/// Wraps a drawn control in its accessibility node. `act` runs a screen
-/// reader's click; the wrapper adds no pointer handling of its own.
-pub fn wrap(
-    key: &str,
-    node: Node,
-    control: AnyElement,
-    act: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
-) -> AnyElement {
-    let mut el = div()
-        .id(SharedString::from(format!("a11y:{key}")))
-        .flex()
-        .flex_none()
-        .role(node.role)
-        .accessibility_id(SharedString::from(key.to_owned()))
-        .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-            act(window, cx)
-        });
-    if !node.name.is_empty() {
-        el = el.aria_label(node.name);
-    }
-    if let Some(on) = node.toggled {
-        el = el.aria_toggled(if on { Toggled::True } else { Toggled::False });
-    }
-    if let Some(value) = node.value {
-        el = el.aria_value(value);
-    }
-    if let Some((value, from, to, step)) = node.range {
-        el = el
-            .aria_numeric_value(value)
-            .aria_min_numeric_value(from)
-            .aria_max_numeric_value(to)
-            .aria_numeric_value_step(step);
-    }
-    el.child(control).into_any_element()
 }
 
 #[cfg(test)]

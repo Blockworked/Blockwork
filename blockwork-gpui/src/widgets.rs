@@ -345,28 +345,22 @@ impl Widgets {
         }
         let tip = self.tips.remove(key).filter(|t| !t.is_empty());
         if entry.control.read(cx).tooltip != tip {
+            let tip = tip.clone();
             entry.control.update(cx, |c, cx| c.set_tooltip(tip, cx));
         }
-        // The kit only fades a disabled button's box, so its label read as live.
-        let faded = matches!(&entry.shown, Some(Widget::Button(b)) if b.disabled && !b.primary);
-        let control = if faded {
-            gpui::div()
-                .opacity(0.6)
-                .child(entry.control.clone())
-                .into_any_element()
-        } else {
-            entry.control.clone().into_any_element()
-        };
-        let node = crate::a11y::node(&widget, self.names.get(key).map(String::as_str));
-        let host = cx.weak_entity();
-        let name = key.to_owned();
-        crate::a11y::wrap(key, node.clone(), control, move |window, cx| {
-            let event = match node.toggled {
-                Some(on) => ControlEvent::Toggled(!on),
-                None if node.role == gpui::Role::ComboBox => ControlEvent::Open,
-                None => ControlEvent::Clicked,
-            };
-            let _ = host.update(cx, |this, cx| on(this, &name, &event, window, cx));
-        })
+        // The kit puts its own node in the tree; it only needs the name.
+        // A given name, else the tooltip, else (for an icon) a name for the icon.
+        let given = self.names.get(key).or(tip.as_ref()).map(String::as_str);
+        let node = crate::a11y::node(&widget, given);
+        let name = Some(node.name).filter(|n| !n.is_empty());
+        let id = Some(key.to_owned());
+        let c = entry.control.read(cx);
+        if c.accessible_name != name || c.accessible_id != id {
+            entry.control.update(cx, |c, cx| {
+                c.accessible_id = id;
+                c.set_accessible_name(name, cx);
+            });
+        }
+        entry.control.clone().into_any_element()
     }
 }
