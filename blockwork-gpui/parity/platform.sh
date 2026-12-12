@@ -6,7 +6,7 @@
 #   blockwork-gpui/parity/platform.sh <out-dir> <name>
 # Settings, all optional:
 #   PLATFORM_APP      gpui (default), qt, or a program path
-#   PLATFORM_SCALE    output scale, e.g. 1.25 or 1.5 (default 1)
+#   PLATFORM_SCALE    output scale, e.g. 1.25, or one per output: 1,1.5 (default 1)
 #   PLATFORM_OUTPUTS  number of outputs, side by side (default 1)
 #   PLATFORM_SIZE     each output's mode in device pixels (default 1600x1100)
 #   PLATFORM_LAYOUT   xkb layout, e.g. de or fr (default us)
@@ -74,8 +74,10 @@ fi
 cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
 # kwin's --scale only enlarges the virtual mode; set the real output scale here.
+scales=(${scale//,/ })
 for i in \$(seq 0 $((outputs - 1))); do
-    kscreen-doctor "output.Virtual-\$i.scale.$scale" > /dev/null 2>&1 || echo "could not scale Virtual-\$i" >&2
+    s=\${scales[\$i]:-\${scales[-1]}}
+    kscreen-doctor "output.Virtual-\$i.scale.\$s" > /dev/null 2>&1 || echo "could not scale Virtual-\$i" >&2
 done
 sleep 1
 $([[ -n $a11y ]] && printf '%s\n' \
