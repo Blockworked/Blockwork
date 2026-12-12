@@ -235,7 +235,9 @@ pub fn implicit_height(form: &Form, node: &Node, m: &dyn Metrics, width: f64) ->
             arrange(form, &nodes, 1, m, width, None, 0.0).1.min(280.0)
         }
         "tabs" => {
-            let page = tab_page_nodes(form, node, 0);
+            let page = current_tab(form, node)
+                .map(|i| tab_page_nodes(form, node, i))
+                .unwrap_or_default();
             TAB_BAR + SPACING + arrange(form, &page, 1, m, width, None, 0.0).1
         }
         "spacer" => 12.0,
@@ -272,14 +274,20 @@ pub fn implicit_height(form: &Form, node: &Node, m: &dyn Metrics, width: f64) ->
     }
 }
 
-/// The visible pages of a tabs part.
-pub fn tab_pages<'a>(form: &Form, node: &'a Node) -> Vec<&'a Node> {
-    node.children.iter().filter(|c| form.visible(c)).collect()
+/// A tabs part's current page as a child index: the chosen one while it
+/// shows, else the first shown.
+pub fn current_tab(form: &Form, node: &Node) -> Option<usize> {
+    let shown = |i: &usize| node.children.get(*i).is_some_and(|c| form.visible(c));
+    form.tabs
+        .get(&node.id)
+        .copied()
+        .filter(shown)
+        .or_else(|| (0..node.children.len()).find(shown))
 }
 
-/// What a tab page shows: a group's children, else the page itself.
+/// What a tab page (a child index) shows: a group's children, else the page.
 pub fn tab_page_nodes<'a>(form: &Form, node: &'a Node, index: usize) -> Vec<&'a Node> {
-    match tab_pages(form, node).get(index) {
+    match node.children.get(index).filter(|c| form.visible(c)) {
         Some(page) if page.kind == "group" => page.children.iter().collect(),
         Some(page) => vec![page],
         None => vec![],
@@ -312,7 +320,8 @@ struct Track {
 }
 
 /// Sizes tracks into `avail`: filling tracks share spare room in proportion
-/// to their preferred sizes, as Qt Quick Layouts do; tight room shrinks them.
+/// to their preferred sizes, as Qt Quick Layouts do (all of them when none
+/// fills); tight room shrinks them.
 fn distribute(tracks: &[Track], avail: f64, spacing: f64) -> Vec<f64> {
     let n = tracks.len();
     if n == 0 {
@@ -335,6 +344,16 @@ fn distribute(tracks: &[Track], avail: f64, spacing: f64) -> Vec<f64> {
         return sizes;
     }
     let mut spare = room - used;
+    // With nothing to fill, Qt grows every track (their parts stay put).
+    let any_fill = tracks.iter().any(|t| t.fill);
+    let tracks: Vec<Track> = tracks
+        .iter()
+        .map(|t| Track {
+            fill: t.fill || !any_fill,
+            max: if any_fill { t.max } else { f64::INFINITY },
+            ..*t
+        })
+        .collect();
     let mut open: Vec<usize> = (0..n).filter(|&i| tracks[i].fill).collect();
     while spare > 0.01 && !open.is_empty() {
         let total: f64 = open.iter().map(|&i| tracks[i].pref.max(0.0)).sum();
@@ -746,6 +765,20 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn spare_height_spreads_over_rows_when_none_fills() {
+        let f = form(json!([
+            {"id": "a", "kind": "spacer", "size": "h:30"},
+            {"id": "b", "kind": "spacer", "size": "h:10"}
+        ]));
+        let nodes: Vec<&Node> = f.request.controls.iter().collect();
+        let (cells, _) = arrange(&f, &nodes, 1, &Fake, 100.0, Some(90.0), 90.0);
+        // 40 spare: 30 to the first row, 10 to the second; parts keep their size.
+        assert_eq!(cells[0].h, 30.0);
+        assert_eq!(cells[1].y, 30.0 + 30.0 + 10.0);
+        assert_eq!(cells[1].h, 10.0);
+    }
+
+    #[test]
     fn layouts_add_caption_frame_and_children() {
         let f = form(
             json!([{"id": "g", "kind": "group", "label": "Box", "style": "card",
@@ -766,6 +799,14 @@ pub(crate) mod tests {
         assert_eq!(implicit_height(&tabs, node, &Fake, 300.0), 62.0);
         assert_eq!(tab_page_nodes(&tabs, node, 1)[0].id, "p2");
         assert!(tab_page_nodes(&tabs, node, 2).is_empty());
+        // The chosen page sizes the part; a hidden one falls back to the first shown.
+        let mut tabs = tabs;
+        tabs.tabs.insert("t".into(), 1);
+        let node = tabs.request.controls[0].clone();
+        assert_eq!(current_tab(&tabs, &node), Some(1));
+        assert_eq!(implicit_height(&tabs, &node, &Fake, 300.0), 40.0 + 10.0 + 18.0);
+        tabs.apply(&[json!({"controls": {"p2": {"visible": false}}})]);
+        assert_eq!(current_tab(&tabs, &node), Some(0));
     }
 
     #[test]

@@ -100,7 +100,6 @@ pub struct FormView {
     pub form: Form,
     pub kit: Rc<Kit>,
     controls: Controls,
-    tabs: HashMap<String, usize>,
     sorts: HashMap<String, Option<(usize, bool)>>,
     splits: HashMap<String, Vec<f64>>,
     drag: Option<SplitDrag>,
@@ -129,7 +128,6 @@ impl FormView {
             form,
             controls: Controls::new(kit.clone()),
             kit,
-            tabs: HashMap::new(),
             sorts: HashMap::new(),
             splits: HashMap::new(),
             drag: None,
@@ -1082,12 +1080,13 @@ impl FormView {
             .filter(|(_, c)| self.form.visible(c))
             .map(|(i, _)| i)
             .collect();
-        let current = self
-            .tabs
-            .get(&k)
-            .copied()
-            .filter(|i| pages.contains(i))
-            .or_else(|| pages.first().copied());
+        let current = layout::current_tab(&self.form, node);
+        // Parts without an ID keep their page under their path.
+        let tab_key = if node.id.is_empty() {
+            k.clone()
+        } else {
+            node.id.clone()
+        };
         let n = pages.len().max(1) as f64;
         let tab_w = ((w - 6.0 - 3.0 * (n - 1.0)) / n).max(0.0);
         let mut bar = div()
@@ -1108,7 +1107,7 @@ impl FormView {
             let hovered = self.hovered.as_deref() == Some(id.as_str());
             let bright = on && (checked || hovered);
             let color = if bright { "text" } else { "textDim" };
-            let key_ = k.clone();
+            let key_ = tab_key.clone();
             let hover_id = id.clone();
             bar = bar.child(
                 div()
@@ -1139,7 +1138,7 @@ impl FormView {
                     .when(on && !checked, |d| {
                         d.cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.tabs.insert(key_.clone(), i);
+                                this.form.tabs.insert(key_.clone(), i);
                                 cx.notify();
                             }))
                     })

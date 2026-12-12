@@ -4,7 +4,7 @@
 # headless KWin, captures the screen, crops to the dialog and compares the
 # two with blockstitch's compare.py. With PROMPT_INPUT set to fake-input
 # steps (screen pixels), both get the same input and their stdout replies
-# must match. Usage:
+# must match; PROMPT_SHOT_AFTER=1 captures after the input. Usage:
 #   blockwork-gpui/parity/prompts.sh <out-dir> [dark|light] [scene...]
 # Scenes default to every fixture. Build the Qt app (PARITY_QT, default
 # ../target/debug/blockwork) and this crate first; input needs fake-input.
@@ -55,8 +55,9 @@ shoot() {
 # Keeps stdin open like the daemon does, so live forms keep listening.
 (cat "$state/request"; sleep 600) | "$app" --prompt > "$out/$name.out" 2> "$state/app.log" &
 sleep $settle
+$([[ -n ${PROMPT_SHOT_AFTER:-} ]] && echo "$driver")
 spectacle --background --nonotify --fullscreen --output "$out/$name-full.png" > "$state/spectacle.log" 2>&1 || true
-$driver
+$([[ -z ${PROMPT_SHOT_AFTER:-} ]] && echo "$driver")
 sleep 0.5
 pkill -f -- "$app --prompt" 2>/dev/null || true
 SESSION

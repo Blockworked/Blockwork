@@ -581,6 +581,8 @@ pub struct Form {
     pub size: Option<(f64, f64)>,
     pub title: Option<String>,
     pub answered: bool,
+    /// Each tabs part's current page (a child index), by part ID.
+    pub tabs: HashMap<String, usize>,
 }
 
 static EMPTY: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
