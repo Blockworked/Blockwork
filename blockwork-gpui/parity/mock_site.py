@@ -3,9 +3,12 @@
 the network: the block library index and packs from blockwork-model's
 fixtures, pack pages, and the macro catalog. Usage: mock_site.py <port-file>
 (writes the port it listens on, then serves until killed)."""
+import copy
 import hashlib
 import json
+import struct
 import sys
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -57,6 +60,15 @@ PACK_PAGES = {
 }
 
 
+def avatar_png(rgb):
+    """A plain 48 x 48 PNG, so comment avatars have a picture to load."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + bytes(rgb) * 48 for _ in range(48))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 48, 48, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
 class Site(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -77,8 +89,14 @@ class Site(BaseHTTPRequestHandler):
         if parts[:1] == ["packs"] and len(parts) == 2:
             return self.send(200, (FIXTURES / "packs" / parts[1]).read_bytes())
         if parts[:3] == ["api", "v1", "packs"] and len(parts) == 4:
-            page = PACK_PAGES.get(parts[3], {"versions": [], "can_comment": True, "can_report": True, "comments": []})
+            page = copy.deepcopy(PACK_PAGES.get(parts[3], {"versions": [], "can_comment": True, "can_report": True, "comments": []}))
+            # Mia's picture comes from this server; the other comment shows a letter.
+            for comment in page["comments"]:
+                if comment["author"] == "Mia":
+                    comment["avatar"] = f"http://127.0.0.1:{self.server.server_address[1]}/avatars/mia.png"
             return self.send(200, page)
+        if path == "/avatars/mia.png":
+            return self.send(200, avatar_png((214, 120, 60)), "image/png")
         if parts[:4] == ["api", "catalog", "v1", "macros"]:
             if len(parts) == 4:
                 items = [release(s, n, d, v[0], p) for s, n, d, v, p in MACROS]

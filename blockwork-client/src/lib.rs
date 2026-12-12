@@ -8,4 +8,5 @@ pub mod i18n;
 pub mod native_icon;
 pub mod state;
 pub use blockwork_core::frontend::catalog;
+pub use blockwork_core::http;
 pub use blockwork_core::run_log;

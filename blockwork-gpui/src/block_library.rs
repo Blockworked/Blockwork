@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, path::PathBuf, rc::Rc};
 
-use blockstitch_gpui::{controls::ControlEvent, paint_list};
+use blockstitch_gpui::{canvas::StitchCanvas, controls::ControlEvent, paint_list};
 use blockstitch_view::{
     controls::Control,
     layout::{ChipOptions, Context as Layout},
@@ -110,6 +110,127 @@ pub struct Library {
     seen_comment: u64,
     seen_publish: u64,
     seen_revision: u64,
+    /// The Source tab's locked canvas and the pack version it shows.
+    source: Option<SourceCanvas>,
+    /// Comment avatars by URL: None while loading or when they fail.
+    avatars: HashMap<String, Option<std::sync::Arc<gpui::Image>>>,
+}
+
+/// An image's format from its first bytes.
+fn image_format(bytes: &[u8]) -> Option<gpui::ImageFormat> {
+    use gpui::ImageFormat::*;
+    Some(match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Png,
+        [0xff, 0xd8, ..] => Jpeg,
+        [b'G', b'I', b'F', ..] => Gif,
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Webp,
+        [b'B', b'M', ..] => Bmp,
+        _ if bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml") => Svg,
+        _ => return None,
+    })
+}
+
+/// `commentHtml`'s links: http(s) URLs, without trailing punctuation.
+pub fn comment_links(body: &str) -> Vec<std::ops::Range<usize>> {
+    let stop = |c: char| c.is_whitespace() || "<>\"'".contains(c);
+    let mut out = vec![];
+    let mut from = 0;
+    while let Some(at) = ["http://", "https://"]
+        .iter()
+        .filter_map(|p| body[from..].find(p).map(|i| from + i))
+        .min()
+    {
+        let rest = &body[at..];
+        let mut end = at + rest.find(stop).unwrap_or(rest.len());
+        while end > at && body[..end].ends_with(|c: char| ".,;:!?)]".contains(c)) {
+            end -= 1;
+        }
+        let scheme = if rest.starts_with("https") { 8 } else { 7 };
+        if end > at + scheme {
+            out.push(at..end);
+        }
+        from = end.max(at + scheme);
+    }
+    out
+}
+
+/// The Source tab's canvas, the pack version it shows and its size.
+struct SourceCanvas {
+    key: String,
+    canvas: gpui::Entity<StitchCanvas>,
+    size: Rc<std::cell::Cell<(f64, f64)>>,
+}
+
+/// `placeStrands`: strands stack when some share a spot, then the top-left
+/// one sits 32 px in. Returns where document (0, 0) goes in the view.
+fn place_strands(
+    doc: &mut blockstitch_gpui::canvas::Document,
+    registry: &Registry,
+    kit: &blockstitch_gpui::controls::Kit,
+) -> (f64, f64) {
+    let spot = |v: &Value| {
+        (
+            v["x"].as_f64().unwrap_or(0.0),
+            v["y"].as_f64().unwrap_or(0.0),
+        )
+    };
+    let spots: Vec<(f64, f64)> = doc.strands.iter().map(spot).collect();
+    let shared = spots
+        .iter()
+        .enumerate()
+        .any(|(i, a)| spots[..i].contains(a));
+    if shared {
+        let layout = Layout {
+            registry,
+            measure: &kit.measure,
+            variables: &doc.variables,
+            lists: &doc.lists,
+            dicts: &[],
+            definitions: &doc.definitions,
+            origin: Default::default(),
+            look: None,
+            trail: Default::default(),
+        };
+        let mut y = 0.0;
+        for strand in &mut doc.strands {
+            let blocks = strand["instructions"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            let h = layout
+                .strand(s(strand, "id"), 0.0, 0.0, &blocks)
+                .map_or(0.0, |n| n.h);
+            strand["x"] = json!(0.0);
+            strand["y"] = json!(y);
+            y += h + 48.0;
+        }
+    }
+    let (min_x, min_y) = doc
+        .strands
+        .iter()
+        .map(spot)
+        .fold((f64::INFINITY, f64::INFINITY), |(x, y), (sx, sy)| {
+            (x.min(sx), y.min(sy))
+        });
+    if min_x.is_finite() {
+        (32.0 - min_x, 32.0 - min_y)
+    } else {
+        (32.0, 32.0)
+    }
 }
 
 /// `permissionFilters`: key and label.
@@ -1214,6 +1335,189 @@ impl Shell {
             .flex_none()
             .into_any_element(),
         )
+    }
+
+    /// The Source tab's blocks on a locked canvas, as Qt's `BlockCanvas { locked: true }`:
+    /// the wheel pans and zooms, presses don't edit.
+    fn source_canvas(
+        &mut self,
+        view: &Value,
+        width: f64,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let registry = self.pages.library.registry.clone()?;
+        let mac = &view["macro"];
+        let key = format!(
+            "{}:{}:{}",
+            s(view, "key"),
+            s(view, "asked"),
+            s(view, "version")
+        );
+        let (canvas, shown) = match &self.pages.library.source {
+            Some(src) if src.key == key => (src.canvas.clone(), src.size.clone()),
+            _ => {
+                let mut doc = crate::editor::document(mac).ok()?;
+                let origin = place_strands(&mut doc, &registry, &self.kit);
+                let kit = self.kit.clone();
+                let size = ((width - 2.0).max(100.0), 400.0);
+                let canvas = cx.new(|cx| {
+                    let mut c = StitchCanvas::new(kit, registry, doc, size, origin, cx);
+                    c.set_block_settings_locked(true);
+                    c
+                });
+                let shown = Rc::new(std::cell::Cell::new(size));
+                self.pages.library.source = Some(SourceCanvas {
+                    key,
+                    canvas: canvas.clone(),
+                    size: shown.clone(),
+                });
+                (canvas, shown)
+            }
+        };
+        let (sizer, guard) = (canvas.clone(), canvas.clone());
+        Some(
+            div()
+                .size_full()
+                .relative()
+                // Presses on blocks would drag or edit them, and menus edit too;
+                // empty canvas still pans and the zoom buttons still work.
+                .capture_any_mouse_down(move |ev, _, cx| {
+                    let c = guard.read(cx);
+                    let at = c.to_view(ev.position);
+                    let on_block = c.pick_block(at).is_some() || c.pick_leaf(at).is_some();
+                    if ev.button == gpui::MouseButton::Right || on_block {
+                        cx.stop_propagation();
+                    }
+                })
+                .child(canvas)
+                .child(
+                    gpui::canvas(
+                        move |bounds, window, cx| {
+                            let size =
+                                (f64::from(bounds.size.width), f64::from(bounds.size.height));
+                            let now = shown.get();
+                            if (now.0 - size.0).abs() > 0.5 || (now.1 - size.1).abs() > 0.5 {
+                                shown.set(size);
+                                sizer.update(cx, |c, cx| {
+                                    c.set_size(size);
+                                    cx.notify();
+                                });
+                                window.request_animation_frame();
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// `CommunityParts.Avatar`: a person's picture, or their first letter.
+    fn avatar(&mut self, url: &str, name: &str, size: f32, cx: &mut Context<Self>) -> AnyElement {
+        let kit = self.kit.clone();
+        let picture = if url.is_empty() {
+            None
+        } else if let Some(cached) = self.pages.library.avatars.get(url) {
+            cached.clone()
+        } else {
+            self.pages.library.avatars.insert(url.to_owned(), None);
+            self.fetch_avatar(url.to_owned(), cx);
+            None
+        };
+        let circle = div()
+            .size(px(size))
+            .flex_none()
+            .rounded(px(size / 2.0))
+            .border_1()
+            .border_color(kit.c("borderSoft"))
+            .bg(kit.c("panelRaised"))
+            .overflow_hidden();
+        match picture {
+            Some(image) => circle
+                .child(
+                    gpui::img(image)
+                        .size_full()
+                        .rounded(px(size / 2.0))
+                        .object_fit(gpui::ObjectFit::Cover),
+                )
+                .into_any_element(),
+            None => {
+                let initial = name
+                    .chars()
+                    .next()
+                    .map(|c| c.to_uppercase().to_string())
+                    .unwrap_or_else(|| "?".into());
+                circle
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px((size * 0.45).floor()))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(kit.c("textDim"))
+                    .child(initial)
+                    .into_any_element()
+            }
+        }
+    }
+
+    /// Loads an avatar off the UI thread; a failure keeps the letter.
+    fn fetch_avatar(&mut self, url: String, cx: &mut Context<Self>) {
+        let task = cx.background_spawn({
+            let url = url.clone();
+            async move {
+                let bytes = if url.starts_with("data:") {
+                    crate::trainer_dialogs::data_uri_bytes(&url)
+                } else {
+                    blockwork_client::http::get_bytes(&url, 2 << 20).ok()
+                }?;
+                let format = image_format(&bytes)?;
+                Some(std::sync::Arc::new(gpui::Image::from_bytes(format, bytes)))
+            }
+        });
+        cx.spawn(async move |shell, cx| {
+            let image = task.await;
+            let _ = shell.update(cx, |shell, cx| {
+                if image.is_some() {
+                    shell.pages.library.avatars.insert(url, image);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// A comment's text with its web links clickable, as `commentHtml` makes them.
+    fn comment_text(&self, id: u64, body: &str) -> AnyElement {
+        let links = comment_links(body);
+        let accent = self.kit.c("accent");
+        let highlights: Vec<_> = links
+            .iter()
+            .map(|r| {
+                (
+                    r.clone(),
+                    gpui::HighlightStyle {
+                        color: Some(accent),
+                        underline: Some(gpui::UnderlineStyle {
+                            thickness: px(1.0),
+                            color: Some(accent),
+                            wavy: false,
+                        }),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect();
+        let text = gpui::StyledText::new(body.to_owned()).with_highlights(highlights);
+        let urls: Vec<String> = links.iter().map(|r| body[r.clone()].to_owned()).collect();
+        div()
+            .text_size(px(13.0))
+            .child(
+                gpui::InteractiveText::new(gpui::SharedString::from(format!("comment-{id}")), text)
+                    .on_click(links, move |i, _, cx| cx.open_url(&urls[i])),
+            )
+            .into_any_element()
     }
 
     fn pill(&self, text: String, accent: bool, warn: bool) -> gpui::Div {
@@ -2481,14 +2785,8 @@ impl Shell {
                             .whitespace_nowrap()
                             .children(s(&view, "file").lines().map(|l| div().child(l.to_owned()))),
                     );
-                } else {
-                    let mut blocks = div().flex().flex_col().gap(px(12.0));
-                    for def in &defs {
-                        if let Some(preview) = self.block_preview(def, &defs) {
-                            blocks = blocks.child(preview);
-                        }
-                    }
-                    boxed = boxed.child(blocks);
+                } else if let Some(canvas) = self.source_canvas(&view, ui.width, cx) {
+                    boxed = boxed.p_0().overflow_hidden().child(canvas);
                 }
                 div()
                     .flex_1()
@@ -2510,11 +2808,7 @@ impl Shell {
                 }
                 for c in &comments {
                     let cid = c["id"].as_u64().unwrap_or(0);
-                    let initial = s(c, "author")
-                        .chars()
-                        .next()
-                        .map(|c| c.to_uppercase().to_string())
-                        .unwrap_or_else(|| "?".into());
+                    let avatar = self.avatar(s(c, "avatar"), s(c, "author"), 32.0, cx);
                     let mut head = div().flex().items_center().gap(px(8.0)).child(
                         div()
                             .text_size(px(13.0))
@@ -2568,37 +2862,16 @@ impl Shell {
                         ));
                     }
                     list = list.child(
-                        div()
-                            .flex()
-                            .gap(px(10.0))
-                            .child(
-                                div()
-                                    .size(px(32.0))
-                                    .flex_none()
-                                    .rounded(px(16.0))
-                                    .border_1()
-                                    .border_color(kit.c("borderSoft"))
-                                    .bg(kit.c("panelRaised"))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .text_size(px(14.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(kit.c("textDim"))
-                                    .child(initial),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(4.0))
-                                    .child(head)
-                                    .child(
-                                        div().text_size(px(13.0)).child(s(c, "body").to_owned()),
-                                    ),
-                            ),
+                        div().flex().gap(px(10.0)).child(avatar).child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.0))
+                                .child(head)
+                                .child(self.comment_text(cid, s(c, "body"))),
+                        ),
                     );
                 }
                 if !site.is_null() {
@@ -3559,6 +3832,14 @@ fn literal_plain(v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn comment_links_match_comment_html() {
+        let body = "See https://blockworked.com, or (http://a.b/c?d=1).\nhttps:// alone";
+        let found: Vec<&str> = comment_links(body).into_iter().map(|r| &body[r]).collect();
+        assert_eq!(found, ["https://blockworked.com", "http://a.b/c?d=1"]);
+        assert!(comment_links("no links").is_empty());
+    }
 
     fn pack(name: &str, extra: Value) -> Value {
         let mut p = json!({"id": name.to_lowercase(), "name": name, "description": "", "author": "Ann",
