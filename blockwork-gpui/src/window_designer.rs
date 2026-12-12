@@ -373,6 +373,8 @@ pub struct Designer {
     /// BlockIconPopup, when open: the selection's icon and the search.
     pub icon_picker: Option<String>,
     pub icon_search: String,
+    /// The outline's keyboard focus, made on its first render.
+    pub tree_focus: Option<gpui::FocusHandle>,
 }
 
 impl Designer {
@@ -387,6 +389,102 @@ impl Designer {
         self.rows()
             .into_iter()
             .find(|r| r.block["id"] == self.selected.as_str())
+    }
+
+    /// The outline's rows: the window, then the shown components.
+    pub fn entries(&self) -> Vec<Row> {
+        std::iter::once(Row {
+            block: self.draft.clone(),
+            path: vec![],
+            siblings: 1,
+        })
+        .chain(outline(&self.draft["body"], &[], &self.collapsed))
+        .collect()
+    }
+
+    fn selected_index(&self, entries: &[Row]) -> Option<usize> {
+        entries.iter().position(|r| {
+            let id = if r.path.is_empty() {
+                ""
+            } else {
+                s(&r.block, "id")
+            };
+            id == self.selected
+        })
+    }
+
+    fn select(&mut self, entries: &[Row], index: usize) {
+        if let Some(row) = entries.get(index) {
+            self.selected = if row.path.is_empty() {
+                String::new()
+            } else {
+                s(&row.block, "id").to_owned()
+            };
+        }
+    }
+
+    /// `toggle`: folds a container, taking the selection along if it was inside.
+    pub fn toggle(&mut self, id: &str) {
+        if self.collapsed.remove(id) {
+            return;
+        }
+        self.collapsed.insert(id.to_owned());
+        let rows = self.rows();
+        let folded = rows
+            .iter()
+            .find(|r| r.block["id"] == id)
+            .map(|r| r.path.clone());
+        if let (Some(folded), Some(sel)) = (folded, self.selected_row())
+            && sel.path.len() > folded.len()
+            && sel.path[..folded.len()] == folded[..]
+        {
+            self.selected = id.to_owned();
+        }
+    }
+
+    /// The outline's `Keys.onPressed`; false when the key isn't one it takes.
+    pub fn key(&mut self, key: &str, control: bool) -> bool {
+        let entries = self.entries();
+        let Some(index) = self.selected_index(&entries) else {
+            return false;
+        };
+        let row = entries[index].clone();
+        let container = !row.path.is_empty() && is_container(&row.block);
+        let id = s(&row.block, "id").to_owned();
+        match key {
+            "up" | "down" => {
+                let step = if key == "up" { -1 } else { 1 };
+                if control {
+                    self.reposition(step);
+                } else if let Some(i) = index.checked_add_signed(step as isize) {
+                    self.select(&entries, i);
+                }
+            }
+            "left" => {
+                if container && !self.collapsed.contains(&id) {
+                    self.toggle(&id);
+                } else if row.path.len() > 1 {
+                    let parent = at(&self.draft, &row.path[..row.path.len() - 1]);
+                    self.selected = s(parent, "id").to_owned();
+                } else if !row.path.is_empty() {
+                    self.selected.clear();
+                }
+            }
+            "right" => {
+                if row.path.is_empty() {
+                    self.select(&entries, 1);
+                } else if container {
+                    if self.collapsed.contains(&id) {
+                        self.toggle(&id);
+                    } else if row.block["body"].as_array().is_some_and(|b| !b.is_empty()) {
+                        self.select(&entries, index + 1);
+                    }
+                }
+            }
+            "delete" => self.reposition(0),
+            _ => return false,
+        }
+        true
     }
 
     /// The selected component, or the window itself.
@@ -1128,6 +1226,12 @@ impl Shell {
         let kit = self.kit.clone();
         let locale = self.locale().to_owned();
         let to = |s: &str| tr(&locale, "WindowDesignerOutline", s);
+        let focus = {
+            let d = self.pages.designer.as_mut().unwrap();
+            d.tree_focus
+                .get_or_insert_with(|| cx.focus_handle())
+                .clone()
+        };
         let d = self.pages.designer.as_ref().unwrap();
         let selected = d.selected_row();
         let block = d.block();
@@ -1142,13 +1246,7 @@ impl Shell {
         let can_move = selected
             .as_ref()
             .is_some_and(|r| !destinations(&locale, &d.rows(), r).is_empty());
-        let entries: Vec<Row> = std::iter::once(Row {
-            block: d.draft.clone(),
-            path: vec![],
-            siblings: 1,
-        })
-        .chain(outline(&d.draft["body"], &[], &d.collapsed))
-        .collect();
+        let entries = d.entries();
         let (collapsed, selected_id, picker) = (d.collapsed.clone(), d.selected.clone(), d.picker);
         let width = 250.0;
 
@@ -1233,10 +1331,8 @@ impl Shell {
                         MouseButton::Left,
                         cx.listener(move |shell, _, _, cx| {
                             cx.stop_propagation();
-                            if let Some(d) = shell.pages.designer.as_mut()
-                                && !d.collapsed.remove(&toggle)
-                            {
-                                d.collapsed.insert(toggle.clone());
+                            if let Some(d) = shell.pages.designer.as_mut() {
+                                d.toggle(&toggle);
                             }
                             cx.notify();
                         }),
@@ -1279,10 +1375,13 @@ impl Shell {
                     .when(bound, |d| {
                         d.child(frame::icon(&kit, "variable", 12.0, "textDim"))
                     })
-                    .on_click(cx.listener(move |shell, _, _, cx| {
+                    .on_click(cx.listener(move |shell, _, window, cx| {
                         if let Some(d) = shell.pages.designer.as_mut() {
                             d.selected = pick.clone();
                             d.picker = None;
+                            if let Some(focus) = &d.tree_focus {
+                                window.focus(focus, cx);
+                            }
                         }
                         cx.notify();
                     }))
@@ -1337,6 +1436,21 @@ impl Shell {
             .child(
                 div()
                     .id("designer-tree")
+                    .track_focus(&focus)
+                    .on_key_down(cx.listener(|shell, ev: &gpui::KeyDownEvent, window, cx| {
+                        let key = ev.keystroke.key.as_str();
+                        let control = ev.keystroke.modifiers.control;
+                        if key == "menu" {
+                            cx.stop_propagation();
+                            return shell.designer_actions(window, cx);
+                        }
+                        if let Some(d) = shell.pages.designer.as_mut()
+                            && d.key(key, control)
+                        {
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    }))
                     .h(px((height - header_h).max(0.0) as f32))
                     .p(px(3.0))
                     .rounded(px(6.0))
@@ -2066,12 +2180,54 @@ impl Shell {
 mod tests {
     use super::*;
 
+    impl Designer {
+        fn at_ids(&self) -> Vec<String> {
+            self.rows()
+                .iter()
+                .map(|r| s(&r.block, "id").to_owned())
+                .collect()
+        }
+    }
+
     fn sample() -> Value {
         json!({"id": "win", "type": "ShowWindow", "title": text_value("Settings"), "body": [
             {"id": "note", "type": "WindowNote", "text": text_value("Hello")},
             {"id": "row", "type": "WindowLayout", "layout": "row", "label": text_value(""), "key": "",
              "columns": {"kind": "Number", "value": 2}, "body": [
                 {"id": "save", "type": "WindowButton", "label": text_value("Save"), "close": true, "body": []}]}]})
+    }
+
+    #[test]
+    fn the_outline_takes_qts_keys() {
+        let mut d = Designer {
+            draft: json!({"body": [
+                {"id": "a", "type": "WindowNote"},
+                {"id": "row", "type": "WindowLayout", "layout": "row", "body": [
+                    {"id": "b", "type": "WindowNote"}, {"id": "c", "type": "WindowNote"}]}
+            ]}),
+            ..Default::default()
+        };
+        assert!(d.key("right", false));
+        assert_eq!(d.selected, "a");
+        d.key("down", false);
+        d.key("right", false);
+        assert_eq!(d.selected, "b");
+        d.key("left", false);
+        assert_eq!(d.selected, "row");
+        // Left folds an open container, right opens it again.
+        d.key("left", false);
+        assert!(d.collapsed.contains("row"));
+        d.key("right", false);
+        assert!(!d.collapsed.contains("row"));
+        d.selected = "b".into();
+        d.key("down", true);
+        assert_eq!(d.at_ids(), ["a", "row", "c", "b"]);
+        d.toggle("row");
+        assert_eq!(d.selected, "row");
+        d.selected = "a".into();
+        d.key("delete", false);
+        assert_eq!(d.selected, "");
+        assert!(!d.key("x", false));
     }
 
     #[test]
