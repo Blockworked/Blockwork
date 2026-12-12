@@ -107,3 +107,33 @@ pop-up windows and are untested.
 recording overlay's card with Qt's, through the QML test runner.
 `parity/fixtures/overlays.json` is a macro with one block per pick, for
 trying the `pick:` opens.
+
+## Prompts
+
+`blockwork-gpui --prompt` is the GPUI twin of the Qt `blockwork --prompt`
+process the daemon starts for macro dialogs (PromptWindow.qml): asks, yes or
+no, choices, messages, permission questions, file and folder picks, menus,
+tooltips and macro forms with every part MacroFormLayout draws. It reads the
+same request on stdin, takes a live form's patches on the lines after it, and
+prints the same reply lines. Tooltips and menus are Wayland layer-shell boxes
+where the compositor has them (a tooltip takes no input), else frameless
+pop-ups.
+
+The daemon still starts the Qt app by default. `BLOCKWORK_PROMPT_UI=gpui`
+makes it start `blockwork-gpui` from its own folder instead, and
+`BLOCKWORK_PROMPT_EXE` names any prompt program. With no Qt app next to the
+daemon it falls back to `blockwork-gpui` on its own.
+
+`BLOCKWORK_PROMPT_SCRIPT` is a test hook that fills a prompt without input:
+a JSON list of `{"wait": ms}`, `{"set": part, "value": v}`, `{"click": part}`,
+`{"text": s}`, `{"choose": i}`, `{"accept": true}` or
+`{"answer": a, "text": s}` steps, parts named by ID, variable or label.
+
+`parity/prompts.sh <out-dir> [dark|light] [scene...]` shows each request in
+`parity/prompts/` with both programs in their own headless KWin, crops the
+screen to the dialog and compares them. With `PROMPT_INPUT` set to
+`parity/fake-input` steps both get the same input and their replies must
+match (`PROMPT_SHOT_AFTER=1` captures after it). `PARITY_QT` names the Qt app.
+`parity/prompts_daemon.sh <out-dir>` runs a macro that shows a form and then
+a message through the daemon, with each program, fills the form with fake
+input and checks the daemon traffic is the same.

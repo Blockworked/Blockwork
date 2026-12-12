@@ -1,0 +1,10 @@
+{"kind": "window", "title": "Daily report", "message": "", "live": true, "controls": [
+  {"id": "c1", "kind": "heading", "label": "Daily report"},
+  {"id": "c2", "kind": "note", "label": "Pick what goes in it."},
+  {"id": "c3", "kind": "text", "label": "Name", "name": "name", "value": "Ann"},
+  {"id": "c4", "kind": "check", "label": "Send by email", "name": "email", "value": false},
+  {"id": "c5", "kind": "choice", "label": "Format", "name": "format", "value": "PDF", "options": ["PDF", "HTML", "Text"]},
+  {"id": "c6", "kind": "slider", "label": "Detail", "name": "detail", "value": 40.0},
+  {"id": "c7", "kind": "button", "label": "Cancel", "close": true},
+  {"id": "c8", "kind": "button", "label": "Save", "close": true, "variant": "primary"}
+]}
