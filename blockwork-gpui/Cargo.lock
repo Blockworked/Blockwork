@@ -857,6 +857,7 @@ dependencies = [
 name = "blockwork-gpui"
 version = "0.6.5"
 dependencies = [
+ "anyhow",
  "async-channel",
  "blockstitch-core 0.1.0",
  "blockstitch-gpui",
@@ -865,9 +866,11 @@ dependencies = [
  "chrono",
  "gpui",
  "gpui_platform",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "tokio",
+ "x11rb 0.13.2",
 ]
 
 [[package]]

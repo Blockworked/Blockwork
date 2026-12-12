@@ -16,6 +16,7 @@ mod launch_options;
 mod library;
 mod macro_settings;
 mod onboarding;
+mod overlay_window;
 mod page_controls;
 mod pages;
 mod schedule;
