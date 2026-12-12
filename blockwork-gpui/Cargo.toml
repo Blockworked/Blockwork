@@ -25,6 +25,8 @@ anyhow = "1"
 # Logging and crash output on stderr, as blockwork-qt does.
 tracing-subscriber = "0.3.23"
 tracing-log = "0.2.0"
+# Resizes the logo for the output scale.
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 # Overlay windows: X11 focus and monitors.
 [target.'cfg(target_os = "linux")'.dependencies]

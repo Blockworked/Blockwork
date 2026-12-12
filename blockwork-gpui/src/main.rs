@@ -2394,7 +2394,7 @@ impl Shell {
             .rounded_t(frame::corner(window))
             .border_1()
             .border_color(kit.c("borderSoft"))
-            .when(logo, |bar| bar.child(frame::logo()))
+            .when(logo, |bar| bar.child(frame::logo(window)))
             .children(controls)
             .when(frame::client(window), |bar| {
                 bar.child(div().w(px(0.0)))
