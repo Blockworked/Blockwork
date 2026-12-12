@@ -1015,6 +1015,7 @@ impl Shell {
                 "designer:down".to_owned(),
                 item("chevron-down", "Move down", index + 1 < row.siblings, false),
             ),
+            (String::new(), MenuItem::separator()),
             (
                 "designer:remove".to_owned(),
                 item("trash", "Remove", true, true),

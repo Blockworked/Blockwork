@@ -1117,6 +1117,7 @@ impl Shell {
                 "text:redo".into(),
                 item("redo", t("Redo"), editable && can_redo),
             ),
+            (String::new(), MenuItem::separator()),
             (
                 "text:cut".into(),
                 item("scissors", t("Cut"), editable && can_copy),
@@ -1130,6 +1131,7 @@ impl Shell {
                 "text:delete".into(),
                 item("trash", t("Delete"), editable && selected),
             ),
+            (String::new(), MenuItem::separator()),
             (
                 "text:select_all".into(),
                 item("text-select", t("Select All"), any_text),

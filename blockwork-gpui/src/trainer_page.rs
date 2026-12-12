@@ -392,6 +392,7 @@ impl Shell {
             row("close_project", "layout-grid", "All projects"),
             row("projects_folder", "folder", "Show projects folder"),
             row("rename_label", "tag", "Rename label..."),
+            (String::new(), MenuItem::separator()),
             row("new_project", "plus", "New project..."),
             row("open_project", "folder-open", "Open project..."),
         ];
@@ -430,6 +431,7 @@ impl Shell {
         let rows = vec![
             item("rename_project", "pencil", "Rename..."),
             item("reveal_project", "folder", "Open file location"),
+            (String::new(), MenuItem::separator()),
             item("delete_project", "trash", "Delete..."),
         ];
         self.open_menu(at, rows, blockstitch_view::popups::MENU_WIDTH, window, cx);
