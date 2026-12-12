@@ -21,6 +21,12 @@ serde = "1"
 serde_json = "1"
 tokio = { version = "1.53", features = ["sync"] }
 async-channel = "2"
+anyhow = "1"
+
+# Overlay windows: X11 focus and monitors.
+[target.'cfg(target_os = "linux")'.dependencies]
+raw-window-handle = "0.6"
+x11rb = { version = "0.13", features = ["randr"] }
 
 [profile.dev]
 opt-level = 1

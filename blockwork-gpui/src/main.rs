@@ -8,6 +8,7 @@ mod dialog_controls;
 mod dialogs;
 mod display;
 mod editor;
+mod element_picker;
 mod files;
 mod frame;
 mod header;
@@ -16,9 +17,14 @@ mod launch_options;
 mod library;
 mod macro_settings;
 mod onboarding;
+mod overlay_window;
+mod overlays;
 mod page_controls;
 mod pages;
+mod recording_overlay;
 mod schedule;
+mod screen_overlay;
+mod screen_picker;
 mod settings;
 mod trainer;
 mod trainer_dialogs;
@@ -177,6 +183,8 @@ struct Shell {
     moving: Rc<Cell<bool>>,
     /// The detector trainer page, while it shows.
     trainer: Option<trainer_page::Page>,
+    /// The recording overlay and the screen pickers.
+    overlays: overlays::Overlays,
     _editor_observer: Option<Subscription>,
     _activation: Subscription,
 }
@@ -297,6 +305,7 @@ impl Shell {
             recording_target: Rc::default(),
             text_field: None,
             trainer: None,
+            overlays: Default::default(),
             _editor_observer: None,
             _activation: activation,
         }
@@ -417,6 +426,7 @@ impl Shell {
             Event::Reply(reply) => {
                 if self.page_reply(&reply, cx)
                     || self.trainer_reply(&reply.key, reply.data.clone(), reply.error.clone(), cx)
+                    || self.overlay_reply(&reply, cx)
                 {
                     return;
                 }
@@ -567,6 +577,7 @@ impl Shell {
                     self.canvas_events =
                         Some(cx.subscribe(&editor, |shell, _, event: &CanvasEvent, cx| {
                             shell.canvas_page_event(event, cx);
+                            shell.canvas_overlay_event(event, cx);
                             if let Some((command, args)) =
                                 editor::command(event, &shell.record, &shell.labels())
                             {
@@ -1204,6 +1215,7 @@ impl Shell {
         match action.split_once(':') {
             _ if action == "library" => self.library = Some(library::Ui::default()),
             _ if self.page_startup(action, window, cx) => {}
+            _ if self.overlay_startup(action, cx) => {}
             _ if action == "onboarding" => {
                 self.request("set_onboarding_done", json!({"done": false}), cx)
             }
@@ -3023,7 +3035,8 @@ impl Shell {
                             .top_0()
                             .left_0()
                             .size_full(),
-                        ),
+                        )
+                        .children(self.recording_overlay(cx)),
                 )
                 .child(self.activity_panel(frame::corner(window), window, cx));
         } else if self.state.is_some() {
@@ -3763,6 +3776,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_dialog(window, cx);
         self.sync_trainer(window, cx);
+        self.sync_overlays(window, cx);
         self.widgets.begin();
         if !self.settings_page_open()
             && let (Some(canvas), Some(editor)) = (&self.canvas, &self.editor)

@@ -1,0 +1,88 @@
+{
+  "block_defs": [],
+  "comments": [],
+  "description": "Blocks the page parity captures open: an app with launch options, a schedule, signals and data.",
+  "dicts": [],
+  "floating_values": [],
+  "format_version": 7,
+  "id": "overlays-macro",
+  "lists": [],
+  "name": "Overlay parity",
+  "recording_target": null,
+  "settings": {
+    "active_days": 0,
+    "active_hours": null,
+    "always_listen": false,
+    "catch_up_missed": false,
+    "max_loop_iterations": 0,
+    "max_run_secs": 0,
+    "only_in_window": "",
+    "power": "Any"
+  },
+  "signals": [
+    "done",
+    "ready"
+  ],
+  "speed_multiplier": 1.0,
+  "strands": [
+    {
+      "id": "picks",
+      "x": 40,
+      "y": 40,
+      "instructions": [
+        {
+          "id": "start",
+          "kind": "WhenRan"
+        },
+        {
+          "id": "find",
+          "kind": {
+            "FindImage": {
+              "image": "",
+              "x_variable": "",
+              "y_variable": ""
+            }
+          }
+        },
+        {
+          "id": "focus",
+          "kind": {
+            "WindowAction": {
+              "action": "Focus",
+              "pattern": {
+                "kind": "Text",
+                "value": ""
+              },
+              "by": "Title"
+            }
+          }
+        },
+        {
+          "id": "press",
+          "kind": {
+            "NativeUiAction": {
+              "selector": {
+                "kind": "Text",
+                "value": ""
+              },
+              "action": "Invoke",
+              "value": {
+                "kind": "Text",
+                "value": ""
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "name": "score",
+      "value": {
+        "kind": "Number",
+        "value": 3.0
+      }
+    }
+  ]
+}

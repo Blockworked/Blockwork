@@ -1,0 +1,39 @@
+import QtQuick
+import QtTest
+import com.blockworked.Blockstitch 1.0
+import com.blockworked.Blockwork 1.0
+
+// The Qt side of overlays.sh: the recording overlay's card, grabbed to a PNG.
+// overlays.py fills in the config.
+Item {
+    id: scene
+    readonly property var config: (/*CONFIG*/)
+    width: 900; height: 700
+
+    Rectangle { anchors.fill: parent; color: Theme.window }
+    RecordingOverlay {
+        id: overlay
+        anchors.fill: parent
+        shortcut: "Ctrl+Shift+F9"
+    }
+
+    TestCase {
+        name: "OverlayCapture"
+        when: windowShown
+        function test_capture() {
+            Theme.mode = scene.config.scheme;
+            Motion.durationScale = 0;
+            if (scene.config.phase === "active")
+                overlay.recording = true;
+            else
+                overlay.countdown = 3;
+            wait(500);
+            const card = overlay.children.find(o => o.radius === 12);
+            verify(!!card, "no card");
+            const box = card.mapToItem(scene, 0, 0);
+            console.log("PARITY_RECT " + JSON.stringify({ x: Math.round(box.x), y: Math.round(box.y),
+                w: Math.round(card.width), h: Math.round(card.height) }));
+            grabImage(scene).save(scene.config.out);
+        }
+    }
+}
