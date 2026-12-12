@@ -1484,6 +1484,9 @@ impl Shell {
             let mut dialog = StitchDialog::new(kit, spec, body.into(), window, cx);
             dialog.dim_margin = dim_margin;
             dialog.dim_radius = dim_radius;
+            for i in dialogs::danger_buttons(&kind) {
+                dialog.set_button_danger(i, true, cx);
+            }
             dialog
         });
         let events = cx.subscribe_in(

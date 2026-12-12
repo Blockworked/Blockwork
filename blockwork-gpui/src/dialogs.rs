@@ -347,6 +347,14 @@ pub fn secret(name: &str, value: &str) -> Option<(&'static str, Value)> {
         .then(|| ("set_secret", json!({"name": name, "value": value})))
 }
 
+/// Footer buttons drawn in `danger`: deleting a macro can't be undone.
+pub fn danger_buttons(kind: &Kind) -> Vec<usize> {
+    match kind {
+        Kind::DeleteMacro { .. } => vec![0],
+        _ => vec![],
+    }
+}
+
 /// Whether the dialog is busy: no close button, and Escape or a press
 /// outside does nothing (`closePolicy: busy ? NoAutoClose : CloseOnEscape`).
 pub fn busy(kind: &Kind) -> bool {

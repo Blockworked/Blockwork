@@ -375,7 +375,13 @@ impl Shell {
             let body = cx.new(|_| Body { shell });
             let kit = self.kit.clone();
             let buttons = spec.buttons.clone();
-            let view = cx.new(|cx| StitchDialog::new(kit, spec.clone(), body.into(), window, cx));
+            // Removing files or a project paints its button in danger.
+            let danger = matches!(dialog, Dialog::RemoveTraining | Dialog::DeleteProject(_));
+            let view = cx.new(|cx| {
+                let mut d = StitchDialog::new(kit, spec.clone(), body.into(), window, cx);
+                d.set_button_danger(0, danger, cx);
+                d
+            });
             let events = cx.subscribe_in(
                 &view,
                 window,
