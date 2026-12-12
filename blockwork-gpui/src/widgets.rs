@@ -303,6 +303,14 @@ impl Widgets {
             });
             entry.shown = Some(widget);
         }
+        // The kit only fades a disabled button's box, so its label read as live.
+        let faded = matches!(&entry.shown, Some(Widget::Button(b)) if b.disabled && !b.primary);
+        if faded {
+            return gpui::div()
+                .opacity(0.6)
+                .child(entry.control.clone())
+                .into_any_element();
+        }
         entry.control.clone().into_any_element()
     }
 }

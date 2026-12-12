@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use blockstitch_gpui::{
-    controls::ControlEvent,
+    controls::{ControlEvent, EditAction},
     popups::{DialogEvent, StitchDialog},
 };
 use blockstitch_view::{
@@ -12,9 +12,9 @@ use blockstitch_view::{
     popups::Dialog as Spec,
 };
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, Image, ImageFormat, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ObjectFit, PathPromptOptions, Render, StyledImage, Subscription,
-    WeakEntity, Window, canvas, div, img, prelude::*, px,
+    AnyElement, Context, Entity, Focusable, FontWeight, Image, ImageFormat, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, PathPromptOptions, Render,
+    StyledImage, Subscription, WeakEntity, Window, canvas, div, img, prelude::*, px,
 };
 use serde_json::{Value, json};
 
@@ -391,10 +391,31 @@ impl Shell {
             page.dialog = Some(OpenDialog {
                 kind,
                 buttons,
-                view,
+                view: view.clone(),
                 image: None,
                 _events: events,
             });
+            // onOpened: the first field takes the keyboard (the label one selected).
+            let focus = match dialog {
+                Dialog::RenameProject(_) => Some(("d:rename", false)),
+                Dialog::RenameLabel => Some(("d:label_field", true)),
+                Dialog::NewProject => Some(("d:labels", false)),
+                _ => None,
+            };
+            if let Some((key, select)) = focus.filter(|_| !same_kind) {
+                let _ = self.trainer_dialog_body(window, cx);
+                let field = self
+                    .trainer
+                    .as_ref()
+                    .and_then(|p| p.dialog_widgets.control(key));
+                if let Some(field) = field {
+                    if select {
+                        field.update(cx, |f, cx| f.edit(EditAction::SelectAll, cx));
+                    }
+                    let handle = field.read(cx).focus_handle(cx);
+                    view.update(cx, |d, _| d.focus_on_open(handle));
+                }
+            }
         } else if let Some(open) = &page.dialog {
             let changed = {
                 let d = &open.view.read(cx).spec;
@@ -418,10 +439,15 @@ impl Shell {
             Dialog::NewProject => !ui.new_labels().is_empty(),
             _ => true,
         };
+        // AppDialog keeps its dim inside the frame, clear of the shadow.
+        let (dim_margin, dim_radius) = frame::dim_inset(window);
         let page = self.trainer.as_mut()?;
         let open = page.dialog.as_mut()?;
-        open.view
-            .update(cx, |d, cx| d.set_button_enabled(0, enabled, cx));
+        open.view.update(cx, |d, cx| {
+            d.dim_margin = dim_margin;
+            d.dim_radius = dim_radius;
+            d.set_button_enabled(0, enabled, cx);
+        });
         if let Dialog::Region { preview, .. } = &dialog {
             let uri = preview["image"].as_str().unwrap_or_default();
             if open.image.as_ref().is_none_or(|(n, _)| *n != uri.len()) {
