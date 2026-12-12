@@ -760,6 +760,51 @@ impl Form {
 
     /// `applyFormUpdates(patches)`; a patch that closes the window answers.
     pub fn apply(&mut self, patches: &[Value]) -> Option<String> {
+        let tabs = self.tab_pages();
+        let line = self.apply_patches(patches);
+        self.keep_tabs(tabs);
+        line
+    }
+
+    /// Each tabs part's ID, current page and shown pages (child indices).
+    fn tab_pages(&self) -> Vec<(String, Option<usize>, Vec<usize>)> {
+        fn walk(form: &Form, nodes: &[Node], out: &mut Vec<(String, Option<usize>, Vec<usize>)>) {
+            for node in nodes {
+                if node.kind == "tabs" && !node.id.is_empty() {
+                    let shown = (0..node.children.len())
+                        .filter(|&i| form.visible(&node.children[i]))
+                        .collect();
+                    let current = crate::form_layout::current_tab(form, node);
+                    out.push((node.id.clone(), current, shown));
+                }
+                walk(form, &node.children, out);
+            }
+        }
+        let mut out = vec![];
+        walk(self, &self.request.controls, &mut out);
+        out
+    }
+
+    /// TabBar's `syncPages`: the current page stays while shown, else the
+    /// page now in its place (the last one past the end).
+    fn keep_tabs(&mut self, before: Vec<(String, Option<usize>, Vec<usize>)>) {
+        let after = self.tab_pages();
+        for ((id, current, shown), (_, _, now)) in before.into_iter().zip(after) {
+            if shown == now || now.is_empty() {
+                continue;
+            }
+            let page = match current.filter(|c| now.contains(c)) {
+                Some(c) => c,
+                None => {
+                    let slot = current.and_then(|c| shown.iter().position(|&i| i == c));
+                    now[slot.unwrap_or(0).min(now.len() - 1)]
+                }
+            };
+            self.tabs.insert(id, page);
+        }
+    }
+
+    fn apply_patches(&mut self, patches: &[Value]) -> Option<String> {
         for patch in patches {
             if let Some(controls) = patch["controls"].as_object() {
                 for (id, properties) in controls {

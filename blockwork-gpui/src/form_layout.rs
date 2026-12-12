@@ -813,6 +813,26 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_hidden_tab_hands_over_to_the_page_in_its_place() {
+        let mut tabs = form(
+            json!([{"id": "t", "kind": "tabs", "label": "", "children": [
+                {"id": "a", "kind": "note", "label": "A"},
+                {"id": "b", "kind": "note", "label": "B"},
+                {"id": "c", "kind": "note", "label": "C"}
+            ]}]),
+        );
+        let node = tabs.request.controls[0].clone();
+        tabs.tabs.insert("t".into(), 1);
+        tabs.apply(&[json!({"controls": {"b": {"visible": false}}})]);
+        assert_eq!(current_tab(&tabs, &node), Some(2));
+        // Showing a page before it keeps the current one.
+        tabs.apply(&[json!({"controls": {"b": {"visible": true}}})]);
+        assert_eq!(current_tab(&tabs, &node), Some(2));
+        tabs.apply(&[json!({"controls": {"c": {"visible": false}}})]);
+        assert_eq!(current_tab(&tabs, &node), Some(1));
+    }
+
+    #[test]
     fn a_split_gives_the_first_filling_pane_the_rest() {
         let f = form(
             json!([{"id": "s", "kind": "split", "label": "", "children": [
