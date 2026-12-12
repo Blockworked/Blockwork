@@ -44,7 +44,8 @@ AppDialog {
             launchDir.text = Qt.platform.os === "windows" ? text.replace(/^file:\/\/\//, "") : text.replace(/^file:\/\//, "");
         }
     }
-    Column { width: 440; spacing: 8
+    // Fill the dialog's content width so the row buttons stay inside it.
+    Column { width: launchDialog.availableWidth; spacing: 8
         Text { text: qsTr("Arguments"); color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold }
         StitchTextField { id: launchArgs; width: parent.width; placeholderText: "--incognito" }
         Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 11
@@ -68,7 +69,7 @@ AppDialog {
                 required property int index
                 required property string name
                 required property string value
-                width: 440; spacing: 6
+                width: launchDialog.availableWidth; spacing: 6
                 StitchTextField { Layout.preferredWidth: 150; text: name; placeholderText: qsTr("NAME"); onTextEdited: launchEnv.setProperty(index, "name", text) }
                 Text { text: "="; color: Theme.textDim }
                 StitchTextField { Layout.fillWidth: true; text: value; placeholderText: qsTr("value"); onTextEdited: launchEnv.setProperty(index, "value", text) }

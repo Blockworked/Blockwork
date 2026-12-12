@@ -70,6 +70,19 @@ Item {
             compare(edit.args.instruction.launch, { args: "--incognito --new-window", working_dir: "~/Downloads",
                 env: [{ name: "LANG", value: "C" }] });
         }
+        function test_the_row_buttons_stay_inside_the_dialog() {
+            const page = createTemporaryObject(editorComponent, scene);
+            wait(50);
+            page.onPieceAction("launchOptions", "strand", [{ index: 1 }], scene.openApp);
+            const dialog = all(page).find(o => o.mac !== undefined && typeof o.openFor === "function");
+            tryVerify(() => dialog.visible && dialog.opened);
+            const buttons = all(dialog).filter(o => o.iconName === "folder-open" || o.iconName === "x");
+            compare(buttons.length, 2);
+            for (const button of buttons) {
+                const right = button.mapToItem(dialog.contentItem, button.width, 0).x;
+                verify(right <= dialog.availableWidth + 0.5, button.iconName + " ends at " + right);
+            }
+        }
         function test_the_row_has_an_app_button_and_a_gear() {
             createTemporaryObject(editorComponent, scene);
             const row = BlockRegistry.row("OpenApp");
