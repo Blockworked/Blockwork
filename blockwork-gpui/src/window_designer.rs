@@ -13,7 +13,7 @@ use blockstitch_view::{
 };
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, MouseButton, Window, div, prelude::*, px,
-    relative,
+    relative, uniform_list,
 };
 use serde_json::{Value, json};
 
@@ -370,6 +370,9 @@ pub struct Designer {
     pub search: String,
     /// The picker's search takes the keyboard on its next render.
     pub focus_search: bool,
+    /// BlockIconPopup, when open: the selection's icon and the search.
+    pub icon_picker: Option<String>,
+    pub icon_search: String,
 }
 
 impl Designer {
@@ -518,6 +521,24 @@ impl Designer {
         }
         parent["body"].as_array_mut().unwrap().push(item);
     }
+}
+
+/// `iconKey`: a standalone icon display keeps its glyph in `data`.
+pub fn icon_key(block: &Value) -> &'static str {
+    if block["type"] == "WindowDisplay" && block["display"] == "icon" {
+        "data"
+    } else {
+        "icon"
+    }
+}
+
+/// BlockIconPopup's `shown`: icons whose name holds the search.
+pub fn shown_icons(search: &str) -> Vec<&'static str> {
+    let q = search.trim().to_lowercase();
+    blockstitch_view::icons::Icons::names()
+        .into_iter()
+        .filter(|n| n.contains(q.as_str()))
+        .collect()
 }
 
 /// The fields the property column offers for `block`, as `fields` filters them.
@@ -960,6 +981,13 @@ impl Shell {
                 d.focus_search = true;
             }
             ("close", ControlEvent::Toggled(on)) => d.set_field("close", (*on).into()),
+            ("pick_icon", ControlEvent::Clicked) => {
+                let block = d.block();
+                d.icon_picker = Some(display_value(&block[icon_key(&block)], Some("")));
+                d.icon_search.clear();
+                d.focus_search = true;
+            }
+            ("icon_search", ControlEvent::Edited(text)) => d.icon_search = text.clone(),
             ("variable", ControlEvent::Selected(i)) => {
                 if let Some(v) = variables.get(*i) {
                     d.set_field("name", v.clone().into());
@@ -991,8 +1019,7 @@ impl Shell {
             }
             (_, ControlEvent::Selected(i)) if key.starts_with("bind:") => {
                 let name = key.rsplit(':').next().unwrap_or_default();
-                // Row 0 is the "Bind to variable…" prompt.
-                if let Some(v) = i.checked_sub(1).and_then(|i| variables.get(i)) {
+                if let Some(v) = variables.get(*i) {
                     d.set_field(name, json!({"kind": "Var", "name": v}));
                 }
                 let key = format!("{id}:{key}");
@@ -1009,11 +1036,12 @@ impl Shell {
     }
 
     fn designer_variables(&self) -> Vec<String> {
+        // The record lists variables as names or as {name, value}.
         self.record["variables"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|v| v["name"].as_str().map(str::to_owned))
+            .filter_map(|v| v.as_str().or(v["name"].as_str()).map(str::to_owned))
             .collect()
     }
 
@@ -1073,15 +1101,20 @@ impl Shell {
                     .child(error),
             );
         }
-        column
-            .child(
-                div()
-                    .flex()
-                    .gap(px(8.0))
-                    .child(div().flex_1())
-                    .child(ui.control("cancel", Control::Button(cancel), (None, None), window, cx))
-                    .child(ui.control("apply", Control::Button(apply), (None, None), window, cx)),
-            )
+        let column = column.child(
+            div()
+                .flex()
+                .gap(px(8.0))
+                .child(div().flex_1())
+                .child(ui.control("cancel", Control::Button(cancel), (None, None), window, cx))
+                .child(ui.control("apply", Control::Button(apply), (None, None), window, cx)),
+        );
+        let icons = self.designer_icons(ui, window, cx);
+        div()
+            .relative()
+            .size_full()
+            .child(column)
+            .children(icons)
             .into_any_element()
     }
 
@@ -1685,6 +1718,159 @@ impl Shell {
         el.into_any_element()
     }
 
+    /// BlockIconPopup over the designer: a search and a grid of Lucide icons.
+    fn designer_icons(
+        &mut self,
+        ui: &mut Ui,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let d = self.pages.designer.as_ref()?;
+        let current = d.icon_picker.clone()?;
+        let search = d.icon_search.clone();
+        let kit = self.kit.clone();
+        let locale = self.locale().to_owned();
+        let (w, h) = (520f64.min(ui.width), 520f64.min(ui.height));
+        let inner = w - 24.0;
+        let field = ui.control(
+            "icon_search",
+            Control::Field(field(
+                search.clone(),
+                tr(&locale, "BlockIconPopup", "Search icons"),
+            )),
+            (Some(inner), None),
+            window,
+            cx,
+        );
+        if let Some(d) = self.pages.designer.as_mut()
+            && std::mem::take(&mut d.focus_search)
+        {
+            ui.controls
+                .focus(&format!("{}:icon_search", ui.id), window, cx);
+        }
+        let shown = shown_icons(&search);
+        let cols = (inner / 52.0).floor().max(1.0) as usize;
+        let cell = (inner / cols as f64).floor();
+        let rows = shown.len().div_ceil(cols);
+        let empty = shown.is_empty();
+        let grid = uniform_list(
+            "designer-icons",
+            rows,
+            cx.processor(move |_, range: std::ops::Range<usize>, _, cx| {
+                range
+                    .map(|row| {
+                        let mut line = div().h(px(52.0)).flex();
+                        for name in shown.iter().skip(row * cols).take(cols) {
+                            let on = current == *name;
+                            let pick = (*name).to_owned();
+                            line = line.child(
+                                div()
+                                    .id(gpui::SharedString::from(format!("icon-{name}")))
+                                    .w(px(cell as f32))
+                                    .h(px(52.0))
+                                    .p(px(3.0))
+                                    .cursor(CursorStyle::PointingHand)
+                                    .on_click(cx.listener(move |shell, _, _, cx| {
+                                        shell.designer_set_icon(&pick, cx)
+                                    }))
+                                    .child(
+                                        div()
+                                            .size_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .rounded(px(6.0))
+                                            .bg(kit.c("field"))
+                                            .hover(|s| s.bg(kit.c("hover")))
+                                            .when(on, |d| {
+                                                d.border_2().border_color(kit.c("accent"))
+                                            })
+                                            .when(!on, |d| {
+                                                d.border_1().border_color(kit.c("border"))
+                                            })
+                                            .child(frame::icon(&kit, name, 22.0, "text")),
+                                    ),
+                            );
+                        }
+                        line
+                    })
+                    .collect()
+            }),
+        )
+        .w(px(inner as f32))
+        .flex_1()
+        .min_h_0();
+        let kit = self.kit.clone();
+        let panel = div()
+            .id("designer-icon-popup")
+            .w(px(w as f32))
+            .h(px(h as f32))
+            .p(px(12.0))
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(kit.c("border"))
+            .bg(kit.c("block"))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_key_down(cx.listener(|shell, ev: &gpui::KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    if let Some(d) = shell.pages.designer.as_mut() {
+                        d.icon_picker = None;
+                    }
+                    cx.notify();
+                }
+            }))
+            .child(field)
+            .child(grid)
+            .when(empty, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .justify_center()
+                        .text_size(px(13.0))
+                        .text_color(kit.c("textDim"))
+                        .child(tr(&locale, "BlockIconPopup", "No icons match")),
+                )
+            });
+        Some(
+            div()
+                .id("designer-icon-backdrop")
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|shell, _, _, cx| {
+                        cx.stop_propagation();
+                        if let Some(d) = shell.pages.designer.as_mut() {
+                            d.icon_picker = None;
+                        }
+                        cx.notify();
+                    }),
+                )
+                .child(panel)
+                .into_any_element(),
+        )
+    }
+
+    /// A picked icon goes into the selection's icon field, then the popup closes.
+    fn designer_set_icon(&mut self, name: &str, cx: &mut Context<Self>) {
+        if let Some(d) = self.pages.designer.as_mut() {
+            let block = d.block();
+            let key = icon_key(&block);
+            if display_value(&block[key], Some("")) != name {
+                d.set_field(key, text_value(name));
+            }
+            d.icon_picker = None;
+        }
+        cx.notify();
+    }
+
     fn designer_inspector(
         &mut self,
         ui: &mut Ui,
@@ -1742,15 +1928,30 @@ impl Shell {
                 && (literal || current["kind"] == "Var")
                 && !variables.is_empty()
             {
-                let mut model = vec![t("Bind to variable\u{2026}")];
-                model.extend(variables.iter().cloned());
-                editor = editor.child(ui.control(
+                // Qt's displayText, drawn dim as a placeholder since nothing is picked.
+                let control = ui.control(
                     &format!("bind:{sel}:{key}"),
-                    combo(model, 0, true),
+                    combo(variables.clone(), usize::MAX, true),
                     (Some(width), None),
                     window,
                     cx,
-                ));
+                );
+                editor = editor.child(
+                    div().relative().child(control).child(
+                        div()
+                            .absolute()
+                            .left(px(10.0))
+                            .top_0()
+                            .bottom_0()
+                            .w(px((width - 42.0) as f32))
+                            .flex()
+                            .items_center()
+                            .text_size(px(13.0))
+                            .text_color(kit.c("textDim"))
+                            .truncate()
+                            .child(t("Bind to variable\u{2026}")),
+                    ),
+                );
             }
             if current["kind"] == "Var" {
                 editor = editor.child(ui.control(
@@ -1785,16 +1986,14 @@ impl Shell {
                 .child(control)
         };
         if selected && block["name"].is_string() {
-            let current = variables.iter().position(|v| v == s(&block, "name"));
-            column = column.child(pick(
-                ui,
-                "variable",
-                "Variable",
-                variables.clone(),
-                current,
-                window,
-                cx,
-            ));
+            // A name the macro doesn't have yet still shows, rather than a blank box.
+            let name = s(&block, "name").to_owned();
+            let mut model = variables.clone();
+            if !name.is_empty() && !model.contains(&name) {
+                model.push(name.clone());
+            }
+            let current = model.iter().position(|v| *v == name);
+            column = column.child(pick(ui, "variable", "Variable", model, current, window, cx));
         }
         let ty = s(&block, "type").to_owned();
         if ty == "WindowChoice" {
@@ -1827,6 +2026,15 @@ impl Shell {
                 .iter()
                 .position(|v| *v == s(&block, "style"));
             column = column.child(pick(ui, "frame", "Frame", model, current, window, cx));
+        }
+        if ["WindowButton", "WindowDisplay", "WindowInput"].contains(&ty.as_str()) {
+            column = column.child(ui.control(
+                "pick_icon",
+                Control::Button(button(t("Pick icon\u{2026}"), "")),
+                (Some(width), None),
+                window,
+                cx,
+            ));
         }
         if ty == "WindowButton" {
             column = column.child(ui.control(
@@ -1864,6 +2072,21 @@ mod tests {
             {"id": "row", "type": "WindowLayout", "layout": "row", "label": text_value(""), "key": "",
              "columns": {"kind": "Number", "value": 2}, "body": [
                 {"id": "save", "type": "WindowButton", "label": text_value("Save"), "close": true, "body": []}]}]})
+    }
+
+    #[test]
+    fn icons_go_where_iconkey_says() {
+        assert_eq!(
+            icon_key(&json!({"type": "WindowDisplay", "display": "icon"})),
+            "data"
+        );
+        assert_eq!(icon_key(&json!({"type": "WindowButton"})), "icon");
+        let arrows = shown_icons(" Arrow ");
+        assert!(arrows.contains(&"arrow-left") && arrows.iter().all(|n| n.contains("arrow")));
+        assert_eq!(
+            shown_icons("").len(),
+            blockstitch_view::icons::Icons::count()
+        );
     }
 
     #[test]
