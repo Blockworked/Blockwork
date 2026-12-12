@@ -1317,12 +1317,7 @@ impl FormView {
             .map(|(i, _)| i)
             .collect();
         let current = layout::current_tab(&self.form, node);
-        // Parts without an ID keep their page under their path.
-        let tab_key = if node.id.is_empty() {
-            k.clone()
-        } else {
-            node.id.clone()
-        };
+        let tab_key = layout::tab_key(&self.form, node);
         let n = pages.len().max(1) as f64;
         let tab_w = ((w - 6.0 - 3.0 * (n - 1.0)) / n).max(0.0);
         let mut bar = div()

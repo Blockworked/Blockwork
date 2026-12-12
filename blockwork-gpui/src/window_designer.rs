@@ -374,6 +374,9 @@ pub struct Designer {
     pub icon_search: String,
     /// The outline's keyboard focus, made on its first render.
     pub tree_focus: Option<gpui::FocusHandle>,
+    /// The outline's scroll, and the selection it last brought into view.
+    pub tree_scroll: gpui::ScrollHandle,
+    pub revealed: Option<String>,
     pub preview: Option<PreviewView>,
 }
 
@@ -1421,6 +1424,34 @@ impl Shell {
             );
         }
         let header_h = 28.0 + 8.0 + 32.0 + 8.0 + 15.0 + 8.0;
+        // A new selection (keys, a canvas reveal) scrolls into view, as
+        // positionSelection does.
+        let tree_scroll = {
+            let d = self.pages.designer.as_mut().unwrap();
+            if d.revealed.as_deref() != Some(d.selected.as_str()) {
+                let index = entries.iter().position(|r| {
+                    let id = if r.path.is_empty() {
+                        ""
+                    } else {
+                        s(&r.block, "id")
+                    };
+                    id == d.selected
+                });
+                if let Some(i) = index {
+                    let view = (height - header_h - 8.0).max(0.0);
+                    let offset = scroll_into_view(
+                        -f64::from(f32::from(d.tree_scroll.offset().y)),
+                        view,
+                        3.0 + 29.0 * i as f64,
+                        29.0,
+                    );
+                    d.tree_scroll
+                        .set_offset(gpui::point(px(0.0), px(-offset as f32)));
+                }
+                d.revealed = Some(d.selected.clone());
+            }
+            d.tree_scroll.clone()
+        };
         let mut column = div()
             .relative()
             .w(px(width as f32))
@@ -1476,6 +1507,7 @@ impl Shell {
                     .border_color(kit.c("borderSoft"))
                     .bg(kit.c("field"))
                     .overflow_y_scroll()
+                    .track_scroll(&tree_scroll)
                     .child(tree),
             );
         if let Some(moving) = picker {
@@ -1827,6 +1859,8 @@ impl Shell {
                 .id("designer-icon-backdrop")
                 .absolute()
                 .inset_0()
+                // The modal popup's dimmer, the dialogs' #a3101113.
+                .bg(gpui::rgba(0x101113a3))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -2049,6 +2083,18 @@ impl Shell {
     }
 }
 
+/// The scroll offset that shows a row at `top`, `h` tall, in a view `view`
+/// tall now scrolled to `offset`; unchanged when it already shows.
+pub fn scroll_into_view(offset: f64, view: f64, top: f64, h: f64) -> f64 {
+    if top < offset {
+        top
+    } else if top + h > offset + view {
+        (top + h - view).max(0.0)
+    } else {
+        offset
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2068,6 +2114,13 @@ mod tests {
             {"id": "row", "type": "WindowLayout", "layout": "row", "label": text_value(""), "key": "",
              "columns": {"kind": "Number", "value": 2}, "body": [
                 {"id": "save", "type": "WindowButton", "label": text_value("Save"), "close": true, "body": []}]}]})
+    }
+
+    #[test]
+    fn selection_scrolls_into_view() {
+        assert_eq!(scroll_into_view(0.0, 100.0, 50.0, 29.0), 0.0);
+        assert_eq!(scroll_into_view(0.0, 100.0, 90.0, 29.0), 19.0);
+        assert_eq!(scroll_into_view(60.0, 100.0, 32.0, 29.0), 32.0);
     }
 
     #[test]

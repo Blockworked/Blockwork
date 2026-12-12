@@ -276,10 +276,36 @@ pub fn implicit_height(form: &Form, node: &Node, m: &dyn Metrics, width: f64) ->
 
 /// A tabs part's current page as a child index: the chosen one while it
 /// shows, else the first shown.
+/// Where a tabs part keeps its page: its ID, else its path in the form
+/// ("0.2"), so parts without an ID each keep their own.
+pub fn tab_key(form: &Form, node: &Node) -> String {
+    if !node.id.is_empty() {
+        return node.id.clone();
+    }
+    fn find(nodes: &[Node], target: &Node, path: &mut Vec<usize>) -> bool {
+        for (i, n) in nodes.iter().enumerate() {
+            path.push(i);
+            if std::ptr::eq(n, target) || find(&n.children, target, path) {
+                return true;
+            }
+            path.pop();
+        }
+        false
+    }
+    let mut path = vec![];
+    if !find(&form.request.controls, node, &mut path) {
+        return String::new();
+    }
+    path.iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 pub fn current_tab(form: &Form, node: &Node) -> Option<usize> {
     let shown = |i: &usize| node.children.get(*i).is_some_and(|c| form.visible(c));
     form.tabs
-        .get(&node.id)
+        .get(&tab_key(form, node))
         .copied()
         .filter(shown)
         .or_else(|| (0..node.children.len()).find(shown))
@@ -776,6 +802,20 @@ pub(crate) mod tests {
         assert_eq!(cells[0].h, 30.0);
         assert_eq!(cells[1].y, 30.0 + 30.0 + 10.0);
         assert_eq!(cells[1].h, 10.0);
+    }
+
+    #[test]
+    fn tabs_without_ids_keep_their_page_by_path() {
+        let mut f = form(
+            json!([{"id": "g", "kind": "group", "label": "", "children": [
+            {"id": "", "kind": "tabs", "label": "", "children": [
+                {"id": "p1", "kind": "note", "label": "One"},
+                {"id": "p2", "kind": "note", "label": "Two"}]}]}]),
+        );
+        let key = tab_key(&f, &f.request.controls[0].children[0]);
+        assert_eq!(key, "0.0");
+        f.tabs.insert(key, 1);
+        assert_eq!(current_tab(&f, &f.request.controls[0].children[0]), Some(1));
     }
 
     #[test]
