@@ -168,7 +168,9 @@ pub fn spec(
         BlockDialog::Launch(o) => (
             tr("LaunchOptionsDialog", "Launch options"),
             444.0,
-            kit.map_or(0.0, |k| crate::launch_options::content_height(o, k, locale)),
+            kit.map_or(0.0, |k| {
+                crate::launch_options::content_height(o, k, locale, inner(444.0))
+            }),
             ok_cancel(tr("LaunchOptionsDialog", "Save")),
         ),
         BlockDialog::Signals { error: e } => {
@@ -485,7 +487,7 @@ impl Shell {
         let body = match d {
             BlockDialog::Schedule(p) => self.schedule_body(p, width, window, cx),
             BlockDialog::Apps(s) => self.apps_body(s, width, height, window, cx),
-            BlockDialog::Launch(o) => self.launch_body(o, window, cx),
+            BlockDialog::Launch(o) => self.launch_body(o, width, window, cx),
             other => self.data_body(other, width, window, cx),
         };
         if let Some(c) = &mut self.block.controls {

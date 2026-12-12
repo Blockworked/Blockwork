@@ -12,9 +12,6 @@ use crate::block_dialogs::{BlockDialog, label, wrapped_height};
 use crate::data_dialogs::{BUTTON, FIELD};
 use crate::dialog_controls::{button, field};
 
-/// The column is 440 wide, as LaunchOptionsDialog.qml lays it out.
-pub const COLUMN: f64 = 440.0;
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnvRow {
     /// Keeps a row's fields when an earlier row is removed.
@@ -96,11 +93,16 @@ impl Options {
     }
 }
 
-/// The column's height at `COLUMN` wide.
-pub fn content_height(o: &Options, kit: &blockstitch_gpui::controls::Kit, locale: &str) -> f64 {
+/// The column's height at `width`, the dialog's content width.
+pub fn content_height(
+    o: &Options,
+    kit: &blockstitch_gpui::controls::Kit,
+    locale: &str,
+    width: f64,
+) -> f64 {
     let t = |s| translate(locale, "LaunchOptionsDialog", s);
     let heading = crate::block_dialogs::line(kit, 13.0, 600);
-    let note = |s| wrapped_height(kit, t(s), 11.0, COLUMN);
+    let note = |s| wrapped_height(kit, t(s), 11.0, width);
     let mut parts = vec![
         heading,
         FIELD,
@@ -218,9 +220,12 @@ impl Shell {
     pub(crate) fn launch_body(
         &mut self,
         o: Options,
+        width: f64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
+        // The rows fill the dialog: Qt's fixed 440 px column ran past its edge.
+        let col_w = width;
         let kit = self.kit.clone();
         let locale = self.locale().to_owned();
         let t = |s: &str| translate(&locale, "LaunchOptionsDialog", s).to_owned();
@@ -229,7 +234,7 @@ impl Shell {
         let args = self.block_control_widget(
             "bd:launch:args",
             Control::Field(field(o.seed.0.clone(), "--incognito")),
-            Some((COLUMN, FIELD)),
+            Some((col_w, FIELD)),
             window,
             cx,
         );
@@ -239,12 +244,12 @@ impl Shell {
         let dir = self.block_control_widget(
             "bd:launch:dir",
             Control::Field(field(o.seed.1.clone(), t("Leave empty to use the default"))),
-            Some((COLUMN - 8.0 - browse_w, FIELD)),
+            Some((col_w - 8.0 - browse_w, FIELD)),
             window,
             cx,
         );
         let mut column = div()
-            .w(px(COLUMN as f32))
+            .w(px(col_w as f32))
             .flex_none()
             .flex()
             .flex_col()
@@ -281,7 +286,7 @@ impl Shell {
             );
             // 150, " = ", the rest, the 32 px remove button, 6 apart.
             let equals = kit.painter().measure.advance("=", 13.0, 400);
-            let value_w = COLUMN - 150.0 - 32.0 - equals - 18.0;
+            let value_w = col_w - 150.0 - 32.0 - equals - 18.0;
             let name = self.block_control_widget(
                 &format!("bd:launch:name:{}", row.id),
                 Control::Field(field(row.seed.0.clone(), t("NAME"))),
