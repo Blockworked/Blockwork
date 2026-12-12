@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod a11y;
 mod activity;
 mod app_selector;
 mod block_dialogs;
@@ -2348,6 +2349,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let phase = header::phase(&self.state_json);
+        if let Some(name) = a11y::header_name(key, self.sidebar_collapsed, phase) {
+            let name = self.tr("EditorPage", name);
+            self.widgets.name(&format!("header:{key}"), name);
+        }
         self.widget(&format!("header:{key}"), Widget::Button(spec), window, cx)
     }
 
@@ -2424,6 +2430,8 @@ impl Shell {
             self.header_button("sidebar", icon_button("panel-left", has_macro), window, cx);
         let library = div()
             .id("header-library")
+            .role(gpui::Role::Button)
+            .aria_label(t("Macro library"))
             .h(px(34.0))
             .w(px(header::library_width(width) as f32))
             .flex_none()
@@ -3581,6 +3589,12 @@ impl Shell {
                 } => {
                     // A slider stacks its scale under it.
                     let stacked = pieces.len() == 2 && matches!(pieces[1], Piece::Scale(..));
+                    // SettingsRow's title names its controls, as Accessible.name does in Qt.
+                    for piece in &pieces {
+                        if let Piece::Control(key, _) = piece {
+                            self.widgets.name(key, title.clone());
+                        }
+                    }
                     let mut pieces = self.pieces(pieces, window, cx);
                     let controls = if stacked {
                         let scale = pieces.pop().unwrap();

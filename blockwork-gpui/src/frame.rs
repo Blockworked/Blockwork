@@ -233,8 +233,17 @@ pub fn window_buttons(kit: &Kit, window: &Window) -> AnyElement {
     let maximized = window.is_maximized();
     let hover = kit.c("hover");
     let button = |id: &'static str, name: &'static str, close: bool, area| {
+        // WindowControls.qml's labels, read out by screen readers.
+        let label = match id {
+            "minimize" => "Minimize",
+            "close" => "Close",
+            _ if maximized => "Restore",
+            _ => "Maximize",
+        };
         div()
             .id(id)
+            .role(gpui::Role::Button)
+            .aria_label(label)
             .size(px(34.0))
             .flex()
             .items_center()
