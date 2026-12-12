@@ -8,6 +8,7 @@ mod dialog_controls;
 mod dialogs;
 mod display;
 mod editor;
+mod element_picker;
 mod files;
 mod frame;
 mod header;
@@ -22,6 +23,8 @@ mod page_controls;
 mod pages;
 mod recording_overlay;
 mod schedule;
+mod screen_overlay;
+mod screen_picker;
 mod settings;
 mod trainer;
 mod trainer_dialogs;
@@ -423,6 +426,7 @@ impl Shell {
             Event::Reply(reply) => {
                 if self.page_reply(&reply, cx)
                     || self.trainer_reply(&reply.key, reply.data.clone(), reply.error.clone(), cx)
+                    || self.overlay_reply(&reply, cx)
                 {
                     return;
                 }
@@ -573,6 +577,7 @@ impl Shell {
                     self.canvas_events =
                         Some(cx.subscribe(&editor, |shell, _, event: &CanvasEvent, cx| {
                             shell.canvas_page_event(event, cx);
+                            shell.canvas_overlay_event(event, cx);
                             if let Some((command, args)) =
                                 editor::command(event, &shell.record, &shell.labels())
                             {
@@ -3771,6 +3776,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_dialog(window, cx);
         self.sync_trainer(window, cx);
+        self.sync_overlays(window, cx);
         self.widgets.begin();
         if !self.settings_page_open()
             && let (Some(canvas), Some(editor)) = (&self.canvas, &self.editor)

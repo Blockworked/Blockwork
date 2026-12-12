@@ -112,6 +112,31 @@ pub fn local_monitors(monitors: &[Rect], scale: f64) -> Vec<Rect> {
         .collect()
 }
 
+/// A line's width in the app font, as GPUI will draw it.
+pub fn text_width(window: &Window, text: &str, size: f32, bold: bool) -> f64 {
+    let font = gpui::Font {
+        family: blockstitch_gpui::FONT_FAMILY.into(),
+        weight: if bold {
+            gpui::FontWeight::BOLD
+        } else {
+            gpui::FontWeight::NORMAL
+        },
+        ..gpui::font(blockstitch_gpui::FONT_FAMILY)
+    };
+    let run = gpui::TextRun {
+        len: text.len(),
+        font,
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .layout_line(text, px(size), &[run], None);
+    f64::from(f32::from(line.width)).ceil()
+}
+
 /// One overlay window: the display it covers, and on X11 the monitors in it.
 #[derive(Debug, Clone)]
 pub struct Target {
@@ -260,13 +285,19 @@ fn layer_shell_missing(error: &anyhow::Error) -> bool {
 pub type Build<V> = Rc<dyn Fn(Target, &mut Window, &mut Context<V>) -> V>;
 
 /// Opens an overlay window per target, then hands the handles to `done`.
+/// `titled` overlays skip layer-shell on Wayland: KWin lists layer surfaces
+/// as untitled windows, and the daemon skips the overlay by its title.
 pub fn open<V: Render + 'static>(
     cx: &mut App,
     title: &str,
+    titled: bool,
     build: Build<V>,
     done: impl FnOnce(Vec<WindowHandle<V>>, &mut App) + 'static,
 ) {
-    let targets = targets(cx);
+    let mut targets = targets(cx);
+    for target in &mut targets {
+        target.fullscreen = titled && target.backend == Backend::Wayland;
+    }
     let title = title.to_owned();
     cx.spawn(async move |cx: &mut AsyncApp| {
         let mut handles = vec![];
@@ -277,9 +308,11 @@ pub fn open<V: Render + 'static>(
             {
                 target.fullscreen = true;
                 opened = open_one(cx, &target, &title, build.clone()).await;
-                if let Ok(handle) = &opened {
-                    let _ = handle.update(cx, |_, window, _| window.toggle_fullscreen());
-                }
+            }
+            if target.fullscreen
+                && let Ok(handle) = &opened
+            {
+                let _ = handle.update(cx, |_, window, _| window.toggle_fullscreen());
             }
             match opened {
                 Ok(handle) => {

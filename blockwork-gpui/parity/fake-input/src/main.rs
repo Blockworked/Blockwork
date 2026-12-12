@@ -1,7 +1,7 @@
 //! Sends pointer and key events through KWin's fake input protocol, for
 //! parity captures in a headless `kwin_wayland --virtual` session only.
 //! Needs KWIN_WAYLAND_NO_PERMISSION_CHECKS=1. Steps, run in order:
-//!   move X Y | click [X Y] | right [X Y] | key CODE | text TEXT | wait MS
+//!   move X Y | click [X Y] | right [X Y] | down | up | key CODE | text TEXT | wait MS
 
 use std::{thread::sleep, time::Duration};
 
@@ -109,6 +109,11 @@ fn main() {
                 fake.button(button, 1);
                 flush(&mut queue, &mut state);
                 fake.button(button, 0);
+                i += 1;
+            }
+            // A held left button, for drags.
+            step @ ("down" | "up") => {
+                fake.button(BTN_LEFT, u32::from(step == "down"));
                 i += 1;
             }
             "key" => {
