@@ -673,7 +673,7 @@ impl Shell {
 
 /// Brings the editor back, as restoreWindow does.
 fn restore(main: AnyWindowHandle, cx: &mut gpui::App) {
-    let _ = main.update(cx, |_, window, _| window.activate_window());
+    let _ = main.update(cx, |_, window, _| overlay_window::activate(window));
 }
 
 #[cfg(test)]

@@ -345,7 +345,7 @@ async fn open_one<V: Render + 'static>(
     task.await
 }
 
-/// An override-redirect window only gets keys once focused by hand.
+/// An override-redirect window only gets keys once focused by hand, and lands 2 px off.
 fn focus_later<V: 'static>(cx: &mut AsyncApp, handle: WindowHandle<V>) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         for wait in [30, 120, 300] {
@@ -353,11 +353,9 @@ fn focus_later<V: 'static>(cx: &mut AsyncApp, handle: WindowHandle<V>) {
                 .timer(Duration::from_millis(wait))
                 .await;
             let done = handle.update(cx, |_, window, _| {
-                if window.is_window_active() {
-                    return true;
-                }
+                let active = window.is_window_active();
                 x11::focus(window);
-                false
+                active
             });
             if done.unwrap_or(true) {
                 break;
@@ -365,6 +363,13 @@ fn focus_later<V: 'static>(cx: &mut AsyncApp, handle: WindowHandle<V>) {
         }
     })
     .detach();
+}
+
+/// Brings `window` back from minimized. KWin can ignore GPUI's X11 request
+/// once an override-redirect overlay had focus, so X11 also asks as a pager.
+pub fn activate(window: &mut Window) {
+    window.activate_window();
+    x11::activate(window);
 }
 
 /// Closes every window in `handles`.
@@ -383,9 +388,46 @@ mod x11 {
         connection::Connection,
         protocol::{
             randr::ConnectionExt as _,
-            xproto::{ConnectionExt as _, InputFocus},
+            xproto::{
+                ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, EventMask, InputFocus,
+            },
         },
     };
+
+    fn id(window: &Window) -> Option<u32> {
+        let handle = HasWindowHandle::window_handle(window).ok()?;
+        match handle.as_raw() {
+            RawWindowHandle::Xcb(h) => Some(h.window.get()),
+            RawWindowHandle::Xlib(h) => Some(h.window as u32),
+            _ => None,
+        }
+    }
+
+    /// _NET_ACTIVE_WINDOW with the pager source, which window managers honour.
+    pub fn activate(window: &Window) {
+        let Some(id) = id(window) else {
+            return;
+        };
+        let Ok((conn, screen)) = x11rb::connect(None) else {
+            return;
+        };
+        let root = conn.setup().roots[screen].root;
+        let Ok(atom) = conn
+            .intern_atom(false, b"_NET_ACTIVE_WINDOW")
+            .map_err(|_| ())
+            .and_then(|c| c.reply().map_err(|_| ()))
+        else {
+            return;
+        };
+        let message = ClientMessageEvent::new(32, id, atom.atom, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
+        let _ = conn.send_event(
+            false,
+            root,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            message,
+        );
+        let _ = conn.flush();
+    }
 
     /// Every monitor on the X screen, in native pixels.
     pub fn monitors() -> Vec<Rect> {
@@ -413,17 +455,14 @@ mod x11 {
     }
 
     pub fn focus(window: &Window) {
-        let Ok(handle) = HasWindowHandle::window_handle(window) else {
+        let Some(id) = id(window) else {
             return;
-        };
-        let id = match handle.as_raw() {
-            RawWindowHandle::Xcb(h) => h.window.get(),
-            RawWindowHandle::Xlib(h) => h.window as u32,
-            _ => return,
         };
         let Ok((conn, _)) = x11rb::connect(None) else {
             return;
         };
+        // GPUI nudges windows opened at 0,0 two pixels right; the overlay covers the root.
+        let _ = conn.configure_window(id, &ConfigureWindowAux::new().x(0).y(0));
         let _ = conn.set_input_focus(InputFocus::PARENT, id, x11rb::CURRENT_TIME);
         let _ = conn.flush();
     }
@@ -436,6 +475,7 @@ mod x11 {
         vec![]
     }
     pub fn focus(_: &gpui::Window) {}
+    pub fn activate(_: &gpui::Window) {}
 }
 
 #[cfg(test)]
