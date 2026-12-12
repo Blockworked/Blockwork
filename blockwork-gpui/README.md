@@ -45,6 +45,10 @@ or a macro menu action such as `bundle`. The editor's block and data dialogs ope
 `schedule[:<cron>]`, `app_selector`, `launch_options`, `signals`,
 `rename_signal:<name>`, `variable`, `list`, `dict`, `rename_variable:<name>`,
 `globals`, `signal_picker[:<name>]` or `set_value:<variable>`.
+`recording:countdown` and `recording:active` preview the recording overlay,
+and `pick:image`, `pick:region`, `pick:window` or `pick:element` start a
+screen pick for the macro's first matching block. Only use the picks in a
+headless session: they cover every screen with an always-on-top window.
 `BLOCKWORK_GPUI_APPS` names a JSON app list the app selector shows instead
 of the installed apps. `BLOCKWORK_GPUI_TRACE` names a completed
 run trace (`{documentId, failures}`) for the activity panel's Run trace tab.
@@ -86,3 +90,20 @@ welcome page and the detector trainer. Scenes are `onboarding`,
 `parity/trainer_fixture.py` writes each scene's projects, and
 `parity/drive.py` opens the page through the daemon before the app starts,
 so both apps begin on the same screen.
+
+## Overlays
+
+The screen, window and element pickers and the recording overlay live in
+`overlay_window.rs` (one always-on-top window per screen), `screen_overlay.rs`,
+`element_picker.rs`, `screen_picker.rs` (the daemon side) and
+`recording_overlay.rs`. On Wayland the screen overlay is a wlr layer-shell
+surface per output, falling back to fullscreen windows where the compositor
+has no layer shell (GNOME); the element picker always uses titled fullscreen
+windows so the daemon can skip them. X11 gets one override-redirect window
+over the root and RandR monitors for the bars. Windows and macOS use GPUI's
+pop-up windows and are untested.
+
+`parity/overlays.sh <out-dir> <countdown|active> [dark|light]` compares the
+recording overlay's card with Qt's, through the QML test runner.
+`parity/fixtures/overlays.json` is a macro with one block per pick, for
+trying the `pick:` opens.
