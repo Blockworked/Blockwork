@@ -20,6 +20,18 @@ fn documents() -> PathBuf {
     if documents.is_dir() { documents } else { home }
 }
 
+/// What the exported folder holds: its own Blockwork, or the installed one.
+pub fn runnable_text(locale: &str, made: Option<&Value>) -> String {
+    let made = made.cloned().unwrap_or_default();
+    let text = if made["portable"] == true {
+        "Open %1 to run the macro without the editor. The folder has its own copy of Blockwork, so it also works on a computer without Blockwork."
+    } else {
+        "Open %1 to run the macro without the editor. It uses the Blockwork installed on this computer."
+    };
+    translate(locale, "MacroFiles", text)
+        .replace("%1", made["launcher"].as_str().unwrap_or_default())
+}
+
 /// MacroFiles.capabilityLabel.
 pub(crate) fn capability_label(locale: &str, cap: &Value) -> String {
     let t = |s| translate(locale, "MacroFiles", s).to_owned();
@@ -145,6 +157,35 @@ impl Shell {
         self.pending.insert(key, Pending::BundleIds);
     }
 
+    /// MacroFiles.exportRunnable: a folder with the macro and a launcher.
+    pub(crate) fn export_runnable(&mut self, id: String, cx: &mut Context<Self>) {
+        let prompt = translate(
+            self.locale(),
+            "MacroFiles",
+            "Choose where to put the runnable macro",
+        )
+        .to_owned();
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(prompt.into()),
+        });
+        cx.spawn(async move |shell, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(folder) = paths.into_iter().next()
+            {
+                let _ = shell.update(cx, |shell, cx| {
+                    let folder = folder.to_string_lossy().into_owned();
+                    let args = json!({"macroId": id, "folder": folder});
+                    let key = shell.send("export_runnable", args, None, cx);
+                    shell.pending.insert(key, Pending::RunnableExported);
+                });
+            }
+        })
+        .detach();
+    }
+
     pub(crate) fn save_bundle(&mut self, ids: Vec<String>, name: String, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_new_path(&documents(), Some(&bundle_file(&name)));
         cx.spawn(async move |shell, cx| {
@@ -194,6 +235,22 @@ impl Shell {
                         let text = t("Exported %n macro(s), including any macros they run.");
                         (t("Bundle exported"), count_text(text, count))
                     }
+                };
+                if let Some(window) = window {
+                    self.open_dialog(Kind::Message { title, text }, window, cx);
+                } else {
+                    self.status = Some(text);
+                }
+            }
+            Pending::RunnableExported => {
+                let locale = self.locale().to_owned();
+                let t = |s| translate(&locale, "MacroFiles", s).to_owned();
+                let (title, text) = match error {
+                    Some(error) => (t("Something went wrong"), error),
+                    None => (
+                        t("Runnable macro exported"),
+                        runnable_text(&locale, data.as_ref()),
+                    ),
                 };
                 if let Some(window) = window {
                     self.open_dialog(Kind::Message { title, text }, window, cx);
@@ -450,6 +507,14 @@ pub fn folder_ids(state: &Value, folder: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn runnable_message_names_the_launcher() {
+        let made = json!({"portable": true, "launcher": "run.sh"});
+        assert!(runnable_text("en", Some(&made)).starts_with("Open run.sh to run"));
+        assert!(runnable_text("en", None).ends_with("installed on this computer."));
+    }
+
     use super::*;
     use crate::dialogs;
 

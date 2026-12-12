@@ -47,14 +47,14 @@ fn danger(mut r: Row) -> Row {
     r
 }
 
-/// The macro actions menu. Entries for pages and windows that come in G7
-/// (detector trainer, export as runnable) stay out.
+/// The macro actions menu, in EditorPage's order.
 pub fn macro_menu(locale: &str, state: &Value) -> Vec<Row> {
     let has_macro = !state["current_macro"].is_null();
     let breakpoints = state["breakpoints"]
         .as_array()
         .is_some_and(|b| !b.is_empty());
     vec![
+        row(locale, "trainer", "crosshair", "Detector trainer…", true),
         row(
             locale,
             "macro_settings",
@@ -74,6 +74,13 @@ pub fn macro_menu(locale: &str, state: &Value) -> Vec<Row> {
             has_macro,
         ),
         row(locale, "export_macro", "upload", "Export...", has_macro),
+        row(
+            locale,
+            "export_runnable",
+            "play",
+            "Export as runnable…",
+            has_macro,
+        ),
         row(locale, "inspector", "crosshair", "Inspector…", true),
         row(
             locale,
@@ -195,6 +202,7 @@ mod tests {
         assert_eq!(
             enabled(macro_menu("", &empty)),
             [
+                "trainer",
                 "globals",
                 "new_macro",
                 "template",
@@ -203,11 +211,11 @@ mod tests {
             ]
         );
         let open = json!({"current_macro": {"id": "a"}, "breakpoints": ["b"], "can_undo": true});
-        assert_eq!(enabled(macro_menu("", &open)).len(), 11);
+        assert_eq!(enabled(macro_menu("", &open)).len(), 13);
         assert_eq!(enabled(edit_menu("", &open)), ["undo", "save_macro"]);
         let rows = macro_menu("", &open);
         assert!(rows.iter().filter(|r| r.item.danger).count() == 2);
-        assert_eq!(rows[0].item.text, "Macro settings");
+        assert_eq!(rows[1].item.text, "Macro settings");
     }
 
     #[test]

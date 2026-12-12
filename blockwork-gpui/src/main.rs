@@ -102,6 +102,7 @@ enum Pending {
     KwinInstall,
     BundleIds,
     BundleExported,
+    RunnableExported,
     Block(block_dialogs::Wait),
 }
 
@@ -1204,6 +1205,7 @@ impl Shell {
                 self.library = None;
                 self.export_macro(id, cx)
             }
+            "export_runnable" => self.export_runnable(id, cx),
             "open" => self.open_macro(&id, cx),
             "folder" => {
                 let folder = self
