@@ -1296,7 +1296,7 @@ impl Shell {
                     .bg(kit.c("field"))
                     .border_1()
                     .border_color(kit.c("borderSoft"))
-                    .font_family("monospace")
+                    .font_family(blockstitch_gpui::label::mono_family())
                     .text_size(px(11.0))
                     .children(log.into_iter().map(|line| div().child(line))),
             );

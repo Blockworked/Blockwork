@@ -2782,7 +2782,7 @@ impl Shell {
                 } else if show_file {
                     boxed = boxed.child(
                         div()
-                            .font_family("monospace")
+                            .font_family(blockstitch_gpui::label::mono_family())
                             .text_size(px(12.0))
                             .whitespace_nowrap()
                             .children(s(&view, "file").lines().map(|l| div().child(l.to_owned()))),

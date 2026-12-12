@@ -771,7 +771,7 @@ impl Shell {
                 div()
                     .text_size(px(11.0))
                     .line_height(px(mono_line(&kit) as f32))
-                    .font_family("monospace")
+                    .font_family(blockstitch_gpui::label::mono_family())
                     .text_color(kit.c("textDim"))
                     .opacity(0.8)
                     .child(expression),

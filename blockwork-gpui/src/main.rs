@@ -2226,7 +2226,7 @@ impl Shell {
                             .bg(kit.c("field"))
                             .border_1()
                             .border_color(kit.c("borderSoft"))
-                            .font_family("monospace")
+                            .font_family(blockstitch_gpui::label::mono_family())
                             .text_size(px(11.0))
                             .whitespace_nowrap()
                             .children(
@@ -3007,7 +3007,7 @@ impl Shell {
                             .border_1()
                             .border_color(kit.c("border"))
                             .text_size(px(12.0))
-                            .font_family("monospace")
+                            .font_family(blockstitch_gpui::label::mono_family())
                             .child(div().truncate().child(value)),
                     );
                 }
@@ -3189,7 +3189,7 @@ impl Shell {
                     .when(error, |d| d.bg(gpui::rgba(0xff484826)))
                     .child(
                         div()
-                            .font_family("monospace")
+                            .font_family(blockstitch_gpui::label::mono_family())
                             .text_size(px(11.0))
                             .text_color(kit.c("textDim"))
                             .child(activity::clock(entry.time_ms, offset)),
@@ -3741,7 +3741,9 @@ impl Shell {
                                     .truncate()
                                     .text_size(px(12.0))
                                     .text_color(kit.c(detail_tone))
-                                    .when(mono, |d| d.font_family("monospace"))
+                                    .when(mono, |d| {
+                                        d.font_family(blockstitch_gpui::label::mono_family())
+                                    })
                                     .child(detail),
                             )
                         });
