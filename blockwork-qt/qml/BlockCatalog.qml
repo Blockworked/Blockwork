@@ -42,6 +42,7 @@ QtObject {
         const label = what + " · " + where;
         return label.length > 90 ? label.slice(0, 90) + "…" : label;
     }
+    function numberValue(n) { return { kind: "Number", value: n }; }
     function textValue(t) { return { kind: "Text", value: t }; }
     function firstGlobalName() { return (page.appState.globals || []).length ? page.appState.globals[0].name : ""; }
     // A fresh block of this type: its prefab from register(), else
