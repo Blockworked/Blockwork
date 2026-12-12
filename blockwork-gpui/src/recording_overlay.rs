@@ -13,6 +13,7 @@ use blockstitch_gpui::{
 };
 use blockstitch_view::{
     controls::{Button, Control},
+    measure::TextMeasure,
     motion::out_cubic,
 };
 use gpui::{
@@ -231,6 +232,10 @@ impl Render for RecordingOverlay {
         let kit = self.kit.clone();
         let props = self.props.clone();
         self.controls.begin();
+        let line = |size: f64, weight: u16| px(kit.measure.line_height(size, weight) as f32);
+        // Qt's proportional lineHeight adds the extra space under each line.
+        let natural = kit.measure.line_height(14.0, 400) as f32;
+        let (body, lead) = (natural * 1.15, natural * 0.15 / 2.0);
         let mut content = div().flex().flex_col().gap(px(16.0));
         if !props.recording {
             content = content.child(
@@ -241,13 +246,14 @@ impl Render for RecordingOverlay {
                     .child(
                         div()
                             .text_size(px(13.0))
+                            .line_height(line(13.0, 400))
                             .text_color(kit.c("textDim"))
                             .child(self.t("Recording starts in")),
                     )
                     .child(
                         div()
                             .text_size(px(56.0))
-                            .line_height(px(68.0))
+                            .line_height(line(56.0, 700))
                             .font_weight(FontWeight::BOLD)
                             .font_features(Self::tnum())
                             .child(props.countdown.to_string()),
@@ -255,6 +261,7 @@ impl Render for RecordingOverlay {
                     .child(
                         div()
                             .text_size(px(14.0))
+                            .line_height(line(14.0, 400))
                             .child(self.t("Switch to the app you want to record.")),
                     ),
             );
@@ -267,6 +274,9 @@ impl Render for RecordingOverlay {
             content = content.child(
                 div()
                     .h(px(28.0))
+                    // Qt's Text box centres 2 px higher than GPUI's line box.
+                    .relative()
+                    .top(px(-2.0))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -299,7 +309,9 @@ impl Render for RecordingOverlay {
             content = content.child(
                 div()
                     .text_size(px(14.0))
-                    .line_height(px(14.0 * 1.15 * 1.26))
+                    .line_height(px(body))
+                    .mt(px(-lead))
+                    .mb(px(lead))
                     .child(self.t(what)),
             );
             if !props.shortcut.is_empty() {
@@ -314,6 +326,9 @@ impl Render for RecordingOverlay {
                 content = content.child(
                     div()
                         .text_size(px(13.0))
+                        .line_height(line(13.0, 400))
+                        // Qt's rich text line is 2 px taller than plain text.
+                        .mb(px(2.0))
                         .text_color(kit.c("textDim"))
                         .child(
                             StyledText::new(text)
@@ -354,6 +369,7 @@ impl Render for RecordingOverlay {
                             .flex_1()
                             .min_w_0()
                             .text_size(px(12.0))
+                            .line_height(line(12.0, 400))
                             .text_color(kit.c("textDim"))
                             .child(self.t("Editing is paused while recording.")),
                     )
