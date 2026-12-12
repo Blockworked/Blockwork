@@ -214,18 +214,45 @@ pub fn icon(kit: &Kit, name: &str, size: f32, tone: &str) -> AnyElement {
 }
 
 /// The app icon the title bar shows (PageHeader.qml's logo).
-pub fn logo() -> AnyElement {
-    static LOGO: std::sync::LazyLock<Arc<Image>> = std::sync::LazyLock::new(|| {
-        Arc::new(Image::from_bytes(
-            ImageFormat::Png,
-            include_bytes!("../../res/icons/blockwork.png").to_vec(),
-        ))
-    });
-    img(LOGO.clone())
-        .size(px(20.0))
+pub fn logo(window: &Window) -> AnyElement {
+    const SIZE: f32 = 20.0;
+    let pixels = (SIZE * window.scale_factor()).round().max(1.0) as u32;
+    img(logo_at(pixels))
+        .size(px(SIZE))
         .mr(px(2.0))
         .flex_none()
         .into_any_element()
+}
+
+/// The 512 px icon resized once per device size: GPUI samples images without
+/// mipmaps, so drawing it straight at 20 px aliases its edges.
+fn logo_at(pixels: u32) -> Arc<Image> {
+    thread_local! {
+        static SIZED: std::cell::RefCell<std::collections::HashMap<u32, Arc<Image>>> =
+            Default::default();
+    }
+    const SOURCE: &[u8] = include_bytes!("../../res/icons/blockwork.png");
+    SIZED.with_borrow_mut(|sized| {
+        sized
+            .entry(pixels)
+            .or_insert_with(|| {
+                let bytes = image::load_from_memory(SOURCE)
+                    .ok()
+                    .and_then(|icon| {
+                        let small = icon.resize_exact(
+                            pixels,
+                            pixels,
+                            image::imageops::FilterType::Lanczos3,
+                        );
+                        let mut png = std::io::Cursor::new(Vec::new());
+                        small.write_to(&mut png, image::ImageFormat::Png).ok()?;
+                        Some(png.into_inner())
+                    })
+                    .unwrap_or_else(|| SOURCE.to_vec());
+                Arc::new(Image::from_bytes(ImageFormat::Png, bytes))
+            })
+            .clone()
+    })
 }
 
 /// Minimize, maximize or restore, and close (WindowControls.qml).
@@ -233,8 +260,17 @@ pub fn window_buttons(kit: &Kit, window: &Window) -> AnyElement {
     let maximized = window.is_maximized();
     let hover = kit.c("hover");
     let button = |id: &'static str, name: &'static str, close: bool, area| {
+        // WindowControls.qml's labels, read out by screen readers.
+        let label = match id {
+            "minimize" => "Minimize",
+            "close" => "Close",
+            _ if maximized => "Restore",
+            _ => "Maximize",
+        };
         div()
             .id(id)
+            .role(gpui::Role::Button)
+            .aria_label(label)
             .size(px(34.0))
             .flex()
             .items_center()

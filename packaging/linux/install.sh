@@ -22,3 +22,8 @@ install -Dm644 res/licenses/QWindowKit-LICENSE "$root/share/licenses/blockwork/Q
 # Playback writes to /dev/uinput; let the logged-in user do that, as steam-devices does.
 install -Dm644 packaging/linux/60-blockwork-uinput.rules "$root/lib/udev/rules.d/60-blockwork-uinput.rules"
 install -Dm644 packaging/linux/blockwork-uinput.conf "$root/lib/modules-load.d/blockwork-uinput.conf"
+
+# Opt-in: the experimental GPUI frontend beside the Qt app, when GPUI_BIN names it.
+if [[ -n ${GPUI_BIN:-} ]]; then
+    packaging/linux/install-gpui.sh "$dest" "$prefix" "$GPUI_BIN"
+fi

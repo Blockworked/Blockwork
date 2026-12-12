@@ -11,6 +11,11 @@ Every Linux package installs Blockwork the same way, through `install.sh`:
 | `/usr/lib/udev/rules.d/60-blockwork-uinput.rules` | lets the user at the seat use `/dev/uinput` for playback |
 | `/usr/lib/modules-load.d/blockwork-uinput.conf` | loads `uinput` at boot |
 
+With `GPUI_BIN` set, `install.sh` also installs the experimental GPUI
+frontend through `install-gpui.sh`: `/usr/lib/blockwork/blockwork-gpui`,
+`/usr/bin/blockwork-gpui` and `com.blockworked.Blockwork.GPUI.desktop`. No
+release package sets it.
+
 Recording and hotkeys read `/dev/input/event*`, which still needs the user in
 the `input` group. The packages don't add anyone to it.
 

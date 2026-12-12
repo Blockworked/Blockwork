@@ -217,6 +217,8 @@ pub struct Widgets {
     pub kit: Rc<Kit>,
     entries: HashMap<String, Entry>,
     used: HashSet<String>,
+    /// Accessible names for controls whose own text doesn't say what they are.
+    names: HashMap<String, String>,
 }
 
 impl Widgets {
@@ -225,6 +227,7 @@ impl Widgets {
             kit,
             entries: HashMap::new(),
             used: HashSet::new(),
+            names: HashMap::new(),
         }
     }
 
@@ -236,6 +239,7 @@ impl Widgets {
     pub fn end(&mut self) {
         let used = &self.used;
         self.entries.retain(|key, _| used.contains(key));
+        self.names.retain(|key, _| used.contains(key));
     }
 
     /// Shows `widget` again on the next render, undoing what a click did to it.
@@ -243,6 +247,11 @@ impl Widgets {
         if let Some(entry) = self.entries.get_mut(key) {
             entry.shown = None;
         }
+    }
+
+    /// Names the control shown as `key` for screen readers (Qt's `Accessible.name`).
+    pub fn name(&mut self, key: &str, name: impl Into<String>) {
+        self.names.insert(key.to_owned(), name.into());
     }
 
     /// A field's current text, as typed.
@@ -301,16 +310,28 @@ impl Widgets {
                 c.size = width.map(|w| (w, c.implicit_size().1));
                 cx.notify();
             });
-            entry.shown = Some(widget);
+            entry.shown = Some(widget.clone());
         }
         // The kit only fades a disabled button's box, so its label read as live.
         let faded = matches!(&entry.shown, Some(Widget::Button(b)) if b.disabled && !b.primary);
-        if faded {
-            return gpui::div()
+        let control = if faded {
+            gpui::div()
                 .opacity(0.6)
                 .child(entry.control.clone())
-                .into_any_element();
-        }
-        entry.control.clone().into_any_element()
+                .into_any_element()
+        } else {
+            entry.control.clone().into_any_element()
+        };
+        let node = crate::a11y::node(&widget, self.names.get(key).map(String::as_str));
+        let host = cx.weak_entity();
+        let name = key.to_owned();
+        crate::a11y::wrap(key, node.clone(), control, move |window, cx| {
+            let event = match node.toggled {
+                Some(on) => ControlEvent::Toggled(!on),
+                None if node.role == gpui::Role::ComboBox => ControlEvent::Open,
+                None => ControlEvent::Clicked,
+            };
+            let _ = host.update(cx, |this, cx| on(this, &name, &event, window, cx));
+        })
     }
 }

@@ -137,3 +137,31 @@ match (`PROMPT_SHOT_AFTER=1` captures after it). `PARITY_QT` names the Qt app.
 `parity/prompts_daemon.sh <out-dir>` runs a macro that shows a form and then
 a message through the daemon, with each program, fills the form with fake
 input and checks the daemon traffic is the same.
+
+## Platform checks (G9)
+
+`parity/platform.sh <out-dir> <name>` runs the shell, or the Qt app with
+`PLATFORM_APP=qt`, in a headless KWin with `PLATFORM_SCALE` (one value, or
+one per output: `1,1.5`), `PLATFORM_OUTPUTS` and `PLATFORM_LAYOUT` (an xkb
+layout such as `de` or `fr`), captures the screen before and after
+`PLATFORM_STEPS` fake input, and with `PLATFORM_A11Y=1` writes the AT-SPI
+tree (`PLATFORM_A11Y_PRESS` presses buttons by name first). See the script
+for the rest. `KNOWN-DIFFERENCES.md` is the tester-facing list of gaps.
+
+## Packaging
+
+The preview is an optional extra binary beside the Qt app, never in its
+place. `just gpui-install` builds the daemon and this crate in release and
+installs `blockwork-gpui` into `/usr/lib/blockwork` next to the installed
+daemon, with `/usr/bin/blockwork-gpui` and its own desktop entry.
+`packaging/linux/install.sh` does the same when `GPUI_BIN` names the binary;
+without it, packages are unchanged. The `GPUI preview` workflow builds and
+tests it on Linux and uploads a tarball with the daemon; it needs the
+blockstitch branch with the GPUI crates (`gpui` by default) on GitHub.
+
+A Flatpak would need, in order: a fixed blockstitch commit for the GPUI
+crates instead of the sibling path; `flatpak-cargo-generator` run on this
+crate's `Cargo.lock` into a second sources file (it adds the GPUI git
+checkout at `531fd5d`); Rust 1.100 (the SDK's rust-stable extension once it
+has it); and a module that builds with `--offline` and installs `blockwork-gpui` and
+`com.blockworked.Blockwork.GPUI.desktop` into `/app`.

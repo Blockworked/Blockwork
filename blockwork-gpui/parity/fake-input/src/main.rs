@@ -1,7 +1,9 @@
 //! Sends pointer and key events through KWin's fake input protocol, for
 //! parity captures in a headless `kwin_wayland --virtual` session only.
 //! Needs KWIN_WAYLAND_NO_PERMISSION_CHECKS=1. Steps, run in order:
-//!   move X Y | click [X Y] | right [X Y] | down | up | key CODE | text TEXT | wait MS
+//!   move X Y | click [X Y] | right [X Y] | down | up | key CODE | press CODE |
+//!   release CODE | text TEXT | wait MS
+//! `press` and `release` hold a key for chords, e.g. `press 29 key 44 release 29`.
 
 use std::{thread::sleep, time::Duration};
 
@@ -121,6 +123,11 @@ fn main() {
                 fake.keyboard_key(code, 1);
                 flush(&mut queue, &mut state);
                 fake.keyboard_key(code, 0);
+                i += 2;
+            }
+            step @ ("press" | "release") => {
+                let code: u32 = args[i + 1].parse().expect("a key code");
+                fake.keyboard_key(code, u32::from(step == "press"));
                 i += 2;
             }
             "text" => {

@@ -1,8 +1,12 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+mod a11y;
 mod activity;
 mod app_selector;
 mod block_dialogs;
 mod block_library;
 mod community;
+mod crash_log;
 mod data_dialogs;
 mod dialog_controls;
 mod dialogs;
@@ -15,6 +19,7 @@ mod form_view;
 mod frame;
 mod header;
 mod inspector;
+mod keys;
 mod launch_options;
 mod library;
 mod macro_settings;
@@ -2279,7 +2284,7 @@ impl Shell {
         }
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         if self.state_json["combo_capture"].is_null() || event.is_held {
             // The debugger's F8 and F10, while its bar shows.
@@ -2304,7 +2309,7 @@ impl Shell {
         if key == "escape" {
             self.request("cancel_combo_capture", json!({}), cx);
         } else if let Some(code) = settings::web_code(key) {
-            let modifiers = settings::modifier_bits(&event.keystroke.modifiers);
+            let modifiers = keys::combo_modifiers(&event.keystroke.modifiers, &window.modifiers());
             self.request(
                 "combo_capture_event",
                 json!({"code": code, "modifiers": modifiers}),
@@ -2345,6 +2350,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let phase = header::phase(&self.state_json);
+        if let Some(name) = a11y::header_name(key, self.sidebar_collapsed, phase) {
+            let name = self.tr("EditorPage", name);
+            self.widgets.name(&format!("header:{key}"), name);
+        }
         self.widget(&format!("header:{key}"), Widget::Button(spec), window, cx)
     }
 
@@ -2385,7 +2395,7 @@ impl Shell {
             .rounded_t(frame::corner(window))
             .border_1()
             .border_color(kit.c("borderSoft"))
-            .when(logo, |bar| bar.child(frame::logo()))
+            .when(logo, |bar| bar.child(frame::logo(window)))
             .children(controls)
             .when(frame::client(window), |bar| {
                 bar.child(div().w(px(0.0)))
@@ -2421,6 +2431,8 @@ impl Shell {
             self.header_button("sidebar", icon_button("panel-left", has_macro), window, cx);
         let library = div()
             .id("header-library")
+            .role(gpui::Role::Button)
+            .aria_label(t("Macro library"))
             .h(px(34.0))
             .w(px(header::library_width(width) as f32))
             .flex_none()
@@ -3578,6 +3590,12 @@ impl Shell {
                 } => {
                     // A slider stacks its scale under it.
                     let stacked = pieces.len() == 2 && matches!(pieces[1], Piece::Scale(..));
+                    // SettingsRow's title names its controls, as Accessible.name does in Qt.
+                    for piece in &pieces {
+                        if let Piece::Control(key, _) = piece {
+                            self.widgets.name(key, title.clone());
+                        }
+                    }
                     let mut pieces = self.pieces(pieces, window, cx);
                     let controls = if stacked {
                         let scale = pieces.pop().unwrap();
@@ -3874,6 +3892,7 @@ fn system_dark(window: &Window) -> bool {
 }
 
 fn main() {
+    crash_log::install();
     if prompt::requested() {
         return prompt::run();
     }
