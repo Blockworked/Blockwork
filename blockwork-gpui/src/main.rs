@@ -10,6 +10,7 @@ mod display;
 mod editor;
 mod files;
 mod form_layout;
+mod form_view;
 mod frame;
 mod header;
 mod inspector;
@@ -19,6 +20,8 @@ mod macro_settings;
 mod onboarding;
 mod page_controls;
 mod pages;
+mod prompt;
+mod prompt_box;
 mod prompt_form;
 mod schedule;
 mod settings;
@@ -3857,6 +3860,9 @@ fn system_dark(window: &Window) -> bool {
 }
 
 fn main() {
+    if prompt::requested() {
+        return prompt::run();
+    }
     gpui_platform::application().run(|cx: &mut App| {
         load_fonts(cx).expect("could not load Blockwork fonts");
         // Main.qml: 1220 x 850 content, at least 600 x 640, plus the Linux shadow.

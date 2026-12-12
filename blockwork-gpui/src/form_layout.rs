@@ -12,6 +12,8 @@ pub const LIST_ROW_TALL: f64 = 48.0;
 pub const TABLE_ROW: f64 = 30.0;
 pub const SPLIT_HANDLE: f64 = 6.0;
 pub const SLIDER: f64 = 40.0;
+/// LucideIcon's implicit size, what a RowLayout gives it whatever its width.
+pub const ICON: f64 = 18.0;
 
 /// Text and control sizes the layout needs.
 pub trait Metrics {
@@ -39,7 +41,8 @@ pub struct Cell {
 /// Report text sizes and weights by kind.
 pub fn text_style(kind: &str) -> (f64, u16) {
     match kind {
-        "heading" => (22.0, 700),
+        // QML sets bold, then `font.weight: Font.Normal` wins.
+        "heading" => (22.0, 400),
         "subheading" => (16.0, 600),
         "caption" => (12.0, 400),
         _ => (14.0, 400),
@@ -87,13 +90,13 @@ pub fn layout_header(form: &Form, node: &Node, m: &dyn Metrics, width: f64) -> f
         return 0.0;
     }
     let weight = if node.kind == "group" { 700 } else { 400 };
-    let text_w = (width - if icon.is_empty() { 0.0 } else { 21.0 }).max(0.0);
+    let text_w = (width - if icon.is_empty() { 0.0 } else { ICON + 6.0 }).max(0.0);
     let text = if caption.is_empty() {
         0.0
     } else {
         m.wrapped(&caption, 13.0, weight, text_w)
     };
-    text.max(if icon.is_empty() { 0.0 } else { 15.0 })
+    text.max(if icon.is_empty() { 0.0 } else { ICON })
 }
 
 /// Height of a field's caption row at `width`, 0 when it has none.
@@ -103,13 +106,13 @@ pub fn field_header(form: &Form, node: &Node, m: &dyn Metrics, width: f64) -> f6
     if node.kind == "progress" || (caption.is_empty() && icon.is_empty()) {
         return 0.0;
     }
-    let text_w = (width - if icon.is_empty() { 0.0 } else { 20.0 }).max(0.0);
+    let text_w = (width - if icon.is_empty() { 0.0 } else { ICON + 6.0 }).max(0.0);
     let text = if caption.is_empty() {
         m.text("", 13.0, 400).1
     } else {
         m.wrapped(&caption, 13.0, 400, text_w)
     };
-    text.max(if icon.is_empty() { 0.0 } else { 14.0 })
+    text.max(if icon.is_empty() { 0.0 } else { ICON })
 }
 
 fn table_height(m: &dyn Metrics, rows: usize) -> f64 {
@@ -162,7 +165,7 @@ pub fn implicit_width(form: &Form, node: &Node, m: &dyn Metrics) -> f64 {
                 0.0
             } else {
                 m.text(&caption, 13.0, 400).0
-            } + icon_w(15.0, 6.0);
+            } + icon_w(ICON, 6.0);
             let nodes: Vec<&Node> = node.children.iter().collect();
             let body = grid_implicit_width(form, &nodes, columns(form, node), m)
                 + if framed(node) { 20.0 } else { 0.0 };
@@ -179,14 +182,13 @@ pub fn implicit_width(form: &Form, node: &Node, m: &dyn Metrics) -> f64 {
         "icon" => 20.0,
         "note" | "heading" | "subheading" | "body" | "caption" => {
             let (size, weight) = text_style(&node.kind);
-            m.text(&caption, size, weight).0
-                + icon_w(if node.kind == "heading" { 20.0 } else { 15.0 }, 8.0)
+            m.text(&caption, size, weight).0 + icon_w(ICON, 8.0)
         }
         _ => {
             let head = if node.kind == "progress" {
                 0.0
             } else {
-                m.text(&caption, 13.0, 400).0 + icon_w(14.0, 6.0)
+                m.text(&caption, 13.0, 400).0 + icon_w(ICON, 6.0)
             };
             let control = match node.kind.as_str() {
                 "text" => m.field().0,
@@ -256,7 +258,7 @@ pub fn implicit_height(form: &Form, node: &Node, m: &dyn Metrics, width: f64) ->
             } else {
                 m.wrapped(&caption, size, weight, text_w)
             };
-            text.max(if icon.is_empty() { 0.0 } else { icon_size })
+            text.max(if icon.is_empty() { 0.0 } else { ICON })
         }
         _ => {
             let head = field_header(form, node, m, width);
