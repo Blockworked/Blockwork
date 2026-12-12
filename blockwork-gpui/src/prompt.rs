@@ -802,10 +802,11 @@ impl Render for PromptView {
             "tooltip" | "menu" => {
                 let inner: AnyElement = if kind == "tooltip" {
                     let (w, _) = tooltip_text(&self.request, &kit);
+                    // Absolute children sit inside the 1 px border; Qt's x: 12, y: 8 count it.
                     div()
                         .absolute()
-                        .left(px(12.0))
-                        .top(px(8.0))
+                        .left(px(11.0))
+                        .top(px(7.0))
                         .w(px(w as f32 + 1.0))
                         .child(form_view::text(
                             &kit,
@@ -818,7 +819,7 @@ impl Render for PromptView {
                 } else {
                     div()
                         .absolute()
-                        .inset(px(4.0))
+                        .inset(px(3.0))
                         .child(self.rows(true, 252.0, cx))
                         .into_any_element()
                 };
