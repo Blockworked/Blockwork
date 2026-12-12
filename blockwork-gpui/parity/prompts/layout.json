@@ -1,0 +1,28 @@
+{"kind": "window", "title": "Backups", "message": "", "live": true, "inline_buttons": true, "width": 560, "height": 560, "controls": [
+  {"id": "c1", "kind": "tabs", "label": "", "children": [
+    {"id": "c2", "kind": "group", "label": "General", "icon": "settings", "children": [
+      {"id": "c3", "kind": "row", "label": "", "children": [
+        {"id": "c4", "kind": "group", "label": "Source", "style": "card", "children": [
+          {"id": "c5", "kind": "text", "label": "Folder", "name": "folder", "value": "/home/ann/docs"},
+          {"id": "c6", "kind": "check", "label": "Include hidden files", "name": "hidden", "value": true}
+        ]},
+        {"id": "c7", "kind": "group", "label": "Status", "style": "panel", "children": [
+          {"id": "c8", "kind": "progress", "label": "Copied", "value": "64"},
+          {"id": "c9", "kind": "caption", "label": "Last run 2 hours ago", "icon": "clock"}
+        ]}
+      ]},
+      {"id": "c10", "kind": "chart", "label": "Files per day", "value": "[4, 8, 15, 16, 23, 42, 12, 7, -3, 9]"},
+      {"id": "c11", "kind": "divider", "label": ""},
+      {"id": "c12", "kind": "multiline", "label": "Notes", "name": "notes", "value": "Weekly copy\nKeep 4 weeks"}
+    ]},
+    {"id": "c13", "kind": "group", "label": "Data", "icon": "table", "children": [
+      {"id": "c14", "kind": "table-input", "label": "Runs", "name": "run", "value": "", "data": "[[\"Day\",\"Files\",\"Result\"],[\"Mon\",\"12\",\"ok\"],[\"Tue\",\"9\",\"ok\"],[\"Wed\",\"30\",\"failed\"]]"},
+      {"id": "c15", "kind": "list", "label": "Targets", "name": "target", "value": "usb", "data": "[{\"label\": \"USB drive\", \"value\": \"usb\", \"subtitle\": \"64 GB free\", \"icon\": \"hard-drive\"}, \"Network share\"]"}
+    ]}
+  ]},
+  {"id": "c16", "kind": "row", "label": "", "children": [
+    {"id": "c17", "kind": "button", "label": "Run now", "icon": "play", "variant": "quiet"},
+    {"id": "c18", "kind": "spacer", "label": "", "size": "w:fill"},
+    {"id": "c19", "kind": "button", "label": "Close", "close": true, "variant": "primary"}
+  ]}
+]}
