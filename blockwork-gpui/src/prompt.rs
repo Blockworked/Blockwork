@@ -858,6 +858,9 @@ impl Render for PromptView {
 
 impl Render for FormView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some((width, height)) = self.preview_size {
+            return self.render_preview(width, height, window, cx);
+        }
         let s = window.viewport_size();
         self.render_form(
             f64::from(f32::from(s.width)),

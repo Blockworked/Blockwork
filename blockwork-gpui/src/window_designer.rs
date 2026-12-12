@@ -6,10 +6,7 @@ use std::collections::HashSet;
 
 use blockstitch_gpui::controls::ControlEvent;
 use blockstitch_view::{
-    controls::{Button, Control},
-    popups::MenuItem,
-    snap::Step,
-    value_drag::InstructionAt,
+    controls::Control, popups::MenuItem, snap::Step, value_drag::InstructionAt,
 };
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, MouseButton, Window, div, prelude::*, px,
@@ -17,8 +14,10 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
+use crate::form_view::{FormView, PreviewPick};
 use crate::page_controls::{button, check, combo, field};
 use crate::pages::{Page, Ui, Wait, tr};
+use crate::prompt_form::Node as FormNode;
 use crate::{Shell, frame};
 
 /// One component on the palette of parts.
@@ -375,6 +374,19 @@ pub struct Designer {
     pub icon_search: String,
     /// The outline's keyboard focus, made on its first render.
     pub tree_focus: Option<gpui::FocusHandle>,
+    pub preview: Option<PreviewView>,
+}
+
+/// The preview's form renderer and its part presses.
+pub struct PreviewView {
+    pub view: gpui::Entity<FormView>,
+    _pick: gpui::Subscription,
+}
+
+impl std::fmt::Debug for PreviewView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PreviewView")
+    }
 }
 
 impl Designer {
@@ -686,24 +698,8 @@ pub fn fields(block: &Value) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// A part of the preview, as `previewControl` makes it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Node {
-    pub id: String,
-    pub kind: String,
-    pub label: String,
-    pub value: String,
-    pub variant: String,
-    pub close: bool,
-    pub tone: String,
-    pub style: String,
-    pub icon: String,
-    pub columns: usize,
-    pub options: Vec<String>,
-    pub children: Vec<Node>,
-}
-
-pub fn preview(body: &Value, lists: &Value) -> Vec<Node> {
+/// The preview's parts, as `previewControls` makes them for MacroFormLayout.
+pub fn preview(body: &Value, lists: &Value) -> Vec<FormNode> {
     body.as_array()
         .into_iter()
         .flatten()
@@ -711,54 +707,58 @@ pub fn preview(body: &Value, lists: &Value) -> Vec<Node> {
         .collect()
 }
 
-fn preview_node(item: &Value, lists: &Value) -> Option<Node> {
+fn preview_node(item: &Value, lists: &Value) -> Option<FormNode> {
     let label = if item.get("label").is_some_and(|l| !l.is_null()) {
         &item["label"]
     } else {
         &item["text"]
     };
-    let mut node = Node {
+    let mut node = FormNode {
         id: s(item, "id").to_owned(),
-        kind: String::new(),
         label: display_value(label, None),
-        value: String::new(),
-        variant: s(item, "variant").to_owned(),
-        close: item["close"] == true,
-        tone: s(item, "tone").to_owned(),
-        style: s(item, "style").to_owned(),
+        name: s(item, "name").to_owned(),
+        size: display_value(&item["size"], Some("")),
         icon: display_value(&item["icon"], Some("")),
-        columns: 1,
-        options: vec![],
-        children: vec![],
+        tone: s(item, "tone").to_owned(),
+        variant: s(item, "variant").to_owned(),
+        style: s(item, "style").to_owned(),
+        ..Default::default()
     };
     match s(item, "type") {
         "WindowLayout" => {
             node.kind = s(item, "layout").to_owned();
-            node.columns = display_value(&item["columns"], Some("2"))
-                .parse()
-                .unwrap_or(2);
+            node.columns = display_value(&item["columns"], Some("2")).parse().ok();
             node.children = preview(&item["body"], lists);
         }
         "WindowDisplay" => {
             node.kind = s(item, "display").to_owned();
             let sample = match node.kind.as_str() {
-                "progress" => "68",
-                "table" => r#"[["Name","Value"],["Sample",42]]"#,
-                "chart" => "[3,7,4,8]",
-                "icon" => "star",
-                _ => "",
+                "progress" => json!(68),
+                "table" => json!(r#"[["Name","Value"],["Sample",42]]"#),
+                "chart" => json!("[3,7,4,8]"),
+                "icon" => json!("star"),
+                _ => json!(""),
             };
-            let value = display_value(&item["data"], Some(sample));
+            let value = display_value(&item["data"], None);
             node.value = if value.is_empty() {
-                sample.into()
+                sample
             } else {
-                value
+                json!(value)
             };
         }
         "WindowNote" => node.kind = "note".into(),
-        "WindowButton" => node.kind = "button".into(),
-        "WindowTextBox" => node.kind = "text".into(),
-        "WindowCheckbox" => node.kind = "check".into(),
+        "WindowButton" => {
+            node.kind = "button".into();
+            node.close = item["close"] == true;
+        }
+        "WindowTextBox" => {
+            node.kind = "text".into();
+            node.value = json!("");
+        }
+        "WindowCheckbox" => {
+            node.kind = "check".into();
+            node.value = json!(false);
+        }
         "WindowChoice" => {
             node.kind = "choice".into();
             node.options = lists
@@ -773,16 +773,29 @@ fn preview_node(item: &Value, lists: &Value) -> Option<Node> {
                 .collect();
         }
         "WindowInput" => {
-            node.kind = match s(item, "input") {
-                "table" => "table-input".into(),
-                other => other.to_owned(),
+            let input = s(item, "input");
+            node.value = if input == "slider" {
+                json!(50)
+            } else {
+                json!("")
             };
             let data = display_value(&item["options"], Some("[]"));
-            node.options = serde_json::from_str::<Vec<Value>>(&data)
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect();
+            if input == "list" || input == "table" {
+                node.kind = if input == "table" {
+                    "table-input"
+                } else {
+                    "list"
+                }
+                .into();
+                node.data = data;
+            } else {
+                node.kind = input.to_owned();
+                node.options = serde_json::from_str::<Vec<Value>>(&data)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect();
+            }
         }
         _ => return None,
     }
@@ -1168,7 +1181,9 @@ impl Shell {
         let footer = 12.0 + 38.0 + if error.is_empty() { 0.0 } else { 18.0 + 12.0 };
         let row_h = (ui.height - footer).max(0.0);
         let outline = self.designer_outline(ui, row_h, window, cx);
-        let preview = self.designer_preview(row_h);
+        // Outline 250 and properties 225, 14 apart: the preview takes the rest.
+        let preview_w = (ui.width - 250.0 - 225.0 - 28.0).max(180.0);
+        let preview = self.designer_preview(preview_w, row_h, cx);
         let inspector = self.designer_inspector(ui, window, cx);
         let mut cancel = button(t("Cancel"), "");
         cancel.enabled = !saving;
@@ -1606,27 +1621,64 @@ impl Shell {
         gpui::deferred(popup).with_priority(2).into_any_element()
     }
 
-    fn designer_preview(&mut self, height: f64) -> AnyElement {
+    /// The preview: the real form renderer in preview mode, under the title.
+    fn designer_preview(&mut self, width: f64, height: f64, cx: &mut Context<Self>) -> AnyElement {
         let kit = self.kit.clone();
         let d = self.pages.designer.as_ref().unwrap();
         let nodes = preview(&d.draft["body"], &self.record["lists"]);
         let title = display_value(&d.draft["title"], None);
-        let selected = d.selected.clone();
-        let mut column = div().flex().flex_col().gap(px(10.0)).child(
-            div()
-                .text_size(px(13.0))
-                .font_weight(FontWeight::BOLD)
-                .child(title),
-        );
-        let mut body = div().px(px(3.0)).flex().flex_col().gap(px(10.0));
-        for node in &nodes {
-            body = body.child(self.preview_node(node, &selected));
-        }
-        column = column.child(body);
+        // selectionPath: the selected part and the containers around it.
+        let selection: Vec<String> = d.selected_row().map_or_else(Vec::new, |r| {
+            (1..=r.path.len())
+                .map(|n| s(at(&d.draft, &r.path[..n]), "id").to_owned())
+                .collect()
+        });
+        // 14 px padding, the 1 px border and MacroFormLayout's 3 px margins.
+        let inner = (width - 2.0 * 15.0 - 6.0).max(0.0);
+        let base = (height - 2.0 * 15.0).max(0.0);
+        let view = match d.preview.as_ref() {
+            Some(p) => p.view.clone(),
+            None => {
+                let mut request = crate::prompt_form::Request {
+                    live: true,
+                    preview: true,
+                    inline_buttons: true,
+                    ..Default::default()
+                };
+                request.kind = "window".into();
+                let form = crate::prompt_form::Form::new(request);
+                let kit = self.kit.clone();
+                let view = cx.new(|_| FormView::new(form, kit));
+                let pick = cx.subscribe(&view, |shell, _, PreviewPick(id), cx| {
+                    if let Some(d) = shell.pages.designer.as_mut() {
+                        d.selected = id.clone();
+                        d.picker = None;
+                    }
+                    cx.notify();
+                });
+                let d = self.pages.designer.as_mut().unwrap();
+                d.preview = Some(PreviewView {
+                    view: view.clone(),
+                    _pick: pick,
+                });
+                view
+            }
+        };
+        view.update(cx, |v, cx| {
+            let size = Some((inner, base));
+            if v.preview_size != size
+                || v.form.request.controls != nodes
+                || v.selection != selection
+            {
+                v.preview_size = size;
+                v.set_preview(nodes, selection);
+                cx.notify();
+            }
+        });
         div()
             .id("designer-preview")
-            .flex_1()
-            .min_w(px(180.0))
+            .w(px(width as f32))
+            .flex_none()
             .h(px(height as f32))
             .p(px(14.0))
             .rounded(px(6.0))
@@ -1634,202 +1686,20 @@ impl Shell {
             .border_color(kit.c("borderSoft"))
             .bg(kit.c("panel"))
             .overflow_y_scroll()
-            .child(column)
-            .into_any_element()
-    }
-
-    /// One preview part, drawn as MacroFormControl does.
-    fn preview_node(&self, node: &Node, selected: &str) -> AnyElement {
-        let kit = &self.kit;
-        let tone = match node.tone.as_str() {
-            "muted" => "textDim",
-            "accent" => "accent",
-            "success" => "running",
-            "warning" => "warning",
-            "danger" => "danger",
-            _ if node.kind == "caption" => "textDim",
-            _ => "text",
-        };
-        let caption = |size: f32| div().text_size(px(size)).child(node.label.clone());
-        let boxed = |h: f32| {
-            div()
-                .w_full()
-                .h(px(h))
-                .rounded(px(5.0))
-                .border_1()
-                .border_color(kit.c("border"))
-                .bg(kit.c("field"))
-        };
-        let labelled = |control: gpui::Div| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(5.0))
-                .when(!node.label.is_empty(), |d| d.child(caption(13.0)))
-                .child(control)
-        };
-        let el = match node.kind.as_str() {
-            "row" | "column" | "grid" | "group" | "scroll" | "tabs" | "split" => {
-                let framed = node.style == "card" || node.style == "panel";
-                let mut inner = if node.kind == "row" {
-                    div().flex().gap(px(10.0))
-                } else {
-                    div().flex().flex_col().gap(px(10.0))
-                };
-                for child in &node.children {
-                    let c = self.preview_node(child, selected);
-                    inner = inner.child(if node.kind == "row" {
-                        div().flex_1().min_w_0().child(c)
-                    } else {
-                        div().child(c)
-                    });
-                }
-                let inner = inner
-                    .when(framed, |d| d.p(px(10.0)).rounded(px(6.0)))
-                    .when(node.style == "panel", |d| d.bg(kit.c("panelRaised")))
-                    .when(node.style == "card", |d| {
-                        d.bg(kit.c("panel"))
-                            .border_1()
-                            .border_color(kit.c("border"))
-                    });
+            .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.0))
-                    .when(!node.label.is_empty(), |d| {
-                        d.child(
-                            caption(13.0)
-                                .when(node.kind == "group", |d| d.font_weight(FontWeight::BOLD)),
-                        )
-                    })
-                    .child(inner)
-            }
-            "spacer" => div().h(px(12.0)),
-            "heading" | "subheading" | "body" | "caption" | "note" => {
-                let size = match node.kind.as_str() {
-                    "heading" => 22.0,
-                    "subheading" => 16.0,
-                    "caption" => 12.0,
-                    _ => 14.0,
-                };
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .when(!node.icon.is_empty(), |d| {
-                        d.child(frame::icon(
-                            kit,
-                            &node.icon,
-                            if node.kind == "heading" { 20.0 } else { 15.0 },
-                            tone,
-                        ))
-                    })
-                    .child(
-                        caption(size)
-                            .text_color(kit.c(tone))
-                            .when(node.kind == "heading", |d| d.font_weight(FontWeight::BOLD))
-                            .when(node.kind == "subheading", |d| {
-                                d.font_weight(FontWeight::SEMIBOLD)
-                            }),
-                    )
-            }
-            "divider" => div().h(px(1.0)).w_full().bg(kit.c("borderSoft")),
-            "icon" => div().child(frame::icon(
-                kit,
-                if node.value.is_empty() {
-                    "circle"
-                } else {
-                    &node.value
-                },
-                20.0,
-                tone,
-            )),
-            "button" => {
-                let primary = node.variant == "primary" || (node.variant.is_empty() && node.close);
-                let b = Button {
-                    text: node.label.clone(),
-                    icon_name: node.icon.clone(),
-                    primary,
-                    danger: node.variant == "danger",
-                    flat: node.variant == "quiet",
-                    enabled: true,
-                    ..Default::default()
-                };
-                let (w, h) = kit.painter().implicit_size(&Control::Button(b.clone()));
-                let mut items = vec![];
-                kit.painter()
-                    .paint_control(&Control::Button(b), 0.0, 0.0, w, h, &mut items);
-                div().child(
-                    gpui::canvas(
-                        |_, _, _| {},
-                        move |bounds, _, window, cx| {
-                            blockstitch_gpui::paint_list(&items, bounds.origin, window, cx)
-                        },
-                    )
-                    .w(px(w as f32))
-                    .h(px(h as f32)),
-                )
-            }
-            "check" => div()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    div()
-                        .ml(px(6.0))
-                        .size(px(18.0))
-                        .rounded(px(4.0))
-                        .border_1()
-                        .border_color(kit.c("border"))
-                        .bg(kit.c("field")),
-                )
-                .child(
-                    div()
-                        .text_size(px(13.0))
-                        .text_color(kit.c("textDim"))
-                        .child(node.label.clone()),
-                ),
-            "text" | "file" | "folder" => labelled(boxed(34.0)),
-            "choice" => labelled(
-                boxed(34.0)
-                    .px(px(10.0))
-                    .flex()
-                    .items_center()
-                    .text_size(px(13.0))
-                    .child(node.options.first().cloned().unwrap_or_default()),
-            ),
-            "slider" => labelled(
-                div().h(px(24.0)).flex().items_center().child(
-                    div()
-                        .w_full()
-                        .h(px(4.0))
-                        .rounded(px(2.0))
-                        .bg(kit.c("border")),
-                ),
-            ),
-            "progress" => labelled(
-                div()
-                    .w_full()
-                    .h(px(8.0))
-                    .rounded(px(4.0))
-                    .bg(kit.c("panelRaised"))
+                    .gap(px(10.0))
                     .child(
                         div()
-                            .h_full()
-                            .w(relative(
-                                (node.value.parse::<f32>().unwrap_or(0.0) / 100.0).clamp(0.0, 1.0),
-                            ))
-                            .rounded(px(4.0))
-                            .bg(kit.c("accent")),
-                    ),
-            ),
-            "multiline" => labelled(boxed(110.0)),
-            "list" | "table-input" | "table" => labelled(boxed(110.0)),
-            "chart" | "image" => labelled(boxed(110.0)),
-            _ => labelled(boxed(34.0)),
-        };
-        let _ = selected;
-        el.into_any_element()
+                            .text_size(px(13.0))
+                            .font_weight(FontWeight::BOLD)
+                            .child(title),
+                    )
+                    .child(div().px(px(3.0)).child(view)),
+            )
+            .into_any_element()
     }
 
     /// BlockIconPopup over the designer: a search and a grid of Lucide icons.
@@ -2316,6 +2186,17 @@ mod tests {
         assert_eq!(nodes[0].kind, "note");
         assert_eq!(nodes[1].kind, "row");
         assert!(nodes[1].children[0].close);
+        assert_eq!(nodes[1].columns, Some(3));
+        let shown = preview(
+            &json!([{"id": "t", "type": "WindowDisplay", "display": "table", "data": text_value("")},
+                {"id": "l", "type": "WindowInput", "input": "list", "options": text_value("[1]")}]),
+            &json!([]),
+        );
+        assert_eq!(shown[0].value, json!(r#"[["Name","Value"],["Sample",42]]"#));
+        assert_eq!(
+            (shown[1].kind.as_str(), shown[1].data.as_str()),
+            ("list", "[1]")
+        );
         assert_eq!(component_name("", &d.draft["body"][1]), "Row");
     }
 }

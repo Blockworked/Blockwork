@@ -90,6 +90,11 @@ pub struct FormLine(pub String);
 
 impl EventEmitter<FormLine> for FormView {}
 
+/// A part pressed in the window designer's preview, by ID.
+pub struct PreviewPick(pub String);
+
+impl EventEmitter<PreviewPick> for FormView {}
+
 /// A scroll bar thumb drag: where it started and how far one pixel scrolls.
 struct BarDrag {
     key: String,
@@ -133,6 +138,10 @@ pub struct FormView {
     bar_drag: Option<BarDrag>,
     /// Scroll areas under the pointer: Qt's bar shows while hovered.
     bar_hover: std::collections::HashSet<String>,
+    /// The designer preview's width and height base, when this is one.
+    pub preview_size: Option<(f64, f64)>,
+    /// `selectionPath`: IDs from the outermost part down to the selected one.
+    pub selection: Vec<String>,
 }
 
 fn key(path: &[usize]) -> String {
@@ -163,6 +172,8 @@ impl FormView {
             scrolls: HashMap::new(),
             bar_drag: None,
             bar_hover: Default::default(),
+            preview_size: None,
+            selection: vec![],
         }
     }
 
@@ -265,6 +276,63 @@ impl FormView {
             }
             _ => {}
         }
+    }
+
+    /// The designer preview's parts and selection, revealing the selected tab page.
+    pub fn set_preview(&mut self, controls: Vec<Node>, selection: Vec<String>) {
+        if self.form.request.controls != controls {
+            self.form.request.controls = controls;
+        }
+        if self.selection != selection {
+            fn reveal(nodes: &[Node], ids: &[String], tabs: &mut HashMap<String, usize>) {
+                for node in nodes {
+                    if node.kind == "tabs"
+                        && let Some(i) = node.children.iter().position(|c| ids.contains(&c.id))
+                    {
+                        tabs.insert(node.id.clone(), i);
+                    }
+                    reveal(&node.children, ids, tabs);
+                }
+            }
+            reveal(&self.form.request.controls, &selection, &mut self.form.tabs);
+            self.selection = selection;
+        }
+    }
+
+    /// The preview: MacroFormLayout's grid alone, `width` wide.
+    pub fn render_preview(
+        &mut self,
+        width: f64,
+        height_base: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.controls.begin();
+        let body: Vec<(Node, Vec<usize>)> = self
+            .form
+            .request
+            .controls
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.clone(), vec![i]))
+            .collect();
+        let grid = self.grid(&body, 1, width, None, height_base, true, window, cx);
+        self.controls.end();
+        div()
+            .on_mouse_move(cx.listener(Self::drag_split))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    if this.drag.take().is_some()
+                        | this.slider_drag.take().is_some()
+                        | this.bar_drag.take().is_some()
+                    {
+                        cx.notify();
+                    }
+                }),
+            )
+            .child(grid)
+            .into_any_element()
     }
 
     /// The whole form: the scrolling body and the footer, inside 20 px margins.
@@ -816,7 +884,37 @@ impl FormView {
             }
             _ => self.field(node, path, w, h, enabled, window, cx),
         };
-        el
+        if !self.form.request.preview || node.id.is_empty() {
+            return el;
+        }
+        // The designer outlines the selected part and selects the part pressed.
+        let selected = self.selection.last() == Some(&node.id);
+        let id = node.id.clone();
+        div()
+            .relative()
+            .size_full()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(PreviewPick(id.clone()));
+                }),
+            )
+            .child(el)
+            .when(selected, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(-3.0))
+                        .top(px(-3.0))
+                        .w(px(w as f32 + 6.0))
+                        .h(px(h as f32 + 6.0))
+                        .rounded(px(6.0))
+                        .border_1()
+                        .border_color(kit.c("accent")),
+                )
+            })
+            .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]
