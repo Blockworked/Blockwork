@@ -31,6 +31,31 @@ async fn blocking<T: serde::Serialize + Send + 'static>(
     )
 }
 
+/// Said when AT-SPI can't be reached, in place of the raw D-Bus error.
+const NO_ACCESSIBILITY_BUS: &str = "Can't reach the accessibility bus: install at-spi2-core and turn on \
+     your desktop's accessibility support (on GNOME: gsettings set org.gnome.desktop.interface \
+     toolkit-accessibility true), then sign out and back in";
+
+/// An AT-SPI lookup on a blocking thread, a missing accessibility bus told as how to fix it.
+async fn native_ui<T: serde::Serialize + Send + 'static>(
+    lookup: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<Value, String> {
+    blocking(lookup).await.map_err(accessibility_error)
+}
+
+fn accessibility_error(error: String) -> String {
+    let unowned = ["NameHasNoOwner", "ServiceUnknown"]
+        .iter()
+        .any(|name| error.contains(name))
+        && error.contains("org.a11y");
+    if unowned || error.starts_with("AT-SPI accessibility bus unavailable") {
+        tracing::warn!("no accessibility bus: {error}");
+        NO_ACCESSIBILITY_BUS.into()
+    } else {
+        error
+    }
+}
+
 impl Backend {
     /// Runs the command named `cmd` with `args` (a JSON object keyed by
     /// camelCase argument name) and returns its result as JSON.
@@ -71,11 +96,13 @@ impl Backend {
                     .map(|_| Value::Null)
             }
             "list_game_controllers" => to_json(blockwork_core::input::controllers::list()?),
-            "native_ui_applications" => blocking(blockwork_core::accessibility::applications).await,
+            "native_ui_applications" => {
+                native_ui(blockwork_core::accessibility::applications).await
+            }
             "native_ui_inspect" => {
                 let selector: String = arg(&args, "selector")?;
                 let selector = blockwork_core::input::ui::UiSelector::parse(&selector)?;
-                blocking(move || blockwork_core::accessibility::inspect(&selector)).await
+                native_ui(move || blockwork_core::accessibility::inspect(&selector)).await
             }
             "native_ui_element_at" | "native_ui_pick" | "window_at" => {
                 let (x, y): (f64, f64) = (arg(&args, "x")?, arg(&args, "y")?);
@@ -83,11 +110,11 @@ impl Backend {
                 let ignore = ignore.unwrap_or_default();
                 match cmd {
                     "native_ui_element_at" => {
-                        blocking(move || blockwork_core::accessibility::element_at(x, y, &ignore))
+                        native_ui(move || blockwork_core::accessibility::element_at(x, y, &ignore))
                             .await
                     }
                     "native_ui_pick" => {
-                        blocking(move || blockwork_core::accessibility::pick(x, y, &ignore)).await
+                        native_ui(move || blockwork_core::accessibility::pick(x, y, &ignore)).await
                     }
                     _ => blocking(move || blockwork_core::inspect::window_at(x, y, &ignore)).await,
                 }
@@ -1092,5 +1119,27 @@ mod tests {
         assert_eq!(value, Ok(json!(7)));
         let failed = blocking(|| Err::<(), _>("no AT-SPI bus".to_string())).await;
         assert_eq!(failed, Err("no AT-SPI bus".into()));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_missing_accessibility_bus_says_how_to_turn_it_on() {
+        for raw in [
+            "org.freedesktop.DBus.Error.NameHasNoOwner: Could not activate remote peer 'org.a11y.atspi.Registry': unit failed",
+            "AT-SPI accessibility bus unavailable: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files",
+        ] {
+            let failed = native_ui(move || Err::<(), _>(raw.to_string())).await;
+            let message = failed.unwrap_err();
+            assert_eq!(message, NO_ACCESSIBILITY_BUS);
+            let (what, fix) = message.split_once(": ").unwrap();
+            assert!(!what.contains("org.") && fix.contains("at-spi2-core"));
+        }
+        // Other failures, like a closed app's, keep their own words.
+        for kept in [
+            "Native UI automation is disabled in Settings",
+            "org.freedesktop.DBus.Error.UnknownObject: Unknown object '/org/a11y/atspi/accessible/12'",
+        ] {
+            let failed = native_ui(move || Err::<(), _>(kept.to_string())).await;
+            assert_eq!(failed, Err(kept.into()));
+        }
     }
 }
