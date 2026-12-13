@@ -28,8 +28,10 @@ macro, templates, delete, move to folder, macro settings, recording settings,
 import review, bundles, language, input diagnostics and the KWin plugin, and
 Settings' secret entry. A picker slot on the canvas opens its picker: the
 schedule, time and date-and-time popups (beside the slot), the app selector,
-the signal and global pickers, and the screen point, region, window and
-element picks. Controls show Qt's tooltips, and the recording target strand
+the signal and global pickers, the controller and USB device pickers, and the
+screen point, region, window and element picks (with the native element list
+when an element can't be told apart on screen). A detect block's model button
+opens the detection model picker, and a USB trigger's button the USB picker. Controls show Qt's tooltips, and the recording target strand
 has its badge. Block menus follow Qt per target (Run strand on a
 strand's top block, the recording target), fields have Qt's text menu, and run
 trace rows, linked errors and the debugger bar reveal their block. The G7 pages
@@ -48,7 +50,9 @@ page), `trainer` or `trainer:<project folder>` (the detector trainer),
 or a macro menu action such as `bundle`. The editor's block and data dialogs open with
 `schedule[:<cron>]`, `app_selector`, `launch_options`, `signals`,
 `rename_signal:<name>`, `variable`, `list`, `dict`, `rename_variable:<name>`,
-`globals`, `signal_picker[:<name>]` or `set_value:<variable>`. `time[:<text>]` and
+`globals`, `signal_picker[:<name>]` or `set_value:<variable>`; the
+device pickers with `controller`, `usb[:<pattern>]`, `model` and `native_ui`
+(the controller, USB and element ones write nowhere). `time[:<text>]` and
 `date_time[:<text>]` show a slot's time popup (it writes nowhere).
 `recording:countdown` and `recording:active` preview the recording overlay,
 and `pick:image`, `pick:region`, `pick:window` or `pick:element` start a

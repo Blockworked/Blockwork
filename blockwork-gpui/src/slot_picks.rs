@@ -1,5 +1,6 @@
 //! EditorPage's `pickHandler`: a canvas picker slot opens the schedule, time,
-//! app, name or screen picker, which writes the choice back to the slot.
+//! app, name, controller, USB or screen picker, which writes the choice back
+//! to the slot.
 
 use blockstitch_gpui::canvas::PickRequest;
 use gpui::{Context, Window};
@@ -9,6 +10,7 @@ use crate::Shell;
 use crate::app_selector::{Selector, Target};
 use crate::block_dialogs::BlockDialog;
 use crate::data_dialogs::{NameKind, Names, SignalBlock};
+use crate::device_pickers::{Usb, UsbTarget};
 use crate::schedule::Picker;
 use crate::screen_picker::Request;
 
@@ -84,6 +86,8 @@ impl Shell {
                 );
             }
             "pickSchedule" => BlockDialog::Schedule(Picker::open_with(location.clone(), &text)),
+            "pickController" => return self.open_controllers(location, window, cx),
+            "pickUsb" => BlockDialog::Usb(Usb::new(UsbTarget::Slot(location), &request.value)),
             "pickWindowApp" => app("window"),
             "pickRunningApp" => app("process"),
             "pickGlobal" => {
