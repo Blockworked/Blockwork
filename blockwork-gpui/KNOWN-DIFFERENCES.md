@@ -48,6 +48,9 @@ These follow the Blockworked design language and are kept:
   Delete or Remove button.
 - The detector trainer's progress bar sweeps while it can't tell how far
   along training is, and installing the KWin plugin shows a bar too.
+- The language list separates its rows with hairlines instead of stripes,
+  and outlines itself in blue while it has the keyboard. A macro form's
+  progress bar eases to a new value.
 - The time and date picker floats with a soft shadow.
 - Code and paths use the system's monospace font from the design
   language's list (SF Mono, Cascadia Code, JetBrains Mono, Menlo, Consolas).
@@ -59,8 +62,9 @@ controls: the header buttons, the window buttons, and every switch, combo
 box, slider and text field in Settings and in dialogs. Known gaps:
 
 - Headings and plain text on pages are not read.
-- Blocks on the canvas are listed, but their slots can't be edited from
-  the keyboard yet.
+- Blocks on the canvas are listed with their value slots, and Enter edits
+  the chosen block's first slot, but blocks can't be moved from the
+  keyboard yet.
 - Some button names are English only.
 
 ## Platforms

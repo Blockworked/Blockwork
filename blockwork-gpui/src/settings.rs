@@ -38,9 +38,11 @@ const LAYOUTS: [&str; 5] = ["rail", "chips", "accordion", "flyout", "tiles"];
 #[derive(Default)]
 pub struct Ui {
     pub tab: Tab,
-    /// The language list's keyboard focus (taken on open) and scroll.
-    pub language_focus: Option<gpui::FocusHandle>,
-    pub language_scroll: gpui::ScrollHandle,
+    /// The language dialog's list, made when it opens.
+    pub language_list: Option<(
+        gpui::Entity<blockstitch_gpui::list::StitchList>,
+        gpui::Subscription,
+    )>,
     /// The KWin plugin dialog's bar while it installs.
     pub kwin_progress: Option<gpui::Entity<blockstitch_gpui::progress::StitchProgress>>,
     pub confirm_canary: bool,

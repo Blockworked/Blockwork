@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use blockstitch_gpui::controls::{Bare, ControlEvent, Kit, StitchControl};
+use blockstitch_gpui::progress::{Look, StitchProgress};
 use blockstitch_view::controls::{Button, Check, Combo, Control, Field};
 use blockstitch_view::measure::TextMeasure;
 use gpui::{
@@ -133,6 +134,8 @@ pub struct FormView {
     slider_bounds: Rc<std::cell::RefCell<HashMap<String, (f64, f64)>>>,
     hovered: Option<String>,
     areas: HashMap<String, (Entity<StitchControl>, gpui::Subscription)>,
+    /// Each progress part's bar, so a new value eases in.
+    bars: HashMap<String, Entity<StitchProgress>>,
     images: HashMap<String, Arc<Image>>,
     scrolls: HashMap<String, ScrollHandle>,
     bar_drag: Option<BarDrag>,
@@ -168,6 +171,7 @@ impl FormView {
             slider_bounds: Rc::default(),
             hovered: None,
             areas: HashMap::new(),
+            bars: HashMap::new(),
             images: HashMap::new(),
             scrolls: HashMap::new(),
             bar_drag: None,
@@ -619,6 +623,33 @@ impl FormView {
 
     /// Qt Quick Basic's Slider: a 6 px groove and a 28 px round handle.
     #[allow(clippy::too_many_arguments)]
+    /// The progress part's StitchProgress at `value` (0 to 1), named by its caption.
+    fn bar(
+        &mut self,
+        k: &str,
+        w: f64,
+        value: f64,
+        caption: String,
+        cx: &mut Context<Self>,
+    ) -> Entity<StitchProgress> {
+        let kit = self.kit.clone();
+        let scale = self.form.request.animation_speed.unwrap_or(1.0);
+        let bar = self
+            .bars
+            .entry(k.to_owned())
+            .or_insert_with(|| {
+                cx.new(|_| StitchProgress::new(kit, Some(value), w).with_look(Look::FORM))
+            })
+            .clone();
+        bar.update(cx, |b, cx| {
+            b.size.0 = w;
+            b.duration_scale = scale;
+            b.accessible_name = Some(caption).filter(|c| !c.is_empty());
+            b.set_value(Some(value), cx);
+        });
+        bar
+    }
+
     fn slider(
         &mut self,
         k: &str,
@@ -997,20 +1028,7 @@ impl FormView {
                             .child(text(&kit, caption.clone(), 13.0, 400, tone).flex_1())
                             .child(text(&kit, format!("{}%", v.round()), 13.0, 400, "textDim")),
                     )
-                    .child(
-                        div()
-                            .w_full()
-                            .h(px(8.0))
-                            .rounded(px(4.0))
-                            .bg(kit.c("panelRaised"))
-                            .child(
-                                div()
-                                    .h_full()
-                                    .w(px((w * v / 100.0) as f32))
-                                    .rounded(px((w * v / 100.0).min(8.0) as f32 / 2.0))
-                                    .bg(kit.c("accent")),
-                            ),
-                    )
+                    .child(self.bar(&k, w, v / 100.0, caption.clone(), cx))
                     .into_any_element()
             }
             "table" => {

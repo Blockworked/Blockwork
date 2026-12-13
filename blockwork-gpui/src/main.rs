@@ -59,9 +59,11 @@ use blockstitch_gpui::{
     canvas::{CanvasEvent, StitchCanvas, StrandMark},
     controls::{ControlEvent, EditAction, Kit, StitchControl},
     editor::StitchEditor,
+    list::{ListEvent, ListHeader, ListRow, StitchList},
     load_fonts, paint_list,
     palette::StitchPalette,
     popups::{DialogEvent, MenuEvent, StitchDialog, StitchMenu},
+    progress,
 };
 use blockstitch_view::{
     controls::Control,
@@ -1474,7 +1476,7 @@ impl Shell {
         let spec = dialogs::spec(&kind, self.locale(), &self.state_json, size);
         self.dialog_widgets = Widgets::new(self.kit.clone());
         self.dialog_query.clear();
-        self.settings.language_focus = None;
+        self.settings.language_list = None;
         if matches!(kind, dialogs::Kind::Diagnostics { .. }) {
             let key = self.send("input_diagnostics", json!({}), None, cx);
             self.pending.insert(key, Pending::Diagnostics);
@@ -2054,6 +2056,28 @@ impl Shell {
         body.into_any_element()
     }
 
+    /// The language list picks a row as it moves; Enter or a double click accepts.
+    fn language_event(
+        &mut self,
+        _: &Entity<StitchList>,
+        event: &ListEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = dialogs::languages(self.locale(), &self.dialog_query);
+        match *event {
+            ListEvent::CurrentChanged(i) => {
+                if let (Some(dialogs::Kind::Language { selected }), Some(row)) =
+                    (self.dialog.as_mut().map(|d| &mut d.kind), rows.get(i))
+                {
+                    *selected = row.id.clone();
+                    cx.notify();
+                }
+            }
+            ListEvent::Activated(_) => self.finish_dialog(0, "", window, cx),
+        }
+    }
+
     /// The settings page's dialogs: language, input diagnostics, KWin plugin.
     fn settings_dialog_body(
         &mut self,
@@ -2090,150 +2114,65 @@ impl Shell {
                     cx,
                 );
                 let wide = width - 2.0 >= 360.0;
-                let rows = dialogs::languages(&locale, &self.dialog_query);
-                // The list takes the keyboard on open, at the chosen row.
-                let focus = match &self.settings.language_focus {
-                    Some(f) => f.clone(),
+                let langs = dialogs::languages(&locale, &self.dialog_query);
+                let rows: Vec<ListRow> = langs
+                    .iter()
+                    .map(|l| ListRow {
+                        detail: if l.percent < 0.0 {
+                            String::new()
+                        } else {
+                            format!("{:.1}%", l.percent)
+                        },
+                        ..ListRow::new(l.text.clone())
+                    })
+                    .collect();
+                let at = langs.iter().position(|l| l.id == selected);
+                let percents: Vec<f64> = langs.iter().map(|l| l.percent).collect();
+                let meter_kit = kit.clone();
+                let row_end: blockstitch_gpui::list::RowEnd = Rc::new(move |i, _, _| {
+                    let p = percents.get(i).copied().unwrap_or(-1.0);
+                    if p >= 0.0 && wide {
+                        progress::bar(&meter_kit, p / 100.0, 68.0, progress::Look::METER)
+                            .into_any_element()
+                    } else {
+                        gpui::Empty.into_any_element()
+                    }
+                });
+                let list = match &self.settings.language_list {
+                    Some((list, _)) => list.clone(),
+                    // The list takes the keyboard on open, at the chosen row.
                     None => {
-                        let f = cx.focus_handle();
-                        window.focus(&f, cx);
-                        let at = rows.iter().position(|r| r.id == selected).unwrap_or(0);
-                        self.settings.language_scroll.scroll_to_item(at);
-                        self.settings.language_focus = Some(f.clone());
-                        f
+                        let list = cx.new(|cx| {
+                            let mut l = StitchList::new(kit.clone(), vec![], (0.0, 0.0), cx);
+                            l.fill = true;
+                            l.bold_current = true;
+                            l.detail_width = Some(54.0);
+                            l.header = Some(ListHeader {
+                                text: t("Language"),
+                                detail: t("Completeness"),
+                            });
+                            l
+                        });
+                        let events = cx.subscribe_in(&list, window, Self::language_event);
+                        list.update(cx, |l, cx| {
+                            l.set_rows(rows.clone(), cx);
+                            l.focus(window, cx);
+                        });
+                        self.settings.language_list = Some((list.clone(), events));
+                        list
                     }
                 };
-                let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
-                let mut list = div()
-                    .id("languages")
-                    .track_focus(&focus)
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.settings.language_scroll)
-                    .flex()
-                    .flex_col()
-                    .on_key_down(cx.listener(move |shell, event: &KeyDownEvent, window, cx| {
-                        let by: i64 = match event.keystroke.key.as_str() {
-                            "up" => -1,
-                            "down" => 1,
-                            "enter" => {
-                                let text = String::new();
-                                shell.finish_dialog(0, &text, window, cx);
-                                cx.stop_propagation();
-                                return;
-                            }
-                            _ => return,
-                        };
-                        if let Some(dialogs::Kind::Language { selected }) =
-                            shell.dialog.as_mut().map(|d| &mut d.kind)
-                            && !ids.is_empty()
-                        {
-                            let at = ids.iter().position(|id| id == selected).unwrap_or(0) as i64;
-                            let next = (at + by).clamp(0, ids.len() as i64 - 1) as usize;
-                            *selected = ids[next].clone();
-                            shell.settings.language_scroll.scroll_to_item(next);
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    }));
-                for (i, row) in rows.into_iter().enumerate() {
-                    let on = row.id == selected;
-                    let id = row.id.clone();
-                    list = list.child(
-                        div()
-                            .id(("language", i))
-                            .h(px(42.0))
-                            .flex_none()
-                            .px(px(12.0))
-                            .flex()
-                            .items_center()
-                            .gap(px(12.0))
-                            .cursor(CursorStyle::PointingHand)
-                            .when(on, |d| d.bg(kit.c("selection")))
-                            .when(!on && i % 2 == 1, |d| d.bg(kit.c("panel")))
-                            .when(!on, |d| d.hover(|s| s.bg(kit.c("hover"))))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
-                                    .child(row.text),
-                            )
-                            .when(row.percent >= 0.0 && wide, |d| {
-                                d.child(
-                                    div()
-                                        .w(px(68.0))
-                                        .h(px(4.0))
-                                        .rounded(px(2.0))
-                                        .bg(kit.c("borderSoft"))
-                                        .child(
-                                            div()
-                                                .h_full()
-                                                .w(px((68.0 * row.percent / 100.0) as f32))
-                                                .rounded(px(2.0))
-                                                .bg(kit.c("accent")),
-                                        ),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .w(px(54.0))
-                                    .flex()
-                                    .justify_end()
-                                    .text_size(px(12.0))
-                                    .text_color(kit.c("textDim"))
-                                    .child(if row.percent < 0.0 {
-                                        String::new()
-                                    } else {
-                                        format!("{:.1}%", row.percent)
-                                    }),
-                            )
-                            .on_click(cx.listener(move |shell, _, _, cx| {
-                                if let Some(dialogs::Kind::Language { selected }) =
-                                    shell.dialog.as_mut().map(|d| &mut d.kind)
-                                {
-                                    *selected = id.clone();
-                                }
-                                cx.notify();
-                            })),
-                    );
-                }
+                list.update(cx, |l, cx| {
+                    if l.rows() != rows.as_slice() {
+                        l.set_rows(rows, cx);
+                    }
+                    l.row_end = Some(row_end);
+                    l.set_current(at, cx);
+                });
                 body.gap(px(12.0))
                     .child(dim(t("Untranslated text appears in English.")))
                     .child(search)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .flex()
-                            .flex_col()
-                            .rounded(px(6.0))
-                            .bg(kit.c("field"))
-                            .border_1()
-                            .border_color(kit.c("borderSoft"))
-                            .child(
-                                div()
-                                    .p(px(12.0))
-                                    .flex()
-                                    .gap(px(12.0))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(t("Language")),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(12.0))
-                                            .text_color(kit.c("textDim"))
-                                            .child(t("Completeness")),
-                                    ),
-                            )
-                            .child(div().h(px(1.0)).flex_none().bg(kit.c("borderSoft")))
-                            .child(list),
-                    )
+                    .child(list)
             }
             dialogs::Kind::Diagnostics { report, error } => {
                 let t = |s| translate(&locale, "InputDiagnosticsDialog", s).to_owned();
