@@ -8,6 +8,7 @@ mod block_library;
 mod community;
 mod crash_log;
 mod data_dialogs;
+mod device_pickers;
 mod dialog_controls;
 mod dialogs;
 mod display;

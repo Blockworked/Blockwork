@@ -21,10 +21,6 @@ Report anything that is not on this list.
 
 ## Differences you may notice
 
-- **Some pickers are missing.** Controller, USB device and detection model
-  slots don't open their pickers yet, and the native element list (the
-  fallback when an element can't be told apart on screen) isn't there.
-  Use the regular app for those.
 - **Text looks slightly different** on Linux. Both apps use Atkinson
   Hyperlegible Next, but they draw it with different text engines, so a
   letter can sit a pixel off.
@@ -52,6 +48,9 @@ These follow the Blockworked design language and are kept:
   and outlines itself in blue while it has the keyboard. A macro form's
   progress bar eases to a new value.
 - The time and date picker floats with a soft shadow.
+- The USB device picker is wide enough for its device list, and the
+  detection model picker shows a failed download or import under its list
+  instead of in a second box.
 - Code and paths use the system's monospace font from the design
   language's list (SF Mono, Cascadia Code, JetBrains Mono, Menlo, Consolas).
 

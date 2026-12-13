@@ -19,6 +19,18 @@ fn to_json<T: serde::Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
 }
 
+/// Runs an AT-SPI or KWin lookup on a blocking thread: their blocking D-Bus
+/// calls start a runtime, which panics on an async worker and drops the reply.
+async fn blocking<T: serde::Serialize + Send + 'static>(
+    lookup: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<Value, String> {
+    to_json(
+        tokio::task::spawn_blocking(lookup)
+            .await
+            .map_err(|e| e.to_string())??,
+    )
+}
+
 impl Backend {
     /// Runs the command named `cmd` with `args` (a JSON object keyed by
     /// camelCase argument name) and returns its result as JSON.
@@ -59,47 +71,37 @@ impl Backend {
                     .map(|_| Value::Null)
             }
             "list_game_controllers" => to_json(blockwork_core::input::controllers::list()?),
-            "native_ui_applications" => to_json(blockwork_core::accessibility::applications()?),
+            "native_ui_applications" => blocking(blockwork_core::accessibility::applications).await,
             "native_ui_inspect" => {
                 let selector: String = arg(&args, "selector")?;
-                to_json(blockwork_core::accessibility::inspect(
-                    &blockwork_core::input::ui::UiSelector::parse(&selector)?,
-                )?)
+                let selector = blockwork_core::input::ui::UiSelector::parse(&selector)?;
+                blocking(move || blockwork_core::accessibility::inspect(&selector)).await
             }
-            "native_ui_element_at" => {
+            "native_ui_element_at" | "native_ui_pick" | "window_at" => {
+                let (x, y): (f64, f64) = (arg(&args, "x")?, arg(&args, "y")?);
                 let ignore: Option<String> = arg(&args, "ignore")?;
-                to_json(blockwork_core::accessibility::element_at(
-                    arg(&args, "x")?,
-                    arg(&args, "y")?,
-                    ignore.as_deref().unwrap_or_default(),
-                )?)
+                let ignore = ignore.unwrap_or_default();
+                match cmd {
+                    "native_ui_element_at" => {
+                        blocking(move || blockwork_core::accessibility::element_at(x, y, &ignore))
+                            .await
+                    }
+                    "native_ui_pick" => {
+                        blocking(move || blockwork_core::accessibility::pick(x, y, &ignore)).await
+                    }
+                    _ => blocking(move || blockwork_core::inspect::window_at(x, y, &ignore)).await,
+                }
             }
             "inspect_mouse" => {
                 let ignore: Option<String> = arg(&args, "ignore")?;
                 let color: Option<bool> = arg(&args, "color")?;
-                to_json(blockwork_core::inspect::at_mouse(
-                    ignore.as_deref().unwrap_or_default(),
-                    color.unwrap_or(false),
-                )?)
-            }
-            "window_at" => {
-                let x = arg(&args, "x")?;
-                let y = arg(&args, "y")?;
-                let ignore: Option<String> = arg(&args, "ignore")?;
-                let window = tokio::task::spawn_blocking(move || {
-                    blockwork_core::inspect::window_at(x, y, ignore.as_deref().unwrap_or_default())
+                blocking(move || {
+                    blockwork_core::inspect::at_mouse(
+                        ignore.as_deref().unwrap_or_default(),
+                        color.unwrap_or(false),
+                    )
                 })
                 .await
-                .map_err(|e| e.to_string())??;
-                to_json(window)
-            }
-            "native_ui_pick" => {
-                let ignore: Option<String> = arg(&args, "ignore")?;
-                to_json(blockwork_core::accessibility::pick(
-                    arg(&args, "x")?,
-                    arg(&args, "y")?,
-                    ignore.as_deref().unwrap_or_default(),
-                )?)
             }
             "validate_touch_paths" => {
                 let sequence: String = arg(&args, "sequence")?;
@@ -1076,4 +1078,19 @@ fn background_input_status() -> serde_json::Value {
         "ready": status.is_ok(),
         "detail": status.unwrap_or_else(|e| e),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // zbus's blocking calls block on a runtime; on an async worker that panics.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn lookups_may_block_on_a_runtime() {
+        let handle = tokio::runtime::Handle::current();
+        let value = blocking(move || Ok::<_, String>(handle.block_on(async { 7 }))).await;
+        assert_eq!(value, Ok(json!(7)));
+        let failed = blocking(|| Err::<(), _>("no AT-SPI bus".to_string())).await;
+        assert_eq!(failed, Err("no AT-SPI bus".into()));
+    }
 }

@@ -23,6 +23,7 @@ use crate::app_selector::{Selector, Target};
 use crate::data_dialogs::{
     BUTTON, DataKind, DataName, FIELD, NameKind, Names, RenameSignal, SetValue, names, names_height,
 };
+use crate::device_pickers::{BlockAt, Models, Usb, UsbTarget};
 use crate::dialog_controls::PageControls;
 use crate::launch_options::Options;
 use crate::schedule::Picker;
@@ -38,6 +39,10 @@ pub enum BlockDialog {
     DataName(DataName),
     Names(Names),
     SetValue(SetValue),
+    Controller(crate::device_pickers::Controllers),
+    Usb(crate::device_pickers::Usb),
+    Model(crate::device_pickers::Models),
+    NativeUi(crate::device_pickers::NativeUi),
 }
 
 /// A daemon reply one of these dialogs waits for.
@@ -50,6 +55,14 @@ pub enum Wait {
     NameCreated(String),
     SetValue(String),
     Preview(String),
+    /// The device pickers' lists, by the dialog's serial.
+    Controllers(u64),
+    UsbDevices(u64),
+    Models,
+    /// A downloaded or imported model, used once it's in.
+    ModelInstalled(String),
+    NativeApps(u64),
+    NativeNodes(u64),
 }
 
 /// What the dialogs keep between renders, outside the dialog's own state.
@@ -119,6 +132,10 @@ pub fn opens(action: &str) -> bool {
             | "globals"
             | "signal_picker"
             | "set_value"
+            | "controller"
+            | "usb"
+            | "model"
+            | "native_ui"
     )
 }
 
@@ -155,7 +172,38 @@ pub fn spec(
         |text: &str, size: f64, w: f64| kit.map_or(17.0, |k| wrapped_height(k, text, size, w));
     let l13 = kit.map_or(17.0, |k| line(k, 13.0, 400));
     let error = |e: &str, w: f64| if e.is_empty() { 0.0 } else { lines(e, 13.0, w) };
+    let cancel = || vec![(app("Cancel"), false)];
+    let device = |preferred: f64| {
+        kit.map_or(0.0, |k| {
+            crate::device_pickers::content_height(d, k, locale, inner(preferred), wh)
+        })
+    };
     let (title, preferred, height, buttons) = match d {
+        BlockDialog::Controller(_) => (
+            tr("ControllerPickerDialog", "Choose a controller"),
+            620.0,
+            crate::device_pickers::fixed_content(520.0, wh),
+            cancel(),
+        ),
+        // The 460 px column fits: Qt's 444 px dialog cut it off.
+        BlockDialog::Usb(_) => (
+            tr("UsbDeviceDialog", "Choose a USB device"),
+            504.0,
+            device(504.0),
+            cancel(),
+        ),
+        BlockDialog::Model(_) => (
+            tr("DetectionModelDialog", "Choose a detection model"),
+            504.0,
+            device(504.0),
+            cancel(),
+        ),
+        BlockDialog::NativeUi(_) => (
+            tr("NativeUiPickerDialog", "Find a native UI element"),
+            760.0,
+            crate::device_pickers::fixed_content(620.0, wh),
+            cancel(),
+        ),
         BlockDialog::Schedule(p) => (
             tr("SchedulePicker", "Schedule"),
             514.0,
@@ -307,7 +355,7 @@ impl Shell {
     ) {
         if wait == Wait::Apps {
             self.apps_reply(data, error);
-        } else {
+        } else if !self.device_reply(&wait, data.clone(), error.clone(), cx) {
             self.data_reply(wait, data, error, window, cx);
         }
         self.refresh_block_dialog(cx);
@@ -345,6 +393,10 @@ impl Shell {
             BlockDialog::SetValue(_) => Some("bd:value:name"),
             BlockDialog::Names(n) if n.creating => Some("bd:names:name"),
             BlockDialog::Names(_) => Some("bd:names:search"),
+            BlockDialog::Controller(_)
+            | BlockDialog::Usb(_)
+            | BlockDialog::Model(_)
+            | BlockDialog::NativeUi(_) => None,
         }
         .map(str::to_owned);
         match &d {
@@ -356,7 +408,7 @@ impl Shell {
                 Wait::Preview(v.target.clone()),
                 cx,
             ),
-            _ => {}
+            other => self.start_device_picker(other, cx),
         }
         self.refresh_block_dialog(cx);
     }
@@ -464,6 +516,9 @@ impl Shell {
             "time" => self.time_control(control, event, cx),
             "apps" => self.apps_control(control, event, cx),
             "launch" => self.launch_control(control, event, cx),
+            "ctrl" | "usb" | "model" | "native" => {
+                self.device_control(page, control, event, window, cx)
+            }
             _ => self.data_control(page, control, event, window, cx),
         }
         cx.notify();
@@ -493,6 +548,10 @@ impl Shell {
             BlockDialog::Schedule(p) => self.schedule_body(p, width, window, cx),
             BlockDialog::Apps(s) => self.apps_body(s, width, height, window, cx),
             BlockDialog::Launch(o) => self.launch_body(o, width, window, cx),
+            d @ (BlockDialog::Controller(_)
+            | BlockDialog::Usb(_)
+            | BlockDialog::Model(_)
+            | BlockDialog::NativeUi(_)) => self.device_body(d, width, height, window, cx),
             other => self.data_body(other, width, window, cx),
         };
         if let Some(c) = &mut self.block.controls {
@@ -608,6 +667,23 @@ impl Shell {
                 target: arg.to_owned(),
                 error: String::new(),
             }),
+            "controller" | "native_ui" | "usb" => {
+                let location = json!({"kind": "Field", "strand_id": "", "index": [], "field_id": "Value", "path": []});
+                match name {
+                    "controller" => return self.open_controllers(location, window, cx),
+                    "native_ui" => return self.open_native_ui(location, None, window, cx),
+                    _ => BlockDialog::Usb(Usb::new(
+                        UsbTarget::Slot(location),
+                        &json!({"kind": "Text", "value": arg}),
+                    )),
+                }
+            }
+            "model" => {
+                let (strand, path, ins) = first_block(&record, "DetectObjectsInWindow")
+                    .unwrap_or_else(|| (String::new(), json!([]), json!({})));
+                let id = ins["id"].as_str().unwrap_or_default().to_owned();
+                BlockDialog::Model(Models::new(BlockAt { strand, path, id }, &ins))
+            }
             _ => return,
         };
         self.open_block_dialog(d, window, cx);
@@ -643,6 +719,22 @@ impl Shell {
                         "launchOptions" => {
                             BlockDialog::Launch(Options::open_for(&at.strand, path, &current))
                         }
+                        "pickUsb" => BlockDialog::Usb(Usb::new(
+                            UsbTarget::Block(BlockAt {
+                                strand: at.strand.clone(),
+                                path,
+                                id,
+                            }),
+                            &current["pattern"],
+                        )),
+                        "pickModel" => BlockDialog::Model(Models::new(
+                            BlockAt {
+                                strand: at.strand.clone(),
+                                path,
+                                id,
+                            },
+                            &current,
+                        )),
                         _ => return,
                     };
                     shell.open_block_dialog(d, window, cx);

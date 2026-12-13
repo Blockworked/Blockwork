@@ -11,6 +11,7 @@ use gpui::{AnyWindowHandle, Context, Entity, Subscription, Window, WindowHandle,
 use serde_json::{Value, json};
 
 use crate::Shell;
+use crate::device_pickers::Hint;
 use crate::element_picker::{self, ElementEvent, ElementPick, ElementView};
 use crate::overlay_window::{self, Rect};
 use crate::pages::tr;
@@ -170,6 +171,8 @@ pub struct Picker {
     waits: HashMap<String, Wait>,
     /// The detect block a window lookup is for.
     bounds_for: Option<(String, Value, Value)>,
+    /// A slot and hint for the native element list, once a window is at hand.
+    list: Option<(Value, Option<Hint>)>,
 }
 
 impl Shell {
@@ -209,6 +212,9 @@ impl Shell {
     pub(crate) fn sync_overlays(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(request) = self.picker().queued.take() {
             self.start_pick(request, window, cx);
+        }
+        if let Some((location, hint)) = self.picker().list.take() {
+            self.open_native_ui(location, hint, window, cx);
         }
         if let Some((title, text)) = self.picker().failure.take() {
             self.open_dialog(crate::dialogs::Kind::Message { title, text }, window, cx);
@@ -498,6 +504,11 @@ impl Shell {
                     return;
                 }
                 let hit = &picked["hit"];
+                let (app, name) = if node.is_object() {
+                    (node["app"].as_str(), node["name"].as_str())
+                } else {
+                    (None, None)
+                };
                 let notice = if node.is_object() {
                     self.tr("ScreenPicker", "%1 elements in %2 look the same as the one you clicked. Choose one that can be told apart, or give the element a name in its app.")
                         .replace("%1", &node["matches"].to_string())
@@ -511,19 +522,22 @@ impl Shell {
                     self.tr("ScreenPicker", "%1 doesn't describe that part of its window to Blockwork. If the app is listed, its elements may still be found here.")
                         .replace("%1", app)
                 };
-                self.element_list(&request, Some(notice), cx);
+                let hint = Hint {
+                    app: app.unwrap_or_default().to_owned(),
+                    name: name.unwrap_or_default().to_owned(),
+                    notice,
+                };
+                self.element_list(&request, Some(hint), cx);
             }
         }
     }
 
-    /// NativeUiPickerDialog's list isn't in this shell yet: say what to do instead.
-    fn element_list(&mut self, _: &Request, notice: Option<String>, cx: &mut Context<Self>) {
-        let title = self.tr("NativeUiPickerDialog", "Find a native UI element");
-        let text = notice.unwrap_or_else(|| {
-            "The element list isn't in this build yet: pick the element on screen instead.".into()
-        });
-        self.picker().failure = Some((title, text));
-        cx.notify();
+    /// `elementList`: NativeUiPickerDialog for the slot, with what the pick found.
+    fn element_list(&mut self, request: &Request, hint: Option<Hint>, cx: &mut Context<Self>) {
+        if let Request::Element { location } = request {
+            self.picker().list = Some((location.clone(), hint));
+            cx.notify();
+        }
     }
 
     /// ScreenPicker.writeWindow.

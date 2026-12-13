@@ -6,6 +6,7 @@ use blockstitch_view::controls::Control;
 use gpui::{AnyElement, Context, CursorStyle, FontWeight, Window, div, prelude::*, px, relative};
 use serde_json::{Value, json};
 
+use crate::device_pickers::BlockAt;
 use crate::page_controls::{button, combo, field};
 use crate::pages::{Page, Ui as PageUi, Wait as PageWait, tr};
 use crate::{Shell, frame};
@@ -33,6 +34,8 @@ pub struct State {
     pub next_page: u64,
     pub search: String,
     pub loaded: bool,
+    /// The detect block an installed model goes into.
+    pub use_model: Option<BlockAt>,
 }
 
 /// Kept in `Pages`.
@@ -113,6 +116,26 @@ impl Shell {
             self.close_page(&Page::Community, cx);
         }
         self.pages.community = State::default();
+        self.push_page(Page::Community, window, cx);
+        self.community_list(1, cx);
+    }
+
+    /// DetectionModelDialog's Browse Community models: installing one uses it.
+    pub(crate) fn open_community_models(
+        &mut self,
+        block: BlockAt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.library = None;
+        if self.page_is_open(&Page::Community) {
+            self.close_page(&Page::Community, cx);
+        }
+        self.pages.community = State {
+            models: true,
+            use_model: Some(block),
+            ..State::default()
+        };
         self.push_page(Page::Community, window, cx);
         self.community_list(1, cx);
     }
@@ -249,7 +272,15 @@ impl Shell {
             Reply::Version(_) => c.selected = Some(data),
             Reply::Act(_) => {
                 c.downloading = false;
+                let target = c.use_model.take().filter(|_| c.models);
                 self.close_page(&Page::Community, cx);
+                if let (Some(at), Some(id)) = (target, data.as_str())
+                    && let Some(current) =
+                        crate::editor::find_instruction(&self.record["strands"], &at.id)
+                {
+                    let (command, args) = crate::device_pickers::set_detector(&at, current, id, "");
+                    self.request(command, args, cx);
+                }
             }
         }
     }
