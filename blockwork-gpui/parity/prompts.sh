@@ -45,6 +45,11 @@ shoot() {
     mkdir -m 700 "$state/r"
     printf '{"onboarding_done":true,"color_scheme":"%s","animation_speed":0,"language":"en"}\n' \
         "$scheme" > "$state/config/Blockwork/settings.json"
+    # Desktop entries and the icon as the install scripts put them, so KWin
+    # draws an installed app's title bar icon.
+    install -Dm644 "$root/res/blockwork.desktop" "$state/data/applications/com.blockworked.Blockwork.desktop"
+    install -Dm644 "$root/res/blockwork-gpui.desktop" "$state/data/applications/com.blockworked.Blockwork.GPUI.desktop"
+    install -Dm644 "$root/res/icons/blockwork.png" "$state/data/icons/hicolor/512x512/apps/blockwork.png"
     python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' "$request" > "$state/request"
     if [[ -n ${PROMPT_INPUT:-} ]]; then
         [[ -x $fake ]] || { echo "missing $fake: cargo build in parity/fake-input" >&2; exit 1; }

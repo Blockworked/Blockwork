@@ -194,6 +194,38 @@ pub fn run() {
     });
 }
 
+/// Qt's hinted advances fit a line about a pixel wider than GPUI measures it.
+const QT_SLACK: f64 = 1.0;
+
+/// `text` broken into lines where Qt breaks it: GPUI's own wrapping adds up
+/// unkerned advances and breaks early.
+fn qt_lines(kit: &Kit, text: &str, size: f64, width: f64) -> String {
+    let breaks = blockstitch_view::measure::TextMeasure::wrap(
+        &kit.measure,
+        text,
+        size,
+        400,
+        width + QT_SLACK,
+    );
+    break_lines(text, breaks)
+}
+
+/// `text` with a newline at each line start in `breaks`, spaces before it dropped.
+fn break_lines(text: &str, breaks: Vec<usize>) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut start = 0;
+    for end in breaks.into_iter().chain([chars.len()]) {
+        let line: String = chars[start..end].iter().collect();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(line.trim_end_matches(' '));
+        start = end;
+    }
+    out
+}
+
 fn tr(request: &Request, source: &str) -> String {
     crate::pages::tr(&request.language, "PromptWindow", source)
 }
@@ -267,13 +299,13 @@ fn content_heights(request: &Request, kit: &Kit) -> Vec<(&'static str, f64)> {
     let mut out = vec![(
         "message",
         // LucideIcon's implicit 18 px, not its 22 px width, sizes the row.
-        m.wrapped(&message(request), 14.0, 400, 400.0 - 30.0)
+        m.wrapped(&message(request), 14.0, 400, 370.0 + QT_SLACK)
             .max(crate::form_layout::ICON),
     )];
     if kind == "permission" {
         out.push((
             "note",
-            m.wrapped(&tr(request, PERMISSION_NOTE), 12.0, 400, 400.0),
+            m.wrapped(&tr(request, PERMISSION_NOTE), 12.0, 400, 400.0 + QT_SLACK),
         ));
     }
     if kind == "text" {
@@ -710,12 +742,30 @@ impl PromptView {
                         .flex()
                         .gap(px(12.0))
                         .child(crate::frame::icon(&kit, icon, 18.0, tone))
-                        .child(form_view::text(&kit, message(&request), 14.0, 400, "text").flex_1())
+                        .child(
+                            form_view::text(
+                                &kit,
+                                qt_lines(&kit, &message(&request), 14.0, 370.0),
+                                14.0,
+                                400,
+                                "text",
+                            )
+                            .whitespace_nowrap()
+                            .flex_1(),
+                        )
                         .into_any_element()
                 }
                 "note" => {
-                    form_view::text(&kit, tr(&request, PERMISSION_NOTE), 12.0, 400, "textDim")
-                        .into_any_element()
+                    let note = tr(&request, PERMISSION_NOTE);
+                    form_view::text(
+                        &kit,
+                        qt_lines(&kit, &note, 12.0, 400.0),
+                        12.0,
+                        400,
+                        "textDim",
+                    )
+                    .whitespace_nowrap()
+                    .into_any_element()
                 }
                 "text" => self.controls.get(
                     "field",
@@ -878,6 +928,13 @@ mod tests {
 
     fn request(v: Value) -> Request {
         Request::parse(&v.to_string())
+    }
+
+    #[test]
+    fn lines_break_where_measured() {
+        assert_eq!(break_lines("may do in its", vec![7]), "may do\nin its");
+        assert_eq!(break_lines("one\ntwo three", vec![4, 8]), "one\ntwo\nthree");
+        assert_eq!(break_lines("plain", vec![]), "plain");
     }
 
     #[test]
