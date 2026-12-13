@@ -37,3 +37,7 @@ x11rb = { version = "0.13", features = ["randr"] }
 opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
+
+# The kit's AT-SPI fix, so disabled controls read as off on Linux.
+[patch.crates-io]
+accesskit_atspi_common = { path = "../../blockstitch/crates/blockstitch-gpui/vendor/accesskit_atspi_common" }
