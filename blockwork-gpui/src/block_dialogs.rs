@@ -23,7 +23,7 @@ use crate::app_selector::{Selector, Target};
 use crate::data_dialogs::{
     BUTTON, DataKind, DataName, FIELD, NameKind, Names, RenameSignal, SetValue, names, names_height,
 };
-use crate::device_pickers::{BlockAt, Models, Usb, UsbTarget};
+use crate::device_pickers::{BlockAt, Hint, Models, Usb, UsbTarget};
 use crate::dialog_controls::PageControls;
 use crate::launch_options::Options;
 use crate::schedule::Picker;
@@ -341,6 +341,21 @@ impl Shell {
         wait: Wait,
         cx: &mut Context<Self>,
     ) {
+        if let Some(reply) = crate::device_pickers::fixture(command) {
+            // Answer a picker from the capture fixture, after this frame like a daemon reply.
+            cx.spawn(async move |shell, cx| {
+                shell.update(cx, |shell, cx| {
+                    let (data, error) = (
+                        Some(reply["data"].clone()),
+                        reply["error"].as_str().map(str::to_owned),
+                    );
+                    shell.device_reply(&wait, data, error, cx);
+                    shell.refresh_block_dialog(cx);
+                })
+            })
+            .detach();
+            return;
+        }
         let key = self.send(command, args, None, cx);
         self.pending.insert(key, Pending::Block(wait));
     }
@@ -671,7 +686,13 @@ impl Shell {
                 let location = json!({"kind": "Field", "strand_id": "", "index": [], "field_id": "Value", "path": []});
                 match name {
                     "controller" => return self.open_controllers(location, window, cx),
-                    "native_ui" => return self.open_native_ui(location, None, window, cx),
+                    "native_ui" => {
+                        let hint = Some(Hint {
+                            app: arg.to_owned(),
+                            ..Hint::default()
+                        });
+                        return self.open_native_ui(location, hint, window, cx);
+                    }
                     _ => BlockDialog::Usb(Usb::new(
                         UsbTarget::Slot(location),
                         &json!({"kind": "Text", "value": arg}),

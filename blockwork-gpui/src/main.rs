@@ -1248,7 +1248,7 @@ impl Shell {
     }
 
     /// Opens what `BLOCKWORK_GPUI_OPEN` names: `library`, `community`, `trace`,
-    /// `import:<path>`, `macro_settings:<tab>`, `onboarding`, `trainer[:<project>]`,
+    /// `import:<path>`, `macro_settings:<tab>`, `language`, `onboarding`, `trainer[:<project>]`,
     /// `trainer_dialog:<name>` or a macro menu action.
     fn startup(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action.split_once(':') {
@@ -1270,6 +1270,13 @@ impl Shell {
                 self.activity.trace = true;
             }
             Some(("import", path)) => self.request("import_macro", json!({"path": path}), cx),
+            _ if action == "language" => {
+                let selected = self.state_json["language"].as_str().unwrap_or_default();
+                let kind = dialogs::Kind::Language {
+                    selected: selected.to_owned(),
+                };
+                self.open_dialog(kind, window, cx)
+            }
             _ if block_dialogs::opens(action) => self.startup_block(action, window, cx),
             Some(("macro_settings", tab)) => {
                 let tab = tab.parse().unwrap_or(0);
@@ -1757,6 +1764,7 @@ impl Shell {
             div()
                 .w_full()
                 .text_size(px(12.0))
+                .line_height(px(block_dialogs::line(&kit, 12.0, 400) as f32))
                 .text_color(kit.c("textDim"))
                 .child(text)
         };
@@ -2098,6 +2106,7 @@ impl Shell {
             div()
                 .w_full()
                 .text_size(px(12.0))
+                .line_height(px(block_dialogs::line(&kit, 12.0, 400) as f32))
                 .text_color(kit.c("textDim"))
                 .child(text)
         };

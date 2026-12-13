@@ -1,0 +1,121 @@
+{
+  "list_game_controllers": {
+    "data": [
+      {
+        "profile": "030000005e040000130b000005050000:Xbox Wireless Controller",
+        "instance": 0,
+        "name": "Xbox Wireless Controller",
+        "buttons": {},
+        "axes": {}
+      },
+      {
+        "profile": "050000004c050000e60c000000810000:DualSense Wireless Controller",
+        "instance": 1,
+        "name": "DualSense Wireless Controller",
+        "buttons": {},
+        "axes": {}
+      },
+      {
+        "profile": "050000004c050000e60c000000810000:DualSense Wireless Controller",
+        "instance": 2,
+        "name": "DualSense Wireless Controller",
+        "buttons": {},
+        "axes": {}
+      }
+    ]
+  },
+  "list_usb_devices": {
+    "data": [
+      {
+        "id": "1-2/046d:c52b",
+        "name": "Logitech USB Receiver",
+        "maker": "Logitech",
+        "ids": "046d:c52b"
+      },
+      {
+        "id": "1-4/0781:5583",
+        "name": "SanDisk Ultra Fit",
+        "maker": "SanDisk",
+        "ids": "0781:5583"
+      },
+      {
+        "id": "3-1/1050:0407",
+        "name": "YubiKey OTP+FIDO+CCID",
+        "maker": "",
+        "ids": "1050:0407"
+      }
+    ]
+  },
+  "list_models": {
+    "data": [
+      {
+        "id": "mc-player-320-v1",
+        "about": "YOLOv8n fine-tuned on Minecraft players, 320 px input",
+        "installed": true,
+        "downloadable": true,
+        "megabytes": 12,
+        "capture_region": null
+      },
+      {
+        "id": "hytale-player-320-v1",
+        "about": "YOLOv8n fine-tuned on Hytale players, 320 px input",
+        "installed": false,
+        "downloadable": true,
+        "megabytes": 12,
+        "capture_region": null
+      },
+      {
+        "id": "my-detector",
+        "about": "Trained in Blockwork, 2 labels",
+        "installed": true,
+        "downloadable": false,
+        "megabytes": null,
+        "capture_region": "0,0,1280,720"
+      }
+    ]
+  },
+  "native_ui_applications": {
+    "data": [
+      "Calculator",
+      "Files",
+      "Text Editor"
+    ]
+  },
+  "native_ui_inspect": {
+    "data": [
+      {
+        "app": "Files",
+        "window": "Home - Files",
+        "name": "Back",
+        "role": "push button",
+        "id": "",
+        "enabled": true,
+        "selector": {},
+        "text": "{\"scope\":\"App\",\"app\":\"Files\",\"name\":\"Back\",\"role\":\"push button\"}",
+        "matches": 1
+      },
+      {
+        "app": "Files",
+        "window": "Home - Files",
+        "name": "Search",
+        "role": "toggle button",
+        "id": "",
+        "enabled": false,
+        "selector": {},
+        "text": "{\"scope\":\"App\",\"app\":\"Files\",\"name\":\"Search\",\"role\":\"toggle button\"}",
+        "matches": 1
+      },
+      {
+        "app": "Files",
+        "window": "Home - Files",
+        "name": "",
+        "role": "list item",
+        "id": "",
+        "enabled": true,
+        "selector": {},
+        "text": "{\"scope\":\"App\",\"app\":\"Files\",\"role\":\"list item\"}",
+        "matches": 12
+      }
+    ]
+  }
+}

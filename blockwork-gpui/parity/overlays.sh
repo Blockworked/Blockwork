@@ -44,6 +44,7 @@ sleep $settle
 spectacle --background --nonotify --activewindow --output "$out/gpui-recording-$phase-$scheme.png" > "$state/spectacle.log" 2>&1 || true
 kill \$app 2>/dev/null || true
 wait \$app 2>/dev/null || true
+"$here/stop_own.sh" "$state/r" "$(dirname "$gpui")/blockwork-daemon"
 SESSION
 chmod 700 "$state/session"
 (

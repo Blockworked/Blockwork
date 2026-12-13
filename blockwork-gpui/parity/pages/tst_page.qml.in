@@ -22,11 +22,35 @@ Item {
         property string installedAppsJson: JSON.stringify(scene.config.apps || [])
         property bool installedAppsLoading: false
         property string installedAppsError: ""
-        function callCommand(key, command, args) {}
+        // Pickers' daemon calls answer from the devices fixture, after this frame.
+        function callCommand(key, command, args) {
+            const reply = (scene.config.devices || {})[command];
+            if (!reply) return;
+            Qt.callLater(() => {
+                replyKey = key;
+                replyError = reply.error || "";
+                replyJson = JSON.stringify(reply.data === undefined ? null : reply.data);
+                replySerial++;
+            });
+        }
         function refreshInstalledApps() {}
         function previewValue(key, value) {}
     }
     Rectangle { anchors.fill: parent; color: Theme.window }
+    QtObject {
+        id: translations
+        function languageDetails() { return JSON.stringify(scene.config.languages || []); }
+    }
+    // Under the editor: only its language dialog shows.
+    SettingsPage {
+        id: settings
+        anchors.fill: parent
+        visible: scene.config.page === "language"
+        appState: scene.config.state
+        invoke: (command, args) => {}
+        appBridge: bridge
+        translator: translations
+    }
     EditorPage {
         id: page
         anchors.fill: parent
@@ -95,6 +119,26 @@ Item {
             case "signal_picker":
                 dialog = find(o => typeof o.openFor === "function" && o.createCommand === "create_signal");
                 dialog.openFor(null, "ready");
+                break;
+            case "language":
+                dialog = all(settings).find(o => o.objectName === "languageDialog");
+                dialog.open();
+                break;
+            case "controller":
+                dialog = find(o => o.objectName === "controllerPickerDialog");
+                dialog.openFor({ location: {} });
+                break;
+            case "usb":
+                dialog = find(o => o.objectName === "usbDeviceScreen");
+                dialog.openFor({ kind: "value", location: {}, value: { kind: "Text", value: scene.config.value } });
+                break;
+            case "model":
+                dialog = find(o => o.objectName === "detectionModelScreen");
+                dialog.openFor({ instruction: {} });
+                break;
+            case "native_ui":
+                dialog = find(o => o.objectName === "nativeUiPickerDialog");
+                dialog.openFor({ location: {} }, scene.config.value ? { app: scene.config.value, name: "" } : null);
                 break;
             case "set_value":
                 dialog = find(o => o.objectName === "variableValueDialog");

@@ -45,6 +45,15 @@ def apps():
     ]
 
 
+def languages():
+    """The language details the GPUI build compiled in, as the Qt translator gives them."""
+    found = sorted((root / "blockwork-gpui/target").glob("*/build/blockwork-client/*/out/languages.json"),
+                   key=lambda p: p.stat().st_mtime)
+    if not found:
+        sys.exit("no compiled languages.json: build blockwork-gpui first")
+    return json.loads(found[-1].read_text())
+
+
 def wire(instruction):
     """A stored instruction as the state sends it."""
     out = {"id": instruction["id"]}
@@ -94,7 +103,8 @@ def qt(page, scheme, out, width, height):
     page, _, value = page.partition(":")
     config = {"page": page, "value": value, "scheme": scheme, "out": str(out),
               "width": int(width), "height": int(height),
-              "state": state(scheme), "apps": apps()}
+              "state": state(scheme), "apps": apps(), "languages": languages(),
+              "devices": json.loads((here.parent / "fixtures/devices.json").read_text())}
     with tempfile.TemporaryDirectory(prefix="bwp-qt-") as temporary:
         test = (here / "tst_page.qml.in").read_text().replace("/*CONFIG*/", json.dumps(config))
         (Path(temporary) / "tst_page.qml").write_text(test)

@@ -6,7 +6,8 @@
 #   blockwork-gpui/parity/dialogs.sh <out-dir> <page> [dark|light]
 # Pages: schedule[:<cron>], app_selector, launch_options, signals,
 # rename_signal, variable, list, dict, rename_variable, globals,
-# signal_picker, set_value. Build blockwork-gpui and the daemon in debug
+# signal_picker, set_value, language, controller, usb, model, native_ui.
+# The pickers answer from parity/fixtures/devices.json. Build blockwork-gpui and the daemon in debug
 # first (PARITY_DAEMON names another daemon binary). Needs kwin_wayland,
 # spectacle, dbus-run-session, qmltestrunner and Python 3 with numpy and
 # Pillow. PARITY_MIN_SSIM (default 0.9) fails the run below that score.
@@ -48,16 +49,19 @@ case "$name" in
     rename_variable) open="rename_variable:score" ;;
     signal_picker) open="signal_picker:ready" ;;
     set_value) open="set_value:score" ;;
+    native_ui) open="native_ui:Files" ;;
+    usb) open="usb:0781:5583" ;;
     *) open="$page" ;;
 esac
 cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
-BLOCKWORK_GPUI_OPEN='$open' BLOCKWORK_GPUI_APPS="$state/apps.json" "$gpui" > "$state/app.log" 2>&1 &
+BLOCKWORK_GPUI_OPEN='$open' BLOCKWORK_GPUI_APPS="$state/apps.json" BLOCKWORK_GPUI_DEVICES="$here/fixtures/devices.json" "$gpui" > "$state/app.log" 2>&1 &
 app=\$!
 sleep $settle
 spectacle --background --nonotify --activewindow --output "$out/gpui-$name-$scheme.png" > "$state/spectacle.log" 2>&1 || true
 kill \$app 2>/dev/null || true
 wait \$app 2>/dev/null || true
+"$here/stop_own.sh" "$state/r" "$(dirname "$gpui")/blockwork-daemon"
 SESSION
 chmod 700 "$state/session"
 (
@@ -85,7 +89,7 @@ import sys
 from PIL import Image
 w, h = Image.open(sys.argv[1]).size
 print(w - 2 * int(sys.argv[2]), h - 2 * int(sys.argv[2]))' "$out/gpui-$name-$scheme.png" "${PARITY_SHADOW:-18}")
-python3 "$here/pages/pages.py" qt "$page" "$scheme" "$out/qt-$name-$scheme.png" "$width" "$height"
+python3 "$here/pages/pages.py" qt "$open" "$scheme" "$out/qt-$name-$scheme.png" "$width" "$height"
 metrics="$(python3 "$here/pages/pages.py" compare "$out/qt-$name-$scheme.png" "$out/gpui-$name-$scheme.png" "$out/$name-$scheme")"
 echo "$metrics"
 python3 - "$metrics" "${PARITY_MIN_SSIM:-0.9}" <<'PY'

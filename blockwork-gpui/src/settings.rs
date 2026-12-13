@@ -227,10 +227,34 @@ pub fn language_name(code: &str) -> String {
     name.to_owned()
 }
 
+/// A name's sort key: accented Latin letters sort with their base letter, as Qt's localeCompare puts Čeština under C.
+pub fn name_order(name: &str) -> (String, String) {
+    let base = |c: char| match c {
+        'à'..='å' | 'ā' | 'ă' | 'ą' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'ď' | 'đ' => 'd',
+        'è'..='ë' | 'ē' | 'ę' | 'ě' => 'e',
+        'ğ' => 'g',
+        'ì'..='ï' | 'ı' => 'i',
+        'ł' => 'l',
+        'ñ' | 'ń' | 'ň' => 'n',
+        'ò'..='ö' | 'ø' | 'ő' => 'o',
+        'ř' => 'r',
+        'ś' | 'ş' | 'š' | 'ș' => 's',
+        'ţ' | 'ť' | 'ț' => 't',
+        'ù'..='ü' | 'ů' | 'ű' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        c => c,
+    };
+    let lower = name.to_lowercase();
+    (lower.chars().map(base).collect(), lower)
+}
+
 /// "" (system default) then every catalog, sorted by name.
 pub fn language_choices() -> Vec<String> {
     let mut codes: Vec<String> = languages().into_iter().map(str::to_owned).collect();
-    codes.sort_by_key(|code| language_name(code).to_lowercase());
+    codes.sort_by_key(|code| name_order(&language_name(code)));
     codes.insert(0, String::new());
     codes
 }
@@ -1708,6 +1732,8 @@ mod tests {
     #[test]
     fn languages_list_every_catalog() {
         let choices = language_choices();
+        let at = |code: &str| choices.iter().position(|c| c == code).unwrap();
+        assert!(at("cs") < at("da"), "Čeština sorts under C");
         assert_eq!(choices[0], "");
         assert!(choices.iter().any(|c| c == "de"));
         assert!(choices.iter().skip(1).all(|c| language_name(c) != *c));

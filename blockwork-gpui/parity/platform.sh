@@ -93,7 +93,7 @@ $a11y
 $steps
 kill \$app 2>/dev/null || true
 wait \$app 2>/dev/null || true
-pkill -f "$daemon" 2>/dev/null || true
+"$here/stop_own.sh" "$state/r" "$daemon"
 SESSION
 chmod 700 "$state/session"
 (

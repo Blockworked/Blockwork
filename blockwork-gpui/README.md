@@ -46,20 +46,23 @@ pack's page), `window_designer` (the macro's first window block), `inspector`,
 `trace`, `import:<path>`, `macro_settings:<tab>`, `onboarding` (the welcome
 page), `trainer` or `trainer:<project folder>` (the detector trainer),
 `trainer_dialog:<name>` (the trainer with `new_project`, `train`,
-`model_test`, `rename_label` or `remove_training` open, once a project is)
-or a macro menu action such as `bundle`. The editor's block and data dialogs open with
+`model_test`, `rename_label` or `remove_training` open, once a project is),
+`language` (Settings' language dialog) or a macro menu action such as `bundle`. The editor's block and data dialogs open with
 `schedule[:<cron>]`, `app_selector`, `launch_options`, `signals`,
 `rename_signal:<name>`, `variable`, `list`, `dict`, `rename_variable:<name>`,
 `globals`, `signal_picker[:<name>]` or `set_value:<variable>`; the
-device pickers with `controller`, `usb[:<pattern>]`, `model` and `native_ui`
-(the controller, USB and element ones write nowhere). `time[:<text>]` and
+device pickers with `controller`, `usb[:<pattern>]`, `model` and
+`native_ui[:<app>]` (the controller, USB and element ones write nowhere; the
+element list searches `<app>` once it is listed). `time[:<text>]` and
 `date_time[:<text>]` show a slot's time popup (it writes nowhere).
 `recording:countdown` and `recording:active` preview the recording overlay,
 and `pick:image`, `pick:region`, `pick:window` or `pick:element` start a
 screen pick for the macro's first matching block. Only use the picks in a
 headless session: they cover every screen with an always-on-top window.
 `BLOCKWORK_GPUI_APPS` names a JSON app list the app selector shows instead
-of the installed apps. `BLOCKWORK_GPUI_TRACE` names a completed
+of the installed apps, and `BLOCKWORK_GPUI_DEVICES` a JSON object of canned
+picker replies (`{"list_usb_devices": {"data": [...]}}`, or `{"error": ...}`)
+answered instead of the daemon's. `BLOCKWORK_GPUI_TRACE` names a completed
 run trace (`{documentId, failures}`) for the activity panel's Run trace tab.
 
 For a smoke run that leaves your macros and settings alone, point `HOME` and
@@ -91,7 +94,12 @@ macro listings, so captures don't depend on the network.
 over `parity/pages/macro.json` in this shell, and the same dialog in Qt
 through blockwork-qt's QML test runner (offscreen, with Plasma's default
 font settings), then compares the dialog's box. `<page>` takes the same
-names as `BLOCKWORK_GPUI_OPEN`. `PARITY_DAEMON` names the daemon binary.
+names as `BLOCKWORK_GPUI_OPEN`, plus `language`, `controller`, `usb`, `model`
+and `native_ui`; the pickers answer from `parity/fixtures/devices.json` in
+both apps, and the Qt language list gets the language details the GPUI build
+compiled in. `PARITY_DAEMON` names the daemon binary. The scripts stop only
+the processes they started, by PID (`parity/stop_own.sh` for a daemon an app
+started under the run's own runtime folder).
 
 `parity/trainer.sh <out-dir> [dark|light] [scene...]` does the same for the
 welcome page and the detector trainer. Scenes are `onboarding`,

@@ -45,7 +45,10 @@ These follow the Blockworked design language and are kept:
 - The detector trainer's progress bar sweeps while it can't tell how far
   along training is, and installing the KWin plugin shows a bar too.
 - The language list separates its rows with hairlines instead of stripes,
-  and outlines itself in blue while it has the keyboard. A macro form's
+  and outlines itself in blue while it has the keyboard. It names English
+  and Spanish plainly ("English", "Español") where the regular app says
+  "American English" and "Español de España", so those rows sort
+  differently. A macro form's
   progress bar eases to a new value.
 - The time and date picker floats with a soft shadow.
 - The USB device picker is wide enough for its device list, and the

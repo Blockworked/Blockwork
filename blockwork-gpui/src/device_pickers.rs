@@ -201,6 +201,14 @@ pub fn set_detector(
     )
 }
 
+/// A canned reply for a picker's daemon call, for captures:
+/// `BLOCKWORK_GPUI_DEVICES` names a JSON object of `{command: {data} or {error}}`.
+pub fn fixture(command: &str) -> Option<Value> {
+    let path = std::env::var_os("BLOCKWORK_GPUI_DEVICES")?;
+    let all: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    all.get(command).cloned()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NativeUi {
     pub location: Value,
@@ -342,7 +350,8 @@ pub fn content_height(d: &BlockDialog, kit: &Kit, locale: &str, width: f64, wh: 
             if !u.devices.is_empty() {
                 parts.push(usb_list_height(u.devices.len()));
             }
-            parts.extend([BUTTON, l12, FIELD]);
+            // The custom row is as tall as its Use button.
+            parts.extend([BUTTON, l12, BUTTON]);
             sum(&parts, 10.0)
         }
         BlockDialog::Model(m) => {
@@ -360,7 +369,8 @@ pub fn content_height(d: &BlockDialog, kit: &Kit, locale: &str, width: f64, wh: 
             if !m.error.is_empty() {
                 parts.push(wrapped_height(kit, &m.error, 12.0, width));
             }
-            parts.extend([BUTTON, l12, FIELD]);
+            // The custom row is as tall as its Use button.
+            parts.extend([BUTTON, l12, BUTTON]);
             sum(&parts, 10.0)
         }
         _ => 0.0,
@@ -912,11 +922,13 @@ impl Shell {
                 card(&kit, "border")
                     .h(px(76.0))
                     .child(
+                        // Qt's ColumnLayout default spacing.
                         div()
                             .flex_1()
                             .min_w_0()
                             .flex()
                             .flex_col()
+                            .gap(px(5.0))
                             .child(elided(&kit, s(&row["name"]).to_owned(), 13.0, 700, "text"))
                             .child(elided(&kit, detail, 13.0, 400, tone)),
                     )
@@ -1350,7 +1362,8 @@ fn card(kit: &Kit, border: &str) -> gpui::Div {
         .bg(kit.c("panelRaised"))
         .border_1()
         .border_color(kit.c(border))
-        .p(px(10.0))
+        // Qt's 10 px margin counts from the outer edge, border included.
+        .p(px(9.0))
         .flex()
         .items_center()
         .gap(px(10.0))

@@ -89,7 +89,7 @@ pub fn languages(locale: &str, query: &str) -> Vec<Language> {
             id: d.id,
         })
         .collect();
-    rows.sort_by_key(|r| r.text.to_lowercase());
+    rows.sort_by_key(|r| crate::settings::name_order(&r.text));
     let q = query.trim().to_lowercase();
     rows.retain(|r| r.text.to_lowercase().contains(&q) || r.id.to_lowercase().contains(&q));
     rows.insert(

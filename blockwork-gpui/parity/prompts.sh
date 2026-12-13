@@ -58,13 +58,17 @@ shoot() {
     cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
 # Keeps stdin open like the daemon does, so live forms keep listening.
-(cat "$state/request"; sleep 600) | "$app" --prompt > "$out/$name.out" 2> "$state/app.log" &
+mkfifo "$state/in"
+(cat "$state/request"; exec sleep 600) > "$state/in" &
+feeder=\$!
+"$app" --prompt < "$state/in" > "$out/$name.out" 2> "$state/app.log" &
+prompt=\$!
 sleep $settle
 $([[ -n ${PROMPT_SHOT_AFTER:-} ]] && echo "$driver")
 spectacle --background --nonotify --fullscreen --output "$out/$name-full.png" > "$state/spectacle.log" 2>&1 || true
 $([[ -z ${PROMPT_SHOT_AFTER:-} ]] && echo "$driver")
 sleep 0.5
-pkill -f -- "$app --prompt" 2>/dev/null || true
+kill \$prompt \$feeder 2>/dev/null || true
 SESSION
     chmod 700 "$state/session"
     (
