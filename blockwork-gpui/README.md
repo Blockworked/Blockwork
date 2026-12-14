@@ -83,14 +83,22 @@ another fixture, `PARITY_SETTLE` the seconds to wait before capture, and
 ## Page parity
 
 `parity/pages.sh <page> <out-dir> [dark|light]` does the same for a G7 page.
-It covers `block_library`, `block_library_pack`, `community`,
-`community_preview`, `community_review`, `community_import`,
+It covers `block_library`, `block_library_pack`, `block_library_lifecycle`,
+`community`, `community_preview`, `community_review`, `community_import`,
 `window_designer`, `window_designer_apply` and `inspector`. The Qt app is
 driven to the page with KWin's fake input (`parity/fake-input`, build it with
 `cargo build` there), only inside the headless session; the GPUI shell opens it
 with `BLOCKWORK_GPUI_OPEN`. Both talk to `parity/mock_site.py`, which serves
 block pack fixtures and downloadable Community macro fixtures over loopback.
 The import and designer apply scenes also check the macros each app saves.
+
+`block_library_lifecycle` installs Text helpers, updates its first description,
+removes the pack and reopens the macro. Each stage starts a fresh daemon
+with the previous saved macro and checks the definitions, version and checksum
+on disk. The output includes confirmation screenshots and the saved JSON.
+Set `PARITY_BIN_DIR` to a directory containing private copies of both apps
+and the daemon, and `PARITY_FAKE_INPUT` to the input driver executable.
+The page runner uses `private-input.sh` to restrict device access.
 
 `parity/dialogs.sh <out-dir> <page> [dark|light]` opens one of the block or data dialogs
 over `parity/pages/macro.json` in this shell, and the same dialog in Qt

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A local stand-in for the Community site, so page captures don't depend on
 the network: the block library index and packs from blockwork-model's
-fixtures, pack pages, and the macro catalog. Usage: mock_site.py <port-file>
+fixtures, pack pages, and the macro catalog. Usage: mock_site.py <port-file> [pack-stage]
 (writes the port it listens on, then serves until killed)."""
 import copy
 import hashlib
@@ -18,6 +18,10 @@ DAY = 86400000
 NOW = 1796000000000
 
 index = json.loads((FIXTURES / "index.json").read_text())
+text_pack = None
+if len(sys.argv) > 2:
+    from pack_lifecycle import release
+    index, text_pack = release(sys.argv[2])
 facts = {
     "mouse-helpers": {"capabilities": ["input"], "updated": NOW - 3 * DAY, "created": NOW - 90 * DAY, "comments": 2},
     "text-helpers": {"updated": NOW - 10 * DAY, "created": NOW - 60 * DAY},
@@ -101,6 +105,8 @@ class Site(BaseHTTPRequestHandler):
         parts = [p for p in path.split("/") if p]
         if path == "/index.json":
             return self.send(200, index)
+        if text_pack is not None and path == "/packs/text-helpers.json":
+            return self.send(200, text_pack)
         if parts[:1] == ["packs"] and len(parts) == 2:
             return self.send(200, (FIXTURES / "packs" / parts[1]).read_bytes())
         if parts[:3] == ["api", "v1", "packs"] and len(parts) == 4:

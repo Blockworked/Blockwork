@@ -4,7 +4,7 @@
 # KWin, against a local stand-in for the Community site, and compares the two
 # captures with blockstitch's compare.py. Usage:
 #   blockwork-gpui/parity/pages.sh <page> <out-dir> [dark|light]
-# Pages: block_library, block_library_pack, community, community_preview,
+# Pages: block_library, block_library_pack, block_library_lifecycle, community, community_preview,
 # community_review, community_import, window_designer, window_designer_apply,
 # inspector.
 # Build as for editor.sh, plus `cargo build` in parity/fake-input.
@@ -20,12 +20,14 @@ compare="${PARITY_COMPARE:-$root/../blockstitch/tests/parity/compare.py}"
 fixture="$root/blockwork-model/tests/fixtures/editor-baseline/macro.json"
 open="$name"
 gpui_steps=()
+stage=""
+confirm=()
 # Clicks in screen pixels: the 1600 x 1100 screen centres the Qt window.
 case "$name" in
-    block_library|block_library_pack)
+    block_library|block_library_pack|block_library_lifecycle)
         open=block_library
         steps=(click 207 655 wait 400 click 412 234 wait 1500)
-        if [[ $name == block_library_pack ]]; then
+        if [[ $name != block_library ]]; then
             gpui_steps=(click 375 362 wait 1000)
             steps+=("${gpui_steps[@]}")
         fi ;;
@@ -56,10 +58,11 @@ case "$name" in
     *) echo "unknown page $name" >&2; exit 2 ;;
 esac
 fixture_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture")"
-qt="$root/target/debug/blockwork"
-gpui="$root/target/debug/blockwork-gpui"
-daemon="$root/target/debug/blockwork-daemon"
-fake="$here/fake-input/target/debug/fake-input"
+bin_dir="${PARITY_BIN_DIR:-$root/target/debug}"
+qt="$bin_dir/blockwork"
+gpui="$bin_dir/blockwork-gpui"
+daemon="$bin_dir/blockwork-daemon"
+fake="${PARITY_FAKE_INPUT:-$here/fake-input/target/debug/fake-input}"
 for bin in "$qt" "$gpui" "$daemon" "$fake"; do
     [[ -x $bin ]] || { echo "missing $bin: build it first" >&2; exit 1; }
 done
@@ -82,14 +85,19 @@ shoot() {
     mkdir -p "$state/config/Blockwork/macros" "$state/data" "$state/cache" "$state/home"
     mkdir -m 700 "$state/r"
     local macro="$state/config/Blockwork/macros/$fixture_id.json"
-    cp "$fixture" "$macro"
+    cp "$source_macro" "$macro"
     printf '{"onboarding_done":true,"selected_macro_id":"%s","color_scheme":"%s","animation_speed":0,"palette_layout":"rail","language":"en"}\n' \
         "$fixture_id" "$scheme" > "$state/config/Blockwork/settings.json"
-    python3 "$here/mock_site.py" "$state/port" & mock=$!
+    python3 -B "$here/mock_site.py" "$state/port" ${stage:+"$stage"} & mock=$!
     for _ in $(seq 50); do [[ -s $state/port ]] && break; sleep 0.1; done
     local driver=true
     if (( $# )); then
         printf -v driver '%q ' "$fake" "$@"
+    fi
+    local review=""
+    if (( ${#confirm[@]} )); then
+        printf -v review 'spectacle --background --nonotify --activewindow --output %q\n%q ' "$state/review.png" "$fake"
+        review+="${confirm[*]} move 1590 1090"
     fi
     cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
@@ -104,6 +112,7 @@ stop() {
 trap stop EXIT
 sleep $settle
 $driver > "$state/fake.log" 2>&1
+$review
 sleep 1
 spectacle --background --nonotify --activewindow --output "$state/capture.png" > "$state/spectacle.log" 2>&1
 SESSION
@@ -117,7 +126,7 @@ SESSION
         export QT_QPA_PLATFORM=wayland LANG=en_US.UTF-8
         export BLOCKWORK_COMMUNITY_URL="http://127.0.0.1:$(cat "$state/port")" BLOCKWORK_GPUI_OPEN="$open"
         unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET
-        dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
+        bash "$here/private-input.sh" dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
             --no-kactivities --width 1600 --height 1100 --exit-with-session "$state/session" \
             > "$state/kwin.log" 2>&1 || true
     )
@@ -131,7 +140,13 @@ SESSION
     fi
     mv "$state/capture.png" "$out/$capture.png"
     local saved=0
-    if [[ $name == window_designer_apply ]]; then
+    if [[ $name == block_library_lifecycle ]]; then
+        if (( ${#confirm[@]} )); then
+            mv "$state/review.png" "$out/$capture-review.png"
+        fi
+        cp "$macro" "$out/$capture.json"
+        python3 "$here/pack_lifecycle.py" "$stage" "$out/$capture.json" "$source_macro" || saved=$?
+    elif [[ $name == window_designer_apply ]]; then
         python3 - "$macro" <<'PY' || saved=$?
 import json, sys
 with open(sys.argv[1]) as source:
@@ -165,13 +180,46 @@ if [[ $name != inspector ]]; then
     gpui_steps+=(move 1590 1090)
     steps+=(move 1590 1090)
 fi
-shoot "$name-qt-$scheme" "$qt" "${steps[@]}"
-shoot "$name-gpui-$scheme" "$gpui" "${gpui_steps[@]}"
-metrics="$(python3 "$compare" "$out/$name-qt-$scheme.png" "$out/$name-gpui-$scheme.png" "$out/$name-$scheme")"
-echo "$metrics"
-python3 - "$metrics" "${PARITY_MIN_SSIM:-0.9}" <<'PY'
+
+compare_pair() {
+    local metrics
+    metrics="$(python3 "$compare" "$out/$1-qt-$scheme.png" "$out/$1-gpui-$scheme.png" "$out/$1-$scheme")"
+    echo "$metrics"
+    python3 - "$metrics" "${PARITY_MIN_SSIM:-0.9}" <<'PY'
 import json, sys
 m = json.loads(sys.argv[1])
 if m["ssim"] < float(sys.argv[2]):
     sys.exit(f"SSIM {m['ssim']} is under {sys.argv[2]}: see the side-by-side image")
 PY
+}
+
+source_macro="$fixture"
+if [[ $name == block_library_lifecycle ]]; then
+    # Each fresh daemon loads only its own frontend's last saved macro.
+    for stage in install update remove reopen; do
+        case "$stage" in
+            install) action=(click 1160 232 wait 900); confirm=(click 890 638) ;;
+            update) action=(click 992 232 wait 900); confirm=(click 890 650) ;;
+            remove) action=(click 1185 232 wait 900); confirm=(click 884 622) ;;
+            reopen) action=(); confirm=() ;;
+        esac
+        for ui in qt gpui; do
+            source_macro="$fixture"
+            if [[ $stage != install ]]; then
+                source_macro="$out/$name-$previous-$ui-$scheme.json"
+            fi
+            if [[ $ui == qt ]]; then
+                drive=("${steps[@]}")
+            else
+                drive=("${gpui_steps[@]}")
+            fi
+            shoot "$name-$stage-$ui-$scheme" "${!ui}" "${drive[@]}" "${action[@]}" move 1590 1090
+        done
+        compare_pair "$name-$stage"
+        previous="$stage"
+    done
+else
+    shoot "$name-qt-$scheme" "$qt" "${steps[@]}"
+    shoot "$name-gpui-$scheme" "$gpui" "${gpui_steps[@]}"
+    compare_pair "$name"
+fi

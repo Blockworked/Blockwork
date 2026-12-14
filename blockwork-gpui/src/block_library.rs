@@ -1164,13 +1164,13 @@ impl Shell {
             ),
             Page::RemovePack { name, .. } => (
                 t("Remove %1?").replace("%1", name),
-                464.0,
+                444.0,
                 54.0,
                 vec![(t("Remove pack"), true), (app("Cancel"), false)],
             ),
             Page::PackReview { details } => (
                 self.review_title(),
-                514.0,
+                444.0,
                 self.review_height(*details)
                     .min(wh - 32.0 - 58.0 - 4.0 - 6.0 - 64.0),
                 vec![(t("Add blocks"), true), (app("Cancel"), false)],
