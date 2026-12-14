@@ -18,20 +18,22 @@ pub(super) fn capture() -> Result<Shot, String> {
         return x11::capture();
     }
     let image = wayland_capture()?;
-    // Wayland captures are in physical pixels; screen coordinates are logical.
-    let (origin, scale) = match wayland_display::logical_desktop_bounds() {
-        Some(b) if b.width > 0 => (
-            (b.x as f64, b.y as f64),
-            image.width as f64 / b.width as f64,
-        ),
-        _ => ((0.0, 0.0), 1.0),
+    let (origin, width) = match wayland_display::logical_desktop_bounds() {
+        Some(b) if b.width > 0 => ((b.x as f64, b.y as f64), b.width as u32),
+        _ => ((0.0, 0.0), image.width),
     };
-    Ok(Shot {
+    Ok(compositor_shot(image, origin, width))
+}
+
+/// Compositor images are in physical pixels. Use the coordinate space of
+/// the client that selected the rectangle, which can differ under Xwayland.
+fn compositor_shot(image: Image, origin: (f64, f64), desktop_width: u32) -> Shot {
+    Shot {
+        scale: image.width as f64 / desktop_width.max(1) as f64,
         image,
         origin,
-        scale,
         captured: std::time::Instant::now(),
-    })
+    }
 }
 
 /// Set when `grim` has failed, so captures go straight to the portal for a
@@ -459,6 +461,8 @@ mod portal {
 mod x11 {
     use super::*;
     use x11rb::connection::Connection;
+    use x11rb::errors::ReplyError;
+    use x11rb::protocol::ErrorKind;
     use x11rb::protocol::randr::ConnectionExt as _;
     use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat};
 
@@ -467,11 +471,31 @@ mod x11 {
             x11rb::connect(None).map_err(|e| format!("couldn't connect to the X server: {e}"))?;
         let root = &conn.setup().roots[screen];
         let (width, height) = (root.width_in_pixels, root.height_in_pixels);
-        let reply = conn
+        let reply = match conn
             .get_image(ImageFormat::Z_PIXMAP, root.root, 0, 0, width, height, !0)
             .map_err(|e| e.to_string())?
             .reply()
-            .map_err(|e| format!("couldn't capture the screen: {e}"))?;
+        {
+            Ok(reply) => reply,
+            // Rootless Xwayland can reject GetImage on the root with BadMatch.
+            // The daemon may have only DISPLAY, so check the X server itself
+            // before asking the compositor for the desktop.
+            Err(ReplyError::X11Error(e))
+                if e.error_kind == ErrorKind::Match
+                    && conn
+                        .query_extension(b"XWAYLAND")
+                        .ok()
+                        .and_then(|cookie| cookie.reply().ok())
+                        .is_some_and(|ext| ext.present) =>
+            {
+                return Ok(compositor_shot(
+                    wayland_capture()?,
+                    (0.0, 0.0),
+                    width.into(),
+                ));
+            }
+            Err(e) => return Err(format!("couldn't capture the screen: {e}")),
+        };
         if reply.data.len() < width as usize * height as usize * 4 {
             return Err(format!("unsupported X11 screen depth {}", reply.depth));
         }
@@ -593,6 +617,14 @@ fn run(program: &str, args: &[&str]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xwayland_selection_uses_root_coordinates_for_compositor_pixels() {
+        let shot = compositor_shot(Image::new(300, 150), (0.0, 0.0), 200);
+        assert_eq!(shot.to_image(20.0, 10.0), (30, 15));
+        let region = shot.region(20.0, 10.0, 60.0, 50.0).unwrap();
+        assert_eq!((region.width, region.height), (90, 75));
+    }
 
     #[test]
     fn parses_binary_ppm() {

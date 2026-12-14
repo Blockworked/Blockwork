@@ -10,7 +10,7 @@ backend inside KWin.
 
 | Surface | KDE Wayland | Xwayland |
 | --- | --- | --- |
-| Screen picker | Captured and saved a 60 × 50 image at 100%. Selected a region on the 150% secondary output beside a 100% primary and saved `1440,210,80,70`. | Saved a 60 × 50 image with GPUI on X11 and the daemon on Wayland. A run with both on X11 displayed the selection overlay and closed it after accepting, but produced no saved image. |
+| Screen picker | Captured and saved a 60 × 50 image at 100%. Selected a region on the 150% secondary output beside a 100% primary and saved `1440,210,80,70`. | Saved a 60 × 50 image with GPUI on X11 and the daemon on Wayland. With GPUI, daemon and target all on X11, three runs saved a 160 × 50 PNG matching the selected pixels exactly (Enter twice and Use selection once). |
 | Window picker | Selected the private target and saved its title, `Private picker target`. | Saved the same title with both the GPUI editor and the target on Xwayland. |
 | Element picker | Saved `app=python3; name=Private test button; role=label` from a GTK4 target. The GTK3 target opened the search fallback. | Saved the same GTK4 selector with GPUI, the target and daemon using X11. |
 | Recording overlay | The daemon entered countdown and active states. The Stop recording button returned the editor to idle. Raw device recording was outside this isolated run. | AT-SPI's Record action entered countdown and the recording card appeared when the daemon went active. |
@@ -18,6 +18,13 @@ backend inside KWin.
 | Tooltip | The target button received the click under the centered tooltip. The tooltip expired and exited successfully. | The original X11 tooltip intercepted the click. With the empty X11 input shape, the target received clicks through the tooltip and beside it. |
 | Keyboard and scale | At 125%, German physical keys appended `zü` to `report`. At 150%, French circumflex, E and É keys returned `reporteé` in GPUI and `reportêé` in Qt. IME preedit still needs coverage. | Non-US layout and mixed DPI pending. |
 | Accessibility | AT-SPI exposed canvas slots and headings. It opened Settings, selected `Games` from a choice prompt and selected `Paste as plain text` from a menu prompt. Screen-reader speech, slider actions and canvas move announcements still need an end-to-end check. | AT-SPI exposed shell controls and activated Record. Screen-reader speech remains pending. |
+
+The screen picker retest used builds based on `f127059` with the Xwayland
+capture and overlay fixes. The original daemon got `BadMatch` reading the
+Xwayland root. The retest used KWin at 100% with screenshot permission
+enabled, verified the overlay at (0, 0) and editor focus after acceptance,
+then decoded the saved FindImage PNG and compared it with the same crop
+from a pre-picker screenshot. Native Wayland also saved a 160 × 50 PNG.
 
 GNOME Shell and a standalone Xorg server were unavailable. The GNOME
 fullscreen overlay fallback needs a compositor run, including individual

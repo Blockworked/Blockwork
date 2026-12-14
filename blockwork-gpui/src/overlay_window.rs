@@ -353,9 +353,7 @@ fn focus_later<V: 'static>(cx: &mut AsyncApp, handle: WindowHandle<V>) {
                 .timer(Duration::from_millis(wait))
                 .await;
             let done = handle.update(cx, |_, window, _| {
-                let active = window.is_window_active();
-                x11::focus(window);
-                active
+                x11::focus(window) && window.is_window_active()
             });
             if done.unwrap_or(true) {
                 break;
@@ -462,17 +460,23 @@ mod x11 {
             .unwrap_or_default()
     }
 
-    pub fn focus(window: &Window) {
+    pub fn focus(window: &Window) -> bool {
         let Some(id) = id(window) else {
-            return;
+            return false;
         };
         let Ok((conn, _)) = x11rb::connect(None) else {
-            return;
+            return false;
         };
-        // GPUI nudges windows opened at 0,0 two pixels right; the overlay covers the root.
-        let _ = conn.configure_window(id, &ConfigureWindowAux::new().x(0).y(0));
-        let _ = conn.set_input_focus(InputFocus::PARENT, id, x11rb::CURRENT_TIME);
-        let _ = conn.flush();
+        // GPUI nudges windows opened at 0,0 two pixels right. Wait for the
+        // server to process both requests before dropping this connection,
+        // or the overlay can keep that offset and miss keyboard input.
+        let Ok(moved) = conn.configure_window(id, &ConfigureWindowAux::new().x(0).y(0)) else {
+            return false;
+        };
+        let Ok(focused) = conn.set_input_focus(InputFocus::PARENT, id, x11rb::CURRENT_TIME) else {
+            return false;
+        };
+        focused.check().is_ok() && moved.check().is_ok()
     }
 
     pub fn ignore_pointer(window: &Window) {
@@ -497,7 +501,9 @@ mod x11 {
     pub fn monitors() -> Vec<Rect> {
         vec![]
     }
-    pub fn focus(_: &gpui::Window) {}
+    pub fn focus(_: &gpui::Window) -> bool {
+        true
+    }
     pub fn activate(_: &gpui::Window) {}
     pub fn ignore_pointer(_: &gpui::Window) {}
 }
