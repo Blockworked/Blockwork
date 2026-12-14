@@ -15,7 +15,7 @@ dependencies = [
 [[package]]
 name = "accesskit_atspi_common"
 version = "0.19.1"
-source = "git+https://github.com/Blockworked/blockstitch?rev=7c4b59a7ff9c042f597122212248aed46982cd90#7c4b59a7ff9c042f597122212248aed46982cd90"
+source = "git+https://github.com/Blockworked/blockstitch?rev=bde68aeb72fd7302ddffd271c5b5189aeaf63e12#bde68aeb72fd7302ddffd271c5b5189aeaf63e12"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -925,7 +925,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-core"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=7c4b59a7ff9c042f597122212248aed46982cd90#7c4b59a7ff9c042f597122212248aed46982cd90"
+source = "git+https://github.com/Blockworked/blockstitch?rev=bde68aeb72fd7302ddffd271c5b5189aeaf63e12#bde68aeb72fd7302ddffd271c5b5189aeaf63e12"
 dependencies = [
  "chrono",
  "rand 0.10.3",
@@ -947,11 +947,11 @@ dependencies = [
 [[package]]
 name = "blockstitch-gpui"
 version = "0.0.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=7c4b59a7ff9c042f597122212248aed46982cd90#7c4b59a7ff9c042f597122212248aed46982cd90"
+source = "git+https://github.com/Blockworked/blockstitch?rev=bde68aeb72fd7302ddffd271c5b5189aeaf63e12#bde68aeb72fd7302ddffd271c5b5189aeaf63e12"
 dependencies = [
  "accesskit",
  "anyhow",
- "blockstitch-core 0.1.0 (git+https://github.com/Blockworked/blockstitch?rev=7c4b59a7ff9c042f597122212248aed46982cd90)",
+ "blockstitch-core 0.1.0 (git+https://github.com/Blockworked/blockstitch?rev=bde68aeb72fd7302ddffd271c5b5189aeaf63e12)",
  "blockstitch-view",
  "gpui",
  "gpui_platform",
@@ -974,7 +974,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-view"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=7c4b59a7ff9c042f597122212248aed46982cd90#7c4b59a7ff9c042f597122212248aed46982cd90"
+source = "git+https://github.com/Blockworked/blockstitch?rev=bde68aeb72fd7302ddffd271c5b5189aeaf63e12#bde68aeb72fd7302ddffd271c5b5189aeaf63e12"
 dependencies = [
  "serde",
  "serde_json",
@@ -1122,7 +1122,7 @@ version = "0.6.5"
 dependencies = [
  "anyhow",
  "async-channel",
- "blockstitch-core 0.1.0 (git+https://github.com/Blockworked/blockstitch?rev=7c4b59a7ff9c042f597122212248aed46982cd90)",
+ "blockstitch-core 0.1.0 (git+https://github.com/Blockworked/blockstitch?rev=bde68aeb72fd7302ddffd271c5b5189aeaf63e12)",
  "blockstitch-gpui",
  "blockstitch-view",
  "blockwork-client",

@@ -88,10 +88,61 @@ impl Motion {
     }
 }
 
+/// Reveal the fixed-width palette under a clip, leaving the canvas stationary.
+#[derive(Default)]
+pub struct Sidebar {
+    pub collapsed: bool,
+    transition: Option<(Instant, f64, f64)>,
+}
+
+impl Sidebar {
+    pub fn toggle(&mut self, scale: f64, now: Instant) {
+        use blockstitch_view::tokens::motion;
+        let from = self.fraction(now);
+        self.collapsed = !self.collapsed;
+        let duration = motion::dur(motion::NORMAL, scale);
+        self.transition = (duration > 0.0 && duration.is_finite()).then_some((now, from, duration));
+    }
+
+    pub fn fraction(&mut self, now: Instant) -> f64 {
+        let target = if self.collapsed { 0.0 } else { 1.0 };
+        if let Some((start, from, duration)) = self.transition {
+            let t = now.duration_since(start).as_secs_f64() * 1000.0 / duration;
+            if t < 1.0 {
+                return from + (target - from) * out_cubic(t);
+            }
+            self.transition = None;
+        }
+        target
+    }
+
+    pub fn moving(&self) -> bool {
+        self.transition.is_some()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn sidebar_reverses_without_jumping_and_respects_instant() {
+        let mut sidebar = Sidebar::default();
+        let now = Instant::now();
+        assert_eq!(sidebar.fraction(now), 1.0);
+        sidebar.toggle(1.0, now);
+        let half = now + Duration::from_millis(85);
+        assert_eq!(sidebar.fraction(half), 0.125);
+        sidebar.toggle(1.0, half);
+        assert_eq!(sidebar.fraction(half), 0.125);
+        let end = half + Duration::from_millis(170);
+        assert_eq!(sidebar.fraction(end), 1.0);
+        assert!(!sidebar.moving());
+        sidebar.toggle(0.0, end);
+        assert_eq!(sidebar.fraction(end), 0.0);
+        assert!(!sidebar.moving());
+    }
 
     #[test]
     fn startup_then_page_changes_follow_qt_timing() {

@@ -1033,6 +1033,58 @@ mod tests {
     }
 
     #[test]
+    fn browser_blocks_layout_in_the_all_palette() {
+        use blockstitch_view::{
+            layout::{Context, Kind},
+            measure::TextMeasure,
+        };
+        struct Fixed;
+        impl TextMeasure for Fixed {
+            fn text(&self, text: &str, size: f64, weight: u16) -> (f64, f64) {
+                (self.advance(text, size, weight), 16.0)
+            }
+            fn advance(&self, text: &str, _: f64, _: u16) -> f64 {
+                text.chars().count() as f64 * 7.0
+            }
+            fn input(&self, text: &str, size: f64, weight: u16) -> f64 {
+                self.advance(text, size, weight)
+            }
+            fn edit(&self, text: &str, size: f64, weight: u16) -> (f64, f64) {
+                (self.advance(text, size, weight), 1.0)
+            }
+            fn line_height(&self, _: f64, _: u16) -> f64 {
+                16.0
+            }
+        }
+        let registry = registry("en", &[], &[], Rc::default());
+        let state = json!({"browser":{"unlocked":true}});
+        let config = palette_config(&registry, &json!({}), &state, &LABELS);
+        let layout = Context {
+            registry: &registry,
+            measure: &Fixed,
+            variables: &[],
+            lists: &[],
+            dicts: &[],
+            definitions: &[],
+            origin: Default::default(),
+            look: None,
+            trail: Default::default(),
+        };
+        let mut code_box = false;
+        for name in config.sections.iter().flat_map(|s| &s.items) {
+            let node = layout
+                .block(&config.prefabs[name])
+                .unwrap_or_else(|error| panic!("palette entry {name}: {error:?}"));
+            if name == "BrowserScript" {
+                node.walk(0.0, 0.0, &mut |child, _, _| {
+                    code_box |= matches!(&child.kind, Kind::BoxLeaf { text, monospace: true, .. } if text == "document.title");
+                });
+            }
+        }
+        assert!(code_box, "missing BrowserScript code field");
+    }
+
+    #[test]
     fn rows_follow_their_instruction() {
         use blockstitch_view::rows::Piece;
         let registry = registry("en", &[], &[], Rc::default());

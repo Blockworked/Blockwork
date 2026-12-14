@@ -178,8 +178,7 @@ struct Shell {
     running: Vec<String>,
     /// The runner's canvas marks by macro id, from the daemon's trace.
     marks: Value,
-    /// EditorPage.qml's `sidebarCollapsed`: the palette is hidden.
-    sidebar_collapsed: bool,
+    sidebar: page_motion::Sidebar,
     library: Option<library::Ui>,
     /// The library button's "Macro library" tooltip.
     library_tip: blockstitch_gpui::tooltip::Tip,
@@ -213,17 +212,6 @@ struct Shell {
 
 fn make_kit(cx: &App, dark: bool) -> Rc<Kit> {
     let mut kit = Kit::new(cx, dark, None, vec![]);
-    let text = cx.text_system();
-    let size = px(13.0);
-    let font = text.resolve_font(&blockstitch_gpui::label::mono_font(400));
-    let ascent = text.ascent(font, size);
-    kit.fonts.push(blockstitch_view::paint::FontMetrics {
-        size: f64::from(size),
-        weight: 400,
-        ascent: f64::from(ascent),
-        height: f64::from(ascent + text.descent(font, size)),
-        mono: true,
-    });
     kit.icons.add(frame::blockwork_icons());
     Rc::new(kit)
 }
@@ -323,7 +311,7 @@ impl Shell {
             condition_state: Rc::default(),
             running: vec![],
             marks: Value::Null,
-            sidebar_collapsed: false,
+            sidebar: Default::default(),
             library: None,
             pages: pages::Pages::default(),
             menu: None,
@@ -636,7 +624,7 @@ impl Shell {
                     self.palette_size_observer =
                         Some(cx.observe(&palette, |shell, palette, cx| {
                             let palette = palette.read(cx);
-                            if !shell.sidebar_collapsed
+                            if !shell.sidebar.collapsed
                                 && palette.state.width != palette.wanted_width(PALETTE)
                             {
                                 cx.notify();
@@ -1064,8 +1052,12 @@ impl Shell {
     fn header_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             "sidebar" => {
-                self.sidebar_collapsed = !self.sidebar_collapsed;
-                if self.sidebar_collapsed
+                let scale = self
+                    .state
+                    .as_ref()
+                    .map_or(1.0, |state| state.animation_speed);
+                self.sidebar.toggle(scale, Instant::now());
+                if self.sidebar.collapsed
                     && let Some(editor) = &self.editor
                 {
                     let palette = editor.read(cx).palette.clone();
@@ -2453,7 +2445,7 @@ impl Shell {
     ) -> AnyElement {
         let phase = header::phase(&self.state_json);
         let full = format!("header:{key}");
-        if let Some(name) = a11y::header_name(key, self.sidebar_collapsed, phase) {
+        if let Some(name) = a11y::header_name(key, self.sidebar.collapsed, phase) {
             let name = self.tr("EditorPage", name);
             // Run has its label beside the icon until the toolbar narrows.
             if key != "run" || header::tier(self.content_size(window).0) >= 2 {
@@ -3132,7 +3124,12 @@ impl Shell {
         out
     }
 
-    fn editor_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+    fn editor_page(
+        &mut self,
+        sidebar_fraction: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let kit = self.kit.clone();
         let header = self.editor_header(window, cx);
         let banners = self.banners(window, cx);
@@ -3144,7 +3141,10 @@ impl Shell {
             .children(banners);
         if let (Some(editor), Some(canvas)) = (self.editor.clone(), self.canvas.clone()) {
             let palette = editor.read(cx).palette.clone();
-            let width = palette.read(cx).state.width;
+            let width = palette.read(cx).state.width * sidebar_fraction;
+            if self.sidebar.moving() {
+                window.request_animation_frame();
+            }
             let ghost = editor.read(cx).ghost_items(cx);
             page = page
                 .child(
@@ -3154,7 +3154,7 @@ impl Shell {
                         .min_h_0()
                         .overflow_hidden()
                         .child(canvas)
-                        .when(!self.sidebar_collapsed, |d| {
+                        .when(width > 0.0, |d| {
                             d.child(
                                 div()
                                     .absolute()
@@ -3162,6 +3162,7 @@ impl Shell {
                                     .left_0()
                                     .bottom_0()
                                     .w(px(width as f32))
+                                    .overflow_hidden()
                                     .occlude()
                                     .child(palette),
                             )
@@ -4013,13 +4014,14 @@ impl Render for Shell {
         self.sync_trainer(window, cx);
         self.sync_overlays(window, cx);
         self.widgets.begin();
+        let sidebar_fraction = self.sidebar.fraction(Instant::now());
         if !self.settings_page_open()
             && let (Some(canvas), Some(editor)) = (&self.canvas, &self.editor)
         {
             let (width, height) = self.canvas_area(window);
             let palette = editor.read(cx).palette.clone();
             palette.update(cx, |palette, cx| {
-                let palette_width = if self.sidebar_collapsed {
+                let palette_width = if sidebar_fraction == 0.0 {
                     0.0
                 } else {
                     palette.wanted_width(PALETTE)
@@ -4079,7 +4081,7 @@ impl Render for Shell {
             Page::Onboarding => self.onboarding_page(window, cx),
             Page::Trainer => self.trainer_page(window, cx),
             Page::Settings(_) => self.settings_page(covers.pane, window, cx),
-            Page::Editor => self.editor_page(window, cx),
+            Page::Editor => self.editor_page(sidebar_fraction, window, cx),
         };
         let error = self.error_notice(window, cx);
         self.widgets.end();
