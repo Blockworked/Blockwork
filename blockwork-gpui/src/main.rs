@@ -205,6 +205,7 @@ struct Shell {
     overlays: overlays::Overlays,
     _editor_observer: Option<Subscription>,
     _activation: Subscription,
+    _appearance: Subscription,
 }
 
 fn make_kit(cx: &App, dark: bool) -> Rc<Kit> {
@@ -270,7 +271,8 @@ impl Shell {
             }
         })
         .detach();
-        let dark = system_dark(window);
+        let appearance = cx.observe_window_appearance(window, Self::appearance_changed);
+        let dark = dark_appearance(&blockwork_client::saved_color_scheme(), window);
         let kit = make_kit(cx, dark);
         Self {
             requests,
@@ -327,6 +329,7 @@ impl Shell {
             overlays: Default::default(),
             _editor_observer: None,
             _activation: activation,
+            _appearance: appearance,
         }
     }
 
@@ -486,18 +489,34 @@ impl Shell {
         self.pending_palette_reply = None;
     }
 
+    fn appearance_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(state) = &self.state {
+            if dark_appearance(&state.color_scheme, window) != self.dark {
+                self.apply_state(state.clone(), window, cx);
+                cx.notify();
+            }
+        } else {
+            let dark = dark_appearance(&blockwork_client::saved_color_scheme(), window);
+            if dark != self.dark {
+                self.rebuild_shell_kit(dark, cx);
+                self.dark = dark;
+                cx.notify();
+            }
+        }
+    }
+
+    fn rebuild_shell_kit(&mut self, dark: bool, cx: &App) {
+        self.kit = make_kit(cx, dark);
+        self.widgets = Widgets::new(self.kit.clone());
+        self.dialog_widgets = Widgets::new(self.kit.clone());
+        self.menu = None;
+        self.dialog = None;
+    }
+
     fn apply_state(&mut self, state: StateDto, window: &mut Window, cx: &mut Context<Self>) {
-        let dark = match state.color_scheme.as_str() {
-            "light" => false,
-            "dark" => true,
-            _ => system_dark(window),
-        };
+        let dark = dark_appearance(&state.color_scheme, window);
         if dark != self.dark {
-            self.kit = make_kit(cx, dark);
-            self.widgets = Widgets::new(self.kit.clone());
-            self.dialog_widgets = Widgets::new(self.kit.clone());
-            self.menu = None;
-            self.dialog = None;
+            self.rebuild_shell_kit(dark, cx);
         }
         let state_json = serde_json::to_value(&state).unwrap_or_default();
         let record = state_json["current_macro"].clone();
@@ -3960,11 +3979,15 @@ impl Render for Shell {
     }
 }
 
-fn system_dark(window: &Window) -> bool {
-    matches!(
-        window.appearance(),
-        WindowAppearance::Dark | WindowAppearance::VibrantDark
-    )
+fn dark_appearance(preference: &str, window: &Window) -> bool {
+    match preference {
+        "light" => false,
+        "dark" => true,
+        _ => matches!(
+            window.appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        ),
+    }
 }
 
 fn main() {

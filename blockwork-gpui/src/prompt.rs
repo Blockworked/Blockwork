@@ -81,27 +81,6 @@ fn emit(line: &str) {
     }
 }
 
-/// The saved appearance (`color_scheme`), as the Qt prompt reads it.
-fn saved_scheme() -> String {
-    let base = if cfg!(windows) {
-        std::env::var_os("APPDATA").map(std::path::PathBuf::from)
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME")
-            .map(|h| std::path::PathBuf::from(h).join("Library/Application Support"))
-    } else {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|v| !v.is_empty())
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
-            })
-    };
-    base.and_then(|d| std::fs::read_to_string(d.join("Blockwork").join("settings.json")).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v["color_scheme"].as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
 /// Reads the request and runs the dialog until it answers.
 pub fn run() {
     let parent = Parent::new();
@@ -123,7 +102,7 @@ pub fn run() {
     }
     gpui_platform::application().run(move |cx: &mut App| {
         load_fonts(cx).expect("could not load Blockwork fonts");
-        let dark = match saved_scheme().as_str() {
+        let dark = match blockwork_client::saved_color_scheme().as_str() {
             "dark" => true,
             "light" => false,
             _ => matches!(
