@@ -28,6 +28,7 @@ mod onboarding;
 mod overlay_window;
 mod overlays;
 mod page_controls;
+mod page_motion;
 mod pages;
 mod prompt;
 mod prompt_box;
@@ -142,6 +143,7 @@ struct Shell {
     requests: UnboundedSender<Request>,
     next_request: u64,
     state: Option<StateDto>,
+    page_motion: page_motion::Motion,
     /// The same state as JSON, as the Qt pages read it.
     state_json: Value,
     status: Option<String>,
@@ -290,6 +292,7 @@ impl Shell {
             requests,
             next_request: 0,
             state: None,
+            page_motion: Default::default(),
             state_json: Value::Null,
             status: None,
             dark,
@@ -3513,7 +3516,12 @@ impl Shell {
         panel.into_any_element()
     }
 
-    fn settings_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+    fn settings_page(
+        &mut self,
+        pane_cover: Option<f32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let kit = self.kit.clone();
         let locale = self.locale().to_owned();
         let t = |s: &str| translate(&locale, "SettingsPage", s).to_owned();
@@ -3627,12 +3635,25 @@ impl Shell {
                     .child(title),
             )
             .child(grid);
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(header)
-            .child(div().flex_1().min_h_0().flex().child(nav).child(page))
+        div().size_full().flex().flex_col().child(header).child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .child(nav)
+                .child(page)
+                .when_some(pane_cover, |row, opacity| {
+                    row.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .left(px(NAV))
+                            .rounded_br(frame::corner(window))
+                            .bg(kit.c("window").opacity(opacity)),
+                    )
+                }),
+        )
     }
 
     fn pieces(
@@ -4012,34 +4033,53 @@ impl Render for Shell {
             canvas.update(cx, |canvas, _| canvas.set_size((width, height)));
         }
         let kit = self.kit.clone();
-        let content = if self.state.is_none() {
-            let header = self.page_header(vec![div().flex_1().into_any_element()], true, window);
-            div().size_full().flex().flex_col().child(header).child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(16.0))
-                    .text_color(kit.c(if self.status.is_some() {
-                        "danger"
-                    } else {
-                        "text"
-                    }))
-                    .child(
-                        self.status
-                            .clone()
-                            .unwrap_or_else(|| self.tr("Main", "Starting Blockwork...")),
-                    ),
-            )
+        use page_motion::Page;
+        let route = if self.state.is_none() {
+            Page::Starting
         } else if onboarding::shown(&self.state_json) {
-            self.onboarding_page(window, cx)
+            Page::Onboarding
         } else if trainer_page::open(&self.state_json) {
-            self.trainer_page(window, cx)
+            Page::Trainer
         } else if self.settings_page_open() {
-            self.settings_page(window, cx)
+            Page::Settings(self.settings.tab)
         } else {
-            self.editor_page(window, cx)
+            Page::Editor
+        };
+        let scale = self
+            .state
+            .as_ref()
+            .map_or(1.0, |state| state.animation_speed);
+        let covers = self.page_motion.update(route, scale, Instant::now());
+        if covers.page.is_some() || covers.pane.is_some() {
+            window.request_animation_frame();
+        }
+        let content = match route {
+            Page::Starting => {
+                let header =
+                    self.page_header(vec![div().flex_1().into_any_element()], true, window);
+                div().size_full().flex().flex_col().child(header).child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(16.0))
+                        .text_color(kit.c(if self.status.is_some() {
+                            "danger"
+                        } else {
+                            "text"
+                        }))
+                        .child(
+                            self.status
+                                .clone()
+                                .unwrap_or_else(|| self.tr("Main", "Starting Blockwork...")),
+                        ),
+                )
+            }
+            Page::Onboarding => self.onboarding_page(window, cx),
+            Page::Trainer => self.trainer_page(window, cx),
+            Page::Settings(_) => self.settings_page(covers.pane, window, cx),
+            Page::Editor => self.editor_page(window, cx),
         };
         let error = self.error_notice(window, cx);
         self.widgets.end();
@@ -4054,6 +4094,16 @@ impl Render for Shell {
             .on_key_down(cx.listener(Self::key_down))
             .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .child(content)
+            // Paint above custom canvas drawing without adding a hitbox or retaining old views.
+            .when_some(covers.page, |shell, opacity| {
+                shell.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(frame::corner(window))
+                        .bg(kit.c("window").opacity(opacity)),
+                )
+            })
             .children(error)
             .children(self.dialog.as_ref().map(|d| d.view.clone()))
             .children(pages)
