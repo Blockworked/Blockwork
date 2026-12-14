@@ -15,8 +15,6 @@ AGENT := if os() == "windows" { 'target\release\blockwork-agent.exe' } else { "t
 
 LIBDIR := "/usr/lib/blockwork"
 
-mkdir-cargo := if os() == "windows" { 'if not exist .cargo mkdir .cargo' } else { 'mkdir -p .cargo' }
-rm-cargo-cfg := if os() == "windows" { 'if exist .cargo\config.toml (del /F /Q .cargo\config.toml)' } else { 'rm -f .cargo/config.toml' }
 
 default: build
 
@@ -133,15 +131,17 @@ translations blockstitch="../blockstitch":
     "$bin/lupdate" -silent -pluralonly blockwork-qt/qml "{{blockstitch}}/qml/Blockstitch" -extensions qml,js -no-obsolete -ts blockwork-qt/i18n/qml_en.ts
     "$bin/lrelease" -silent blockwork-qt/i18n/qml_*.ts
 
-# Work on blockstitch locally: point cargo's QML, core and FFI crates at the
-# same checkout, without touching the committed lockfile.
+# The Qt app's crates, plus GPUI's when the checkout has them. Keeps Cargo.lock.
+# Point cargo's blockstitch crates at a local checkout.
 blockstitch-local path="../blockstitch":
-    {{mkdir-cargo}}
-    {{ if os() == "windows" { 'echo paths = ["' + replace(clean(justfile_directory() / path), "\\", "/") + '", "' + replace(clean(justfile_directory() / path), "\\", "/") + '/crates/blockstitch-core", "' + replace(clean(justfile_directory() / path), "\\", "/") + '/crates/blockstitch-ffi"] > .cargo\config.toml' } else { "printf 'paths = [\"%s\", \"%s/crates/blockstitch-core\", \"%s/crates/blockstitch-ffi\"]\\n' \"$(realpath " + path + ")\" \"$(realpath " + path + ")\" \"$(realpath " + path + ")\" > .cargo/config.toml" } }}
+    node scripts/blockstitch-local.js "{{path}}"
 
-blockstitch-published commit="":
-    {{rm-cargo-cfg}}
-    {{ if os() == "windows" { 'if not "' + commit + '"=="" (node scripts/set-blockstitch-rev.js ' + commit + ')' } else { 'if [ -n "' + commit + '" ]; then node scripts/set-blockstitch-rev.js ' + commit + '; fi' } }}
+# GPUI pins blockstitch's gpui branch, apart from the Qt app's commit.
+# Back to the pinned blockstitch, or move the pins: <commit> [gpui-commit].
+blockstitch-published commit="" gpui="":
+    node scripts/blockstitch-local.js --off
+    {{ if commit != "" { "node scripts/set-blockstitch-rev.js " + commit } else { "" } }}
+    {{ if gpui != "" { "node scripts/set-blockstitch-rev.js --gpui " + gpui } else { "" } }}
     cargo fetch
 
 [linux]
