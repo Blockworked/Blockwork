@@ -79,11 +79,11 @@ use blockwork_client::{
     state::{AppEntryDto, StateDto},
 };
 use gpui::{
-    AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, Entity, Focusable, FontWeight,
-    KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, Pixels, Point, Render,
-    ScrollHandle, SharedString, Subscription, TitlebarOptions, WeakEntity, Window,
-    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
-    anchored, canvas, deferred, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, DispatchPhase, Entity, Focusable,
+    FontWeight, KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseUpEvent,
+    Pixels, Point, Render, ScrollHandle, SharedString, Subscription, TitlebarOptions, WeakEntity,
+    Window, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations,
+    WindowOptions, anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
@@ -157,6 +157,7 @@ struct Shell {
     editor: Option<Entity<StitchEditor>>,
     pending_palette_reply: Option<(String, u64)>,
     canvas_events: Option<Subscription>,
+    palette_size_observer: Option<Subscription>,
     record: Value,
     /// Installed apps, for app pick labels; asked for once a block names one.
     apps: Option<Vec<AppEntryDto>>,
@@ -290,6 +291,7 @@ impl Shell {
             editor: None,
             pending_palette_reply: None,
             canvas_events: None,
+            palette_size_observer: None,
             record: Value::Null,
             apps: None,
             startup_action: std::env::var("BLOCKWORK_GPUI_OPEN").ok(),
@@ -485,6 +487,7 @@ impl Shell {
         self.canvas = None;
         self.editor = None;
         self.canvas_events = None;
+        self.palette_size_observer = None;
         self.pending_palette_reply = None;
     }
 
@@ -612,8 +615,19 @@ impl Shell {
                         )));
                         canvas
                     });
-                    let editor = cx.new(|cx| StitchEditor::new(kit, palette, canvas.clone(), cx));
+                    let editor =
+                        cx.new(|cx| StitchEditor::new(kit, palette.clone(), canvas.clone(), cx));
                     self.clear_editor();
+                    // Flyout width follows the kit's open and drag state.
+                    self.palette_size_observer =
+                        Some(cx.observe(&palette, |shell, palette, cx| {
+                            let palette = palette.read(cx);
+                            if !shell.sidebar_collapsed
+                                && palette.state.width != palette.wanted_width(PALETTE)
+                            {
+                                cx.notify();
+                            }
+                        }));
                     self.canvas_events =
                         Some(cx.subscribe(&editor, |shell, _, event: &CanvasEvent, cx| {
                             shell.canvas_page_event(event, cx);
@@ -1035,7 +1049,15 @@ impl Shell {
 
     fn header_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            "sidebar" => self.sidebar_collapsed = !self.sidebar_collapsed,
+            "sidebar" => {
+                self.sidebar_collapsed = !self.sidebar_collapsed;
+                if self.sidebar_collapsed
+                    && let Some(editor) = &self.editor
+                {
+                    let palette = editor.read(cx).palette.clone();
+                    palette.update(cx, |palette, cx| palette.cancel_drag(cx));
+                }
+            }
             "library" => {
                 if self.library.take().is_none() && !self.just_closed() {
                     self.library = Some(library::Ui::default());
@@ -3109,6 +3131,7 @@ impl Shell {
         if let (Some(editor), Some(canvas)) = (self.editor.clone(), self.canvas.clone()) {
             let palette = editor.read(cx).palette.clone();
             let width = palette.read(cx).state.width;
+            let visible_palette = (!self.sidebar_collapsed).then(|| palette.clone());
             let ghost = editor.read(cx).ghost_items(cx);
             page = page
                 .child(
@@ -3133,9 +3156,29 @@ impl Shell {
                         .child(
                             gpui::canvas(
                                 |_, _, _| (),
-                                move |_, _, window, cx| {
+                                move |bounds, _, window, cx| {
                                     // Over everything, as the drag controller's ghost is.
                                     paint_list(&ghost, point(px(0.0), px(0.0)), window, cx);
+                                    if let Some(palette) = visible_palette {
+                                        let sidebar = Bounds::new(
+                                            bounds.origin,
+                                            size(px(width as f32), bounds.size.height),
+                                        );
+                                        // Match the canvas's Qt containment mask on release.
+                                        window.on_mouse_event(
+                                            move |event: &MouseUpEvent, phase, _, cx| {
+                                                if phase == DispatchPhase::Capture
+                                                    && event.button == MouseButton::Left
+                                                    && sidebar.contains(&event.position)
+                                                    && palette.read(cx).state.dragging
+                                                {
+                                                    palette.update(cx, |palette, cx| {
+                                                        palette.cancel_drag(cx)
+                                                    });
+                                                }
+                                            },
+                                        );
+                                    }
                                 },
                             )
                             .absolute()
@@ -3964,10 +4007,17 @@ impl Render for Shell {
         {
             let (width, height) = self.canvas_area(window);
             let palette = editor.read(cx).palette.clone();
-            let palette_width = palette.read(cx).wanted_width(PALETTE);
-            palette.update(cx, |palette, _| {
-                palette.state.width = palette_width;
-                palette.state.height = height;
+            palette.update(cx, |palette, cx| {
+                let palette_width = if self.sidebar_collapsed {
+                    0.0
+                } else {
+                    palette.wanted_width(PALETTE)
+                };
+                if (palette.state.width, palette.state.height) != (palette_width, height) {
+                    palette.state.width = palette_width;
+                    palette.state.height = height;
+                    cx.notify();
+                }
             });
             canvas.update(cx, |canvas, _| canvas.set_size((width, height)));
         }
