@@ -15,10 +15,41 @@ use cxx_qt_lib::{QQmlApplicationEngine, QQmlEngine, QUrl};
 use std::pin::Pin;
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--daemon")) {
+        use std::os::unix::process::CommandExt;
+        let daemon = std::env::current_exe()
+            .expect("could not find Blockwork")
+            .with_file_name("blockwork-daemon");
+        let error = std::process::Command::new(daemon)
+            .args(std::env::args_os().skip(2))
+            .exec();
+        eprintln!("Could not start the Blockwork daemon: {error}");
+        std::process::exit(1);
+    }
     if let Some(args) = cli::requested() {
         std::process::exit(cli::main(args));
     }
     let prompt = prompt_bridge::requested();
+    use blockwork_client::Interface;
+    if !prompt
+        && std::env::args_os().len() == 1
+        && Interface::saved() == Interface::Gpui
+        && let Some(program) = Interface::Gpui.program()
+    {
+        let mut command = std::process::Command::new(program);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let error = command.exec();
+            eprintln!("Could not open the GPUI interface: {error}");
+        }
+        #[cfg(windows)]
+        match command.spawn() {
+            Ok(_) => return,
+            Err(error) => eprintln!("Could not open the GPUI interface: {error}"),
+        }
+    }
     // Use themed text menus with Basic as the fallback for other controls.
     if std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none() {
         // SAFETY: still single-threaded; nothing else has started or reads the environment yet.

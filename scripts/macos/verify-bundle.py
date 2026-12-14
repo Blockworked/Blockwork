@@ -34,8 +34,9 @@ def main():
         info = plistlib.load(stream)
     executable = bundle / 'Contents/MacOS' / info['CFBundleExecutable']
     daemon = bundle / 'Contents/MacOS/blockwork-daemon'
-    if not executable.is_file() or not daemon.is_file():
-        raise RuntimeError('the editor and its sibling daemon must both be bundled')
+    gpui = bundle / 'Contents/MacOS/blockwork-gpui'
+    if not all(path.is_file() for path in (executable, daemon, gpui)):
+        raise RuntimeError('both editors and the daemon must be bundled')
     run('codesign', '--verify', '--deep', '--strict', str(bundle))
     required_arches = set(run('lipo', '-archs', str(executable)).split())
     images = set()

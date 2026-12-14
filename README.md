@@ -1,7 +1,7 @@
 # Blockwork
 
-A native Qt 6/QML app, backed by Rust through CXX-Qt, for visually creating
-and running macros on Windows, Linux, and macOS.
+A native app for visually creating and running macros on Windows, Linux,
+and macOS. Qt is the default interface. Switch to GPUI in Settings > General.
 
 Working on the code? [CONTRIBUTING.md](CONTRIBUTING.md) covers the layout,
 tests, and how to add a block or reporter.
@@ -16,7 +16,7 @@ just
 
 Cargo fetches the Lucide icons (`lucide-qt`) from its tagged release. The Blockstitch core and native QML frontend
 are fetched from the same pinned Git revision, so their APIs stay in sync.
-The desktop build fetches a pinned, checksum-verified QWindowKit archive into its
+The desktop build needs Rust 1.100 or newer and builds both interfaces. It fetches a pinned, checksum-verified QWindowKit archive into its
 build cache and compiles it automatically. It
 requires CMake 3.19+, a C++17 compiler, and a full Qt 6.10+ SDK with its CMake files
 and private development headers. Set `QMAKE` to that SDK's `qmake` if multiple Qt

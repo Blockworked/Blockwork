@@ -45,6 +45,8 @@ impl UpdateChannel {
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppSettings {
+    #[serde(default)]
+    pub interface: super::Interface,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_channel: Option<UpdateChannel>,
     pub ipc_port: Option<u16>,

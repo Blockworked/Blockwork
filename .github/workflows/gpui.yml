@@ -1,8 +1,6 @@
 name: GPUI preview
 
-# The experimental GPUI frontend, built on its own: nothing here feeds the
-# Qt app's artifacts or releases. Runs when the frontend or what it links
-# changes, or by hand.
+# Standalone Linux preview, separate from the dual-interface release packages.
 on:
   push:
     paths:
@@ -10,6 +8,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "blockwork-client/**"
+      - "blockwork-core/**"
       - "blockwork-protocol/**"
       - "blockwork-daemon/**"
       - "packaging/linux/install-gpui.sh"

@@ -1,9 +1,10 @@
 //! Serves UI connections on the daemon socket.
 
 use crate::MainThreadEvent;
-use blockwork_app::{Backend, Event};
+use blockwork_app::{Backend, Event, Interface};
 use blockwork_protocol::{ClientMessage, DaemonMessage, Listener, encode};
 use serde_json::value::RawValue;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tao::event_loop::EventLoopProxy;
@@ -66,8 +67,8 @@ pub(crate) async fn serve(
                 let proxy = proxy.clone();
                 tokio::spawn(async move {
                     let _permit = permit;
-                    let was_ui = handle_connection(id, connection, &backend, &clients).await;
-                    if was_ui {
+                    let editor_closed = handle_connection(id, connection, &backend, &clients).await;
+                    if editor_closed {
                         tracing::info!("UI disconnected");
                         if !backend.close_to_tray() && !crate::BACKGROUND.load(Ordering::Relaxed) {
                             let _ = proxy.send_event(MainThreadEvent::Quit);
@@ -83,6 +84,7 @@ pub(crate) async fn serve(
     }
 }
 
+/// Returns true when an editor closed without handing off to another editor.
 async fn handle_connection(
     id: u64,
     connection: blockwork_protocol::Connection,
@@ -188,6 +190,7 @@ async fn handle_connection(
     let _ = tx.try_send(encode(&DaemonMessage::hello(true)));
     send_state_snapshot(backend, &tx);
     let mut forwarder = tokio::spawn(forward_events(backend.clone(), events, tx.clone()));
+    let mut replacement = None;
 
     loop {
         let line = tokio::select! {
@@ -202,11 +205,24 @@ async fn handle_connection(
             // Handled one at a time, in order: commands mutate the same state
             // and the UI relies on them applying in the order it sent them.
             Ok(ClientMessage::Call { id, cmd, args }) => {
-                let result = backend.dispatch(&cmd, args).await;
+                if replacement.is_some() {
+                    continue;
+                }
+                let result = if cmd == "switch_interface" {
+                    prepare_interface_switch(backend, &args).map(|program| {
+                        replacement = Some(program);
+                        serde_json::Value::Null
+                    })
+                } else {
+                    backend.dispatch(&cmd, args).await
+                };
                 if tx
                     .try_send(encode(&DaemonMessage::reply(id, result)))
                     .is_err()
                 {
+                    break;
+                }
+                if replacement.is_some() && tx.try_send(encode(&DaemonMessage::quit())).is_err() {
                     break;
                 }
             }
@@ -229,7 +245,46 @@ async fn handle_connection(
     if ui.as_ref().is_some_and(|(ui_id, _)| *ui_id == id) {
         *ui = None;
     }
+    drop(ui);
+
+    if let Some((program, previous)) = replacement {
+        match launch_ui(&program) {
+            Ok(()) => return false,
+            Err(error) => {
+                tracing::warn!(
+                    "Failed to switch the interface ({}): {error}",
+                    program.display()
+                );
+                if let Err(error) = backend.save_interface(previous) {
+                    tracing::warn!("Failed to restore the interface preference: {error}");
+                }
+                if let Some(program) = previous.preferred_program()
+                    && launch_ui(&program).is_ok()
+                {
+                    return false;
+                }
+            }
+        }
+    }
     true
+}
+
+fn prepare_interface_switch(
+    backend: &Backend,
+    args: &serde_json::Value,
+) -> Result<(PathBuf, Interface), String> {
+    let name = args["interface"].as_str().unwrap_or_default();
+    let interface = match name {
+        "qt" => Interface::Qt,
+        "gpui" => Interface::Gpui,
+        _ => return Err(format!("Unknown interface: {name}")),
+    };
+    let program = interface.program().ok_or_else(|| {
+        format!("The {name} interface is missing: install a build with both interfaces")
+    })?;
+    let previous = Interface::saved();
+    backend.save_interface(interface)?;
+    Ok((program, previous))
 }
 
 /// Answers a script client's calls until it hangs up. Only
@@ -365,32 +420,19 @@ fn send_state_snapshot(backend: &Backend, tx: &mpsc::Sender<String>) {
     }
 }
 
-/// The editor UI's launch command. The UI passes its own down when it
-/// starts the daemon (`BLOCKWORK_UI_EXE`) - inside Flatpak that's the
-/// `/app/bin/blockwork` wrapper rather than the bare binary, and in a macOS
-/// bundle the UI binary is named after the app.
-pub(crate) fn ui_program() -> Option<std::path::PathBuf> {
-    std::env::var_os("BLOCKWORK_UI_EXE")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            let exe = std::env::current_exe().ok()?;
-            Some(exe.with_file_name(format!("blockwork{}", std::env::consts::EXE_SUFFIX)))
-        })
+fn launch_ui(program: &Path) -> std::io::Result<()> {
+    let mut child = std::process::Command::new(program).spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
-/// Launches the editor UI.
 pub(crate) fn spawn_ui() {
-    let Some(program) = ui_program() else {
+    let Some(program) = Interface::saved().preferred_program() else {
         tracing::warn!("Can't tell where the Blockwork UI binary is");
         return;
     };
-    let mut command = std::process::Command::new(&program);
-    match command.spawn() {
-        // Reap it once it exits so it doesn't linger as a zombie.
-        Ok(mut child) => {
-            std::thread::spawn(move || child.wait());
-        }
-        Err(e) => tracing::warn!("Failed to launch the UI ({}): {e}", program.display()),
+    if let Err(error) = launch_ui(&program) {
+        tracing::warn!("Failed to launch the UI ({}): {error}", program.display());
     }
 }
 

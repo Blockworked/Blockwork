@@ -19,7 +19,7 @@ Source0:        %{name}-%{version}.tar.xz
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  cargo
-BuildRequires:  rust >= 1.91
+BuildRequires:  rust >= 1.100
 BuildRequires:  gcc-c++
 BuildRequires:  cmake
 BuildRequires:  clang-devel
@@ -31,6 +31,9 @@ BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  dbus-devel
 BuildRequires:  systemd-devel
 BuildRequires:  libxkbcommon-devel
+BuildRequires:  libxkbcommon-x11-devel
+BuildRequires:  libxcb-devel
+BuildRequires:  fontconfig-devel
 BuildRequires:  wayland-devel
 BuildRequires:  gtk3-devel
 BuildRequires:  desktop-file-utils

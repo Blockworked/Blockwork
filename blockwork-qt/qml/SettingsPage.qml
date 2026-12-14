@@ -166,6 +166,13 @@ Item {
                                     onActivated: index => root.invoke("set_color_scheme", { scheme: schemes[index].id })
                                 }
                             }
+                            SettingsRow { title: qsTr("Interface"); detail: qsTr("Reopens the editor in the other interface. Hotkeys and schedules stay active.")
+                                StitchButton {
+                                    objectName: "switchInterface"
+                                    text: qsTr("Switch to GPUI")
+                                    onClicked: root.invoke("switch_interface", { interface: "gpui" })
+                                }
+                            }
                             SettingsRow { title: qsTr("Close to tray"); detail: qsTr("Keep hotkeys and schedules active after closing the editor.")
                                 StitchSwitch { checked: appState.close_to_tray; onToggled: checked => root.invoke("set_close_to_tray", { enabled: checked }) }
                             }

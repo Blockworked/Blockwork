@@ -13,6 +13,9 @@
   dbus,
   udev,
   libxkbcommon,
+  libxcb,
+  fontconfig,
+  vulkan-loader,
   gtk3,
   wayland,
 }:
@@ -38,7 +41,8 @@ rustPlatform.buildRustPackage {
   };
 
   nativeBuildInputs = [ cmake lld autoPatchelfHook pkg-config qt6.wrapQtAppsHook rustPlatform.bindgenHook ];
-  buildInputs = [ qt qt6.qtbase qt6.qtwayland dbus udev libxkbcommon gtk3 wayland libGL ];
+  buildInputs = [ qt qt6.qtbase qt6.qtwayland dbus udev libxkbcommon libxcb fontconfig gtk3 wayland libGL ];
+  runtimeDependencies = [ vulkan-loader ];
 
   # cmake is for QWindowKit, which build.rs drives itself.
   dontUseCmakeConfigure = true;

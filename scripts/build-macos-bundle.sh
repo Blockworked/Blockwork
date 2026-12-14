@@ -28,7 +28,7 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 APP_NAME="Blockwork"
 
 echo "Building $APP_NAME (release, $TARGET)..."
-cargo build --release --target "$TARGET" --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
+cargo build --release --target "$TARGET" --workspace --exclude blockwork-linux-bridge
 
 RELEASE_DIR="target/$TARGET/release"
 
@@ -44,6 +44,7 @@ cp "$RELEASE_DIR/blockwork" "$CONTENTS/MacOS/$APP_NAME"
 # The UI starts this sibling as its long-lived background process (hotkeys,
 # playback, tray icon); it has to sit next to the UI binary.
 cp "$RELEASE_DIR/blockwork-daemon" "$CONTENTS/MacOS/blockwork-daemon"
+cp "$RELEASE_DIR/blockwork-gpui" "$CONTENTS/MacOS/blockwork-gpui"
 sed -e "s/__VERSION__/$VERSION/g" installer/macos/Info.plist.in > "$CONTENTS/Info.plist"
 
 # Rebuild icon.icns from res/icons/blockwork.png.
@@ -91,6 +92,7 @@ fi
 # developer" prompt on first launch (right-click > Open, or
 # `xattr -dr com.apple.quarantine dist/Blockwork.app` after downloading);
 # that's expected without a paid Developer ID for notarization.
+codesign --force --sign - "$CONTENTS/MacOS/blockwork-gpui"
 codesign --force --sign - "$DIST"
 python3 scripts/macos/verify-bundle.py "$DIST"
 

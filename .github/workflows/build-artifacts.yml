@@ -99,7 +99,7 @@ jobs:
           echo "QMAKE=$qmake" >> "$GITHUB_ENV"
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: ${{ matrix.target }}
 
@@ -113,7 +113,7 @@ jobs:
         env:
           # Allow transient registry DNS failures to recover before failing the build.
           CARGO_NET_RETRY: '10'
-        run: cargo build --release --target ${{ matrix.target }} --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
+        run: cargo build --release --target ${{ matrix.target }} --workspace --exclude blockwork-linux-bridge
 
       - name: Stage Qt application (Windows)
         if: runner.os == 'Windows'
@@ -305,7 +305,7 @@ jobs:
           echo "QMAKE=$qmake" >> "$GITHUB_ENV"
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: ${{ matrix.target }}
 
@@ -330,7 +330,9 @@ jobs:
             libdbus-1-dev \
             libudev-dev \
             libxkbcommon-dev \
-            libxkbcommon-x11-0 \
+            libxkbcommon-x11-dev \
+            libxcb1-dev \
+            libfontconfig1-dev \
             libx11-dev \
             libx11-xcb-dev \
             libxtst-dev \
@@ -347,7 +349,7 @@ jobs:
             libxcb-util1
 
       - name: Build (release)
-        run: cargo build --release --target ${{ matrix.target }} --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
+        run: cargo build --release --target ${{ matrix.target }} --workspace --exclude blockwork-linux-bridge
 
       - name: Build AppImage
         run: |
@@ -372,6 +374,7 @@ jobs:
             --appdir AppDir \
             --executable "$RELEASE_DIR/blockwork" \
             --executable "$RELEASE_DIR/blockwork-daemon" \
+            --executable "$RELEASE_DIR/blockwork-gpui" \
             --desktop-file res/blockwork.desktop \
             --icon-file res/icons/blockwork.png \
             --deploy-deps-only "AppDir/usr/plugins/$wayland_egl" \
@@ -430,7 +433,6 @@ jobs:
           flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub \
             org.kde.Platform//6.10 org.kde.Sdk//6.10 \
-            org.freedesktop.Sdk.Extension.rust-stable//25.08 \
             org.flatpak.Builder
 
       - name: Generate offline Cargo sources

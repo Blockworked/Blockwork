@@ -2,9 +2,10 @@
 //! request on stdin and prints the answer, so they work with the editor closed.
 //! A window prints a line per button click before its answer.
 
+use blockwork_app::Interface;
 use blockwork_app::prompt::{Reply, Request, Updates};
 use std::io::{BufRead, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -13,39 +14,16 @@ pub(crate) fn install() {
     blockwork_app::prompt::set_live_handler(Arc::new(show));
 }
 
-/// The program that shows dialogs: `BLOCKWORK_PROMPT_EXE`, else the GPUI
-/// frontend next to the daemon when `BLOCKWORK_PROMPT_UI=gpui` or when it is
-/// the only one installed, else the Qt app.
 fn prompt_program() -> Option<PathBuf> {
-    let gpui = std::env::current_exe()
-        .ok()
-        .map(|exe| exe.with_file_name(format!("blockwork-gpui{}", std::env::consts::EXE_SUFFIX)));
-    choose_program(
-        std::env::var_os("BLOCKWORK_PROMPT_EXE").map(PathBuf::from),
-        std::env::var("BLOCKWORK_PROMPT_UI").ok().as_deref(),
-        crate::server::ui_program(),
-        gpui,
-        |path| path.is_file(),
-    )
-}
-
-fn choose_program(
-    exe: Option<PathBuf>,
-    ui: Option<&str>,
-    qt: Option<PathBuf>,
-    gpui: Option<PathBuf>,
-    exists: impl Fn(&Path) -> bool,
-) -> Option<PathBuf> {
-    if let Some(exe) = exe.filter(|exe| !exe.as_os_str().is_empty()) {
-        return Some(exe);
+    if let Some(exe) = std::env::var_os("BLOCKWORK_PROMPT_EXE").filter(|exe| !exe.is_empty()) {
+        return Some(exe.into());
     }
-    if ui == Some("gpui") {
-        return gpui.or(qt);
-    }
-    match (qt, gpui) {
-        (Some(qt), Some(gpui)) if !exists(&qt) && exists(&gpui) => Some(gpui),
-        (qt, gpui) => qt.or(gpui),
-    }
+    let interface = match std::env::var("BLOCKWORK_PROMPT_UI").ok().as_deref() {
+        Some("qt") => Interface::Qt,
+        Some("gpui") => Interface::Gpui,
+        _ => Interface::saved(),
+    };
+    interface.preferred_program()
 }
 
 fn show(
@@ -123,28 +101,5 @@ fn show(
         {
             unsent = Some(patch);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dialogs_use_qt_unless_told_or_it_is_missing() {
-        let qt = Some(PathBuf::from("/b/blockwork"));
-        let gpui = Some(PathBuf::from("/b/blockwork-gpui"));
-        let all = |_: &Path| true;
-        let pick = |exe: Option<&str>, ui, exists: &dyn Fn(&Path) -> bool| {
-            choose_program(exe.map(PathBuf::from), ui, qt.clone(), gpui.clone(), exists)
-        };
-        assert_eq!(pick(None, None, &all), qt);
-        assert_eq!(pick(None, Some("qt"), &all), qt);
-        assert_eq!(pick(None, Some("gpui"), &all), gpui);
-        assert_eq!(pick(Some("/x/p"), Some("gpui"), &all), Some("/x/p".into()));
-        assert_eq!(pick(Some(""), None, &all), qt);
-        let only_gpui = |p: &Path| p.ends_with("blockwork-gpui");
-        assert_eq!(pick(None, None, &only_gpui), gpui);
-        assert_eq!(pick(None, None, &|_: &Path| false), qt);
     }
 }

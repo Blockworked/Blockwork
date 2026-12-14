@@ -9,8 +9,8 @@ pkgdesc='Build keyboard and mouse macros by snapping blocks together (latest mas
 url='https://blockworked.com'
 arch=('x86_64' 'aarch64')
 license=('GPL-3.0-only')
-depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'hicolor-icon-theme' 'gcc-libs' 'glibc' 'dbus' 'systemd-libs' 'libxkbcommon' 'wayland' 'gtk3')
-makedepends=('git' 'cargo' 'cmake' 'clang' 'lld' 'pkgconf')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'hicolor-icon-theme' 'gcc-libs' 'glibc' 'dbus' 'systemd-libs' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'wayland' 'gtk3')
+makedepends=('git' 'cargo' 'cmake' 'clang' 'lld' 'pkgconf' 'fontconfig')
 optdepends=('qt6-wayland: native Wayland window'
             'tesseract: text recognition blocks'
             'grim: screen blocks on wlroots desktops'

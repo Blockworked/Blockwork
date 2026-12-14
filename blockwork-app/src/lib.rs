@@ -81,7 +81,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 
-pub use blockwork_core::config::{flush_saves, migrate_legacy_app_id};
+pub use blockwork_core::config::{Interface, flush_saves, migrate_legacy_app_id};
 pub use blockwork_core::run_log;
 pub use watch::tray::TrayItem;
 
@@ -254,6 +254,13 @@ fn restore_loaded_macros(
 }
 
 impl Backend {
+    pub fn save_interface(&self, interface: Interface) -> Result<(), String> {
+        let _state = self.state.lock().map_err(|e| e.to_string())?;
+        let mut settings = config::load_settings();
+        settings.interface = interface;
+        config::save_settings(&settings)
+    }
+
     /// A backend with default settings, no input emulator and no background
     /// services, keeping its config under `dir`. For tests only.
     #[cfg(any(test, feature = "test-support"))]

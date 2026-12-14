@@ -19,7 +19,7 @@ root="$work/root"
 case "$mode" in
 native)
     packaging/linux/install.sh "$root" /usr "${3:-target/release}"
-    elves=("$root/usr/lib/blockwork/blockwork" "$root/usr/lib/blockwork/blockwork-daemon")
+    elves=("$root/usr/lib/blockwork"/{blockwork,blockwork-daemon,blockwork-gpui})
     private=()
     # Loaded at run time, so dpkg-shlibdeps can't see them.
     qml="qml6-module-qtcore, qml6-module-qtqml, qml6-module-qtqml-workerscript, qml6-module-qtquick,

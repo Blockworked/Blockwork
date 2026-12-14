@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $staged = Join-Path $root "dist/windows-$Target"
-foreach ($required in @("blockwork.exe", "blockwork-daemon.exe", "Qt6Core.dll", "Qt6Quick.dll", "platforms/qwindows.dll", "vcruntime140.dll")) {
+foreach ($required in @("blockwork.exe", "blockwork-daemon.exe", "blockwork-gpui.exe", "Qt6Core.dll", "Qt6Quick.dll", "platforms/qwindows.dll", "vcruntime140.dll")) {
   if (-not (Test-Path (Join-Path $staged $required))) {
     throw "$required is missing from $staged; run scripts/deploy-qt-windows.ps1 first"
   }

@@ -11,6 +11,7 @@ use tokio::io::{AsyncWriteExt, BufReader};
 const USAGE: &str = "\
 Usage:
   blockwork                    Open the editor
+  blockwork --qt               Open the Qt editor
   blockwork list               List macros (* = running)
   blockwork run <name> [--wait]  Run a macro; --wait returns when it ends
   blockwork run <file> [--wait]  Run a macro file without adding it to the library

@@ -1,9 +1,8 @@
 # Blockwork GPUI
 
-Experimental desktop frontend for G6, a member of the Blockwork workspace.
-The regular build, test and release jobs exclude it (`--exclude
-blockwork-gpui`), and `default-members` leaves it out of a plain
-`cargo build`.
+The GPUI frontend builds and ships alongside Qt. Qt opens by default.
+Use Settings > General to switch interfaces while the daemon keeps running.
+Run `blockwork --qt` to open Qt for one launch.
 
 Run it from the Blockwork root. The shared client starts `blockwork-daemon`
 from the same target folder, so build the daemon with the same profile:
@@ -14,10 +13,9 @@ cargo run -p blockwork-gpui
 ```
 
 It pins blockstitch's `gpui` branch by commit, apart from the Qt app's
-blockstitch rev: move the `blockstitch-gpui`, `blockstitch-view` and
-`blockstitch-core` pins in this crate and the root `accesskit_atspi_common`
-patch together. To try a local blockstitch checkout, point the three pins at
-`../blockstitch/crates/...` paths and undo it before committing.
+blockstitch rev. Use `just blockstitch-local` to try the local checkout and
+`just blockstitch-published` to restore the published dependencies. Pass
+the Qt and GPUI revisions to `just blockstitch-published` to move the pins.
 
 It pins standalone GPUI v0.3.0 at `531fd5d` and needs Rust 1.100 or newer.
 
@@ -138,10 +136,9 @@ prints the same reply lines. Tooltips and menus are Wayland layer-shell boxes
 where the compositor has them (a tooltip takes no input), else frameless
 pop-ups.
 
-The daemon still starts the Qt app by default. `BLOCKWORK_PROMPT_UI=gpui`
-makes it start `blockwork-gpui` from its own folder instead, and
-`BLOCKWORK_PROMPT_EXE` names any prompt program. With no Qt app next to the
-daemon it falls back to `blockwork-gpui` on its own.
+The daemon opens prompts in the saved interface. For testing,
+`BLOCKWORK_PROMPT_UI` chooses `qt` or `gpui`, and
+`BLOCKWORK_PROMPT_EXE` names a specific prompt program.
 
 `BLOCKWORK_PROMPT_SCRIPT` is a test hook that fills a prompt without input:
 a JSON list of `{"wait": ms}`, `{"set": part, "value": v}`, `{"click": part}`,
@@ -169,14 +166,8 @@ for the rest. `KNOWN-DIFFERENCES.md` is the tester-facing list of gaps.
 
 ## Packaging
 
-The preview is an optional extra binary beside the Qt app, never in its
-place. `just gpui-install` builds the daemon and this crate in release and
-installs `blockwork-gpui` into `/usr/lib/blockwork` next to the installed
-daemon, with `/usr/bin/blockwork-gpui` and its own desktop entry.
-`packaging/linux/install.sh` does the same when `GPUI_BIN` names the binary;
-without it, packages are unchanged. The `GPUI preview` workflow builds and
-tests it on Linux and uploads a tarball with the daemon.
-
-A Flatpak would need Rust 1.100 (the SDK's rust-stable extension once it
-has it) and a module that builds with `--offline` and installs `blockwork-gpui` and
-`com.blockworked.Blockwork.GPUI.desktop` into `/app`.
+Release packages install `blockwork-gpui` beside the Qt editor and daemon.
+The normal Blockwork launcher uses the saved interface. The standalone
+`GPUI preview` workflow builds and tests the frontend on Linux and uploads
+a tarball with the daemon. `just gpui-install` installs the standalone
+preview launcher and desktop entry.

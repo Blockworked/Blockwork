@@ -11,6 +11,7 @@ root="$dest$prefix"
 # The UI starts the daemon from beside its own (resolved) path.
 install -Dm755 "$bin/blockwork" "$root/lib/blockwork/blockwork"
 install -Dm755 "$bin/blockwork-daemon" "$root/lib/blockwork/blockwork-daemon"
+install -Dm755 "$bin/blockwork-gpui" "$root/lib/blockwork/blockwork-gpui"
 install -d "$root/bin"
 ln -sf "$prefix/lib/blockwork/blockwork" "$root/bin/blockwork"
 
@@ -22,8 +23,3 @@ install -Dm644 res/licenses/QWindowKit-LICENSE "$root/share/licenses/blockwork/Q
 # Playback writes to /dev/uinput; let the logged-in user do that, as steam-devices does.
 install -Dm644 packaging/linux/60-blockwork-uinput.rules "$root/lib/udev/rules.d/60-blockwork-uinput.rules"
 install -Dm644 packaging/linux/blockwork-uinput.conf "$root/lib/modules-load.d/blockwork-uinput.conf"
-
-# Opt-in: the experimental GPUI frontend beside the Qt app, when GPUI_BIN names it.
-if [[ -n ${GPUI_BIN:-} ]]; then
-    packaging/linux/install-gpui.sh "$dest" "$prefix" "$GPUI_BIN"
-fi

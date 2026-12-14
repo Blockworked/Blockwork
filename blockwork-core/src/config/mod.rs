@@ -1,6 +1,8 @@
+mod interface;
 pub mod persistence;
 pub mod selection;
 pub mod settings;
+pub use interface::Interface;
 
 pub use persistence::{
     flush_saves, get_macros_from_config, read_macro_by_id, read_macro_file, write_macro_file,

@@ -57,6 +57,7 @@ jobs:
           grep -Fx /usr/bin/blockwork <<< "$files"
           grep -Fx /usr/lib/blockwork/blockwork <<< "$files"
           grep -Fx /usr/lib/blockwork/blockwork-daemon <<< "$files"
+          grep -Fx /usr/lib/blockwork/blockwork-gpui <<< "$files"
 
       - name: Upload PKGBUILDs
         uses: actions/upload-artifact@v4

@@ -18,8 +18,7 @@ LIBDIR := "/usr/lib/blockwork"
 
 default: build
 
-# Build everything. The UI starts `blockwork-daemon` from beside itself,
-# so the whole workspace has to be built, not just the default members.
+# Build both editors, the daemon and the optional workspace tools.
 # blockwork-linux-bridge is Linux-only and ships with the Geometry Dash mod
 # (blockwork-ffi/build-windows.sh builds it).
 # qt-version only accepts x.y.0 releases, so a distro Qt like 6.12.1 is skipped
@@ -30,11 +29,11 @@ build *args:
     set -eu
     q="${QMAKE:-$(command -v qmake6 || true)}"
     if [ -n "$q" ]; then export QMAKE="$q"; fi
-    cargo build --release --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui {{args}}
+    cargo build --release --workspace --exclude blockwork-linux-bridge {{args}}
 
 [windows]
 build *args:
-    cargo build --release --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui {{args}}
+    cargo build --release --workspace --exclude blockwork-linux-bridge {{args}}
 
 [linux]
 run: build kwin-plugin
@@ -88,7 +87,7 @@ run: build
     dist\windows-local\blockwork.exe
 
 test:
-    cargo test --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
+    cargo test --workspace --exclude blockwork-linux-bridge
 
 # QML tests against the pinned blockstitch (fetched into ../blockstitch if missing).
 test-qml blockstitch="../blockstitch" *filters="":
@@ -148,6 +147,7 @@ blockstitch-published commit="" gpui="":
 install: build
     sudo install -Dm0755 {{TARGET}} {{LIBDIR}}/blockwork
     sudo install -Dm0755 {{DAEMON}} {{LIBDIR}}/blockwork-daemon
+    sudo install -Dm0755 target/release/blockwork-gpui {{LIBDIR}}/blockwork-gpui
     sudo install -Dm0755 {{AGENT}} {{LIBDIR}}/blockwork-agent
     sudo install -Dm0644 res/licenses/QWindowKit-LICENSE {{LIBDIR}}/licenses/QWindowKit-LICENSE
     sudo ln -sf {{LIBDIR}}/blockwork /usr/bin/blockwork
@@ -160,7 +160,7 @@ uninstall:
     sudo rm -rf {{LIBDIR}}
     sudo rm -f /usr/bin/blockwork /usr/bin/blockwork-agent /usr/share/applications/blockwork.desktop /usr/share/icons/hicolor/256x256/apps/blockwork.png
 
-# Experimental GPUI frontend: a release build installed beside the Qt app.
+# Standalone GPUI preview with its own desktop entry.
 [linux]
 gpui-build:
     cargo build --release --locked -p blockwork-daemon
@@ -254,7 +254,7 @@ macos-install *args:
 msix target="x86_64-pc-windows-msvc" arch="x64":
     #!pwsh
     $ErrorActionPreference = "Stop"
-    cargo build --release --target {{target}} --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
+    cargo build --release --target {{target}} --workspace --exclude blockwork-linux-bridge
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
     $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
     ./scripts/build-msix.ps1 -Version $version -Target {{target}} -Arch {{arch}}

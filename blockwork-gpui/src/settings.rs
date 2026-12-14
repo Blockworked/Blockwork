@@ -394,6 +394,14 @@ fn general(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
             )],
         ),
         row(
+            t("Interface"),
+            t("Reopens the editor in the other interface. Hotkeys and schedules stay active."),
+            vec![ctl(
+                "switch_interface",
+                Widget::Button(button(t("Switch to Qt"))),
+            )],
+        ),
+        row(
             t("Close to tray"),
             t("Keep hotkeys and schedules active after closing the editor."),
             vec![switch(
@@ -1255,6 +1263,7 @@ pub fn action(key: &str, input: Input, state: &Value, ui: &Ui) -> Vec<Effect> {
     let index = || arg.parse::<u64>().ok();
     let pick = |options: &[&str], i: usize| options.get(i).map(|v| v.to_string());
     match (name, input) {
+        ("switch_interface", Click) => vec![Send("switch_interface", json!({"interface": "qt"}))],
         ("color_scheme", Pick(i)) => pick(&SCHEMES, i)
             .map(|scheme| vec![Send("set_color_scheme", json!({"scheme":scheme}))])
             .unwrap_or_default(),

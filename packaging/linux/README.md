@@ -4,17 +4,12 @@ Every Linux package installs Blockwork the same way, through `install.sh`:
 
 | Path | What |
 | --- | --- |
-| `/usr/lib/blockwork/blockwork`, `blockwork-daemon` | the UI and the daemon, side by side (the UI starts the daemon from beside itself) |
-| `/usr/bin/blockwork` | a link to the UI |
+| `/usr/lib/blockwork/blockwork`, `blockwork-gpui`, `blockwork-daemon` | the Qt and GPUI editors and their shared daemon |
+| `/usr/bin/blockwork` | opens the selected interface, Qt by default |
 | `/usr/share/applications/com.blockworked.Blockwork.desktop` | desktop entry, named after the app ID the metainfo uses |
 | `/usr/share/metainfo/com.blockworked.Blockwork.metainfo.xml` | software center listing |
 | `/usr/lib/udev/rules.d/60-blockwork-uinput.rules` | lets the user at the seat use `/dev/uinput` for playback |
 | `/usr/lib/modules-load.d/blockwork-uinput.conf` | loads `uinput` at boot |
-
-With `GPUI_BIN` set, `install.sh` also installs the experimental GPUI
-frontend through `install-gpui.sh`: `/usr/lib/blockwork/blockwork-gpui`,
-`/usr/bin/blockwork-gpui` and `com.blockworked.Blockwork.GPUI.desktop`. No
-release package sets it.
 
 Recording and hotkeys read `/dev/input/event*`, which still needs the user in
 the `input` group. The packages don't add anyone to it.

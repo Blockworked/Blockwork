@@ -3,8 +3,6 @@ runtime: org.kde.Platform
 runtime-version: '6.10'
 sdk: org.kde.Sdk
 command: blockwork
-sdk-extensions:
-  - org.freedesktop.Sdk.Extension.rust-stable
 
 # Upstream ships res/blockwork.desktop with Icon=blockwork; these rename both
 # to the app id at export.
@@ -40,7 +38,6 @@ finish-args:
   - --filesystem=home
 
 build-options:
-  append-path: /usr/lib/sdk/rust-stable/bin
   libdir: /app/lib
   env:
     CARGO_HOME: /run/build/blockwork/cargo
@@ -48,10 +45,56 @@ build-options:
     CARGO_BUILD_JOBS: '6'
 
 modules:
-  # The daemon's tray icon uses AppIndicator; the UI itself is Qt Quick.
+  # The daemon uses AppIndicator for the tray icon.
   - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
 
+  # The KDE SDK's Rust extension is older than GPUI's minimum.
+  - name: rust-toolchain
+    buildsystem: simple
+    build-options:
+      no-debuginfo: true
+      strip: false
+    build-commands:
+      - rustc/install.sh --prefix=/app/lib/blockwork-build-rust --disable-ldconfig
+      - rust-std/install.sh --prefix=/app/lib/blockwork-build-rust --disable-ldconfig
+      - cargo/install.sh --prefix=/app/lib/blockwork-build-rust --disable-ldconfig
+    cleanup:
+      - /lib/blockwork-build-rust
+    sources:
+      - type: archive
+        only-arches: [x86_64]
+        url: https://static.rust-lang.org/dist/rustc-1.100.0-x86_64-unknown-linux-gnu.tar.xz
+        sha256: f1d0b1dec81dab6f523cd098507763487b0d4bd7fd2c87582f154128719be03b
+        dest: rustc
+      - type: archive
+        only-arches: [aarch64]
+        url: https://static.rust-lang.org/dist/rustc-1.100.0-aarch64-unknown-linux-gnu.tar.xz
+        sha256: fcbfa5b8a0cb28f0c4edfb6dda6910ee910993db31f05258613f5cd5b851263a
+        dest: rustc
+      - type: archive
+        only-arches: [x86_64]
+        url: https://static.rust-lang.org/dist/rust-std-1.100.0-x86_64-unknown-linux-gnu.tar.xz
+        sha256: 4591b6486594ded52ecd6135db95bf9355bbd3ca7a380888b141528bbcf9a5d4
+        dest: rust-std
+      - type: archive
+        only-arches: [aarch64]
+        url: https://static.rust-lang.org/dist/rust-std-1.100.0-aarch64-unknown-linux-gnu.tar.xz
+        sha256: c73f62fbe5d837f9807ed9e0076575dd8d3475c79af2b30e3570d328e6713f8f
+        dest: rust-std
+      - type: archive
+        only-arches: [x86_64]
+        url: https://static.rust-lang.org/dist/cargo-1.100.0-x86_64-unknown-linux-gnu.tar.xz
+        sha256: 7e29ce07d7c6e92d1826870575ba27d57fff6cb3e754aa57d99099cb88fab35d
+        dest: cargo
+      - type: archive
+        only-arches: [aarch64]
+        url: https://static.rust-lang.org/dist/cargo-1.100.0-aarch64-unknown-linux-gnu.tar.xz
+        sha256: d07ee80eb6ba3c5845c554ac88086e1ff5d63f83d99c3c09cb32504cbedd6844
+        dest: cargo
+
   - name: blockwork
+    build-options:
+      prepend-path: /app/lib/blockwork-build-rust/bin
     buildsystem: simple
     build-commands:
       # blockwork-qt intentionally consumes the QML module from the sibling
@@ -65,9 +108,10 @@ modules:
         export QMAKE="$(command -v qmake6 || command -v qmake)"
         test -n "$QMAKE"
         export BLOCKWORK_QWINDOWKIT_SOURCE_DIR="$PWD/.flatpak-qwindowkit"
-        cargo --offline build --release --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
+        cargo --offline build --release --workspace --exclude blockwork-linux-bridge
       - install -Dm755 target/release/blockwork /app/lib/blockwork/blockwork
       - install -Dm755 target/release/blockwork-daemon /app/lib/blockwork/blockwork-daemon
+      - install -Dm755 target/release/blockwork-gpui /app/lib/blockwork/blockwork-gpui
       - install -Dm644 res/licenses/QWindowKit-LICENSE /app/share/licenses/blockwork/QWindowKit-LICENSE
       - mkdir -p /app/bin
       - |

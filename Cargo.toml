@@ -17,6 +17,8 @@ resolver = "2"
 
 default-members = [
     "blockwork-app",
+    "blockwork-daemon",
+    "blockwork-gpui",
     "blockwork-qt",
 ]
 

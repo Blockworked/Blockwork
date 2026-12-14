@@ -33,6 +33,7 @@ Remove-Item -LiteralPath $Destination -Recurse -Force -ErrorAction SilentlyConti
 New-Item -ItemType Directory -Path $Destination | Out-Null
 Copy-Item (Join-Path $release "blockwork.exe") $Destination
 Copy-Item (Join-Path $release "blockwork-daemon.exe") $Destination
+Copy-Item (Join-Path $release "blockwork-gpui.exe") $Destination
 New-Item -ItemType Directory -Force -Path (Join-Path $Destination "licenses") | Out-Null
 Copy-Item (Join-Path $root "res/licenses/QWindowKit-LICENSE") (Join-Path $Destination "licenses/QWindowKit-LICENSE")
 

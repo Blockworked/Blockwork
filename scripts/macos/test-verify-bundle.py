@@ -38,6 +38,7 @@ with tempfile.TemporaryDirectory(prefix='blockwork-validator-') as temporary:
     main.write_text('int main(void) { return 0; }\n')
     run('clang', *compile_flags, str(main), '-o', str(binaries / 'Blockwork'))
     shutil.copy2(binaries / 'Blockwork', binaries / 'blockwork-daemon')
+    shutil.copy2(binaries / 'Blockwork', binaries / 'blockwork-gpui')
     renderer = binaries / 'Blockwork Helper (Renderer)'
     shutil.copy2(binaries / 'Blockwork', renderer)
     library = frameworks / 'libprobe.dylib'
@@ -49,13 +50,13 @@ with tempfile.TemporaryDirectory(prefix='blockwork-validator-') as temporary:
     def sign():
         # Signing the main executable may validate its enclosing bundle.
         # Intel clang leaves nested code unsigned, so sign inside out.
-        for image in [binaries / 'blockwork-daemon', renderer, library]:
+        for image in [binaries / 'blockwork-daemon', binaries / 'blockwork-gpui', renderer, library]:
             run('codesign', '--force', '--sign', '-', str(image))
         run('codesign', '--force', '--sign', '-', str(bundle))
 
     sign()
     valid = run(sys.executable, str(validator), str(bundle))
-    assert 'Validated 4 Mach-O images' in valid.stdout, valid.stdout
+    assert 'Validated 5 Mach-O images' in valid.stdout, valid.stdout
     # A genuine load dependency must still be rejected. Re-sign both levels
     # so the failure cannot be explained by the prior signature check.
     host_only = str(root / 'missing-host-library.dylib')
