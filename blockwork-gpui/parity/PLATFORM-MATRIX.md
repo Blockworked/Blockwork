@@ -16,8 +16,20 @@ backend inside KWin.
 | Recording overlay | The daemon entered countdown and active states. The Stop recording button returned the editor to idle. Raw device recording was outside this isolated run. | AT-SPI's Record action entered countdown and the recording card appeared when the daemon went active. |
 | Macro form and message | `prompts_daemon.sh` drove actual Qt and GPUI prompts from the same macro. Both replied with the same values and closed cleanly. The second prompt displayed `Ann Lee\|true\|HTML\|72`. | The same macro showed the form and summary on the GPUI X11 backend and both prompts sent final replies. |
 | Tooltip | The target button received the click under the centered tooltip. The tooltip expired and exited successfully. | The original X11 tooltip intercepted the click. With the empty X11 input shape, the target received clicks through the tooltip and beside it. |
-| Keyboard and scale | At 125%, German physical keys appended `zü` to `report`. At 150%, French circumflex, E and É keys returned `reporteé` in GPUI and `reportêé` in Qt. IME preedit still needs coverage. | Non-US layout and mixed DPI pending. |
+| Keyboard and scale | At 125%, German physical keys appended `zü` to `report`. At 150%, French circumflex, E and É keys returned `reportêé` in both GPUI and Qt. IME preedit still needs coverage. | Non-US layout and mixed DPI pending. |
 | Accessibility | AT-SPI exposed canvas slots and headings. It opened Settings, selected `Games` from a choice prompt and selected `Paste as plain text` from a menu prompt. Screen-reader speech, slider actions and canvas move announcements still need an end-to-end check. | AT-SPI exposed shell controls and activated Record. Screen-reader speech remains pending. |
+
+The keyboard retest used the same `cdc993b` GPUI binary with both drivers.
+With the French layout and the `text` prompt, send `key 26 key 18 key 3 key 28`
+in one fake-input invocation. The original driver returned `reporteé` even
+with 250 ms between keys. Wayland and XKB traces showed KWin adding seat
+capabilities on fake-input authentication. GPUI rebound the keyboard and
+loaded a fresh keymap between the dead key and E, losing the compose state.
+The driver now completes an authentication roundtrip and allows 500 ms for
+clients to process device changes before input. With the new driver the same
+compose state produced `ê`, and two successive compositions followed by É
+returned `reportêôé`. This checks typing on a settled seat. A seat capability
+change during composition can still interrupt it in GPUI `531fd5d`.
 
 The screen picker retest used builds based on `f127059` with the Xwayland
 capture and overlay fixes. The original daemon got `BadMatch` reading the

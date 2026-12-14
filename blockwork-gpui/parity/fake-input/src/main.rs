@@ -96,6 +96,14 @@ fn main() {
         sleep(Duration::from_millis(60));
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // KWin adds a virtual device on authentication. Sending a dead key in
+    // the same batch can start composition on a keyboard GPUI then replaces
+    // on seat.capabilities. A roundtrip syncs KWin, not the other clients,
+    // so give them time to bind the new keyboard and receive its keymap.
+    queue
+        .roundtrip(&mut state)
+        .expect("authenticate fake input");
+    sleep(Duration::from_millis(500));
     let mut i = 0;
     let num = |i: usize| -> f64 { args[i].parse().expect("a number") };
     while i < args.len() {
