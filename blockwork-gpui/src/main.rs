@@ -79,11 +79,11 @@ use blockwork_client::{
     state::{AppEntryDto, StateDto},
 };
 use gpui::{
-    AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, DispatchPhase, Entity, Focusable,
-    FontWeight, KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseUpEvent,
-    Pixels, Point, Render, ScrollHandle, SharedString, Subscription, TitlebarOptions, WeakEntity,
-    Window, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations,
-    WindowOptions, anchored, canvas, deferred, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, Entity, Focusable, FontWeight,
+    KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, Pixels, Point, Render,
+    ScrollHandle, SharedString, Subscription, TitlebarOptions, WeakEntity, Window,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
+    anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
@@ -3142,7 +3142,6 @@ impl Shell {
         if let (Some(editor), Some(canvas)) = (self.editor.clone(), self.canvas.clone()) {
             let palette = editor.read(cx).palette.clone();
             let width = palette.read(cx).state.width;
-            let visible_palette = (!self.sidebar_collapsed).then(|| palette.clone());
             let ghost = editor.read(cx).ghost_items(cx);
             page = page
                 .child(
@@ -3167,29 +3166,9 @@ impl Shell {
                         .child(
                             gpui::canvas(
                                 |_, _, _| (),
-                                move |bounds, _, window, cx| {
+                                move |_, _, window, cx| {
                                     // Over everything, as the drag controller's ghost is.
                                     paint_list(&ghost, point(px(0.0), px(0.0)), window, cx);
-                                    if let Some(palette) = visible_palette {
-                                        let sidebar = Bounds::new(
-                                            bounds.origin,
-                                            size(px(width as f32), bounds.size.height),
-                                        );
-                                        // Match the canvas's Qt containment mask on release.
-                                        window.on_mouse_event(
-                                            move |event: &MouseUpEvent, phase, _, cx| {
-                                                if phase == DispatchPhase::Capture
-                                                    && event.button == MouseButton::Left
-                                                    && sidebar.contains(&event.position)
-                                                    && palette.read(cx).state.dragging
-                                                {
-                                                    palette.update(cx, |palette, cx| {
-                                                        palette.cancel_drag(cx)
-                                                    });
-                                                }
-                                            },
-                                        );
-                                    }
                                 },
                             )
                             .absolute()
