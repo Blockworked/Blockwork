@@ -119,10 +119,10 @@ jobs:
             libgl-dev
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude blockwork-gpui --all-targets -- -D warnings
 
       - name: Tests
-        run: cargo test --workspace --exclude blockwork-linux-bridge
+        run: cargo test --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
 
       # Records from a fake touchscreen and plays into a fake uinput.
       - name: Touch on a fake touchscreen
@@ -135,7 +135,7 @@ jobs:
         run: |
           msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
           rustup toolchain install "$msrv" --profile minimal
-          cargo "+$msrv" check --workspace --exclude blockwork-linux-bridge
+          cargo "+$msrv" check --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
 
       # blockwork-ffi's build regenerates the C header the Geometry Dash mod
       # compiles against; a stale committed copy fails here.

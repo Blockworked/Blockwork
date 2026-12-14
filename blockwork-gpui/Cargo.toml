@@ -1,19 +1,18 @@
-# Opt-in workspace for the experimental frontend.
-[workspace]
-resolver = "2"
-
 [package]
 name = "blockwork-gpui"
-version = "0.6.5"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
+# The pinned GPUI needs a newer Rust than the Qt app.
+rust-version = "1.100"
 publish = false
 
 [dependencies]
 blockwork-client = { path = "../blockwork-client" }
-# The G4 branch is local while the editor integration is in development.
-blockstitch-gpui = { path = "../../blockstitch/crates/blockstitch-gpui" }
-blockstitch-view = { path = "../../blockstitch/crates/blockstitch-view" }
-blockstitch-core = { path = "../../blockstitch/crates/blockstitch-core" }
+# blockstitch's gpui branch, pinned apart from the Qt app's blockstitch rev.
+# Move all three (and the root accesskit patch) together.
+blockstitch-gpui = { git = "https://github.com/Blockworked/blockstitch", rev = "fd0338eefee69bc894aa23d04961891436bceabf" }
+blockstitch-view = { git = "https://github.com/Blockworked/blockstitch", rev = "fd0338eefee69bc894aa23d04961891436bceabf" }
+blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "fd0338eefee69bc894aa23d04961891436bceabf" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9" }
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9", features = ["wayland", "x11"] }
@@ -32,12 +31,3 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 raw-window-handle = "0.6"
 x11rb = { version = "0.13", features = ["randr"] }
-
-[profile.dev]
-opt-level = 1
-[profile.dev.package."*"]
-opt-level = 3
-
-# The kit's AT-SPI fix, so disabled controls read as off on Linux.
-[patch.crates-io]
-accesskit_atspi_common = { path = "../../blockstitch/crates/blockstitch-gpui/vendor/accesskit_atspi_common" }

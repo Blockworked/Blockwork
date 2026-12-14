@@ -1,23 +1,25 @@
 # Blockwork GPUI
 
-Experimental desktop frontend for G6. The separate Cargo workspace keeps the
-GPUI dependencies out of Blockwork's regular build and release jobs.
+Experimental desktop frontend for G6, a member of the Blockwork workspace.
+The regular build, test and release jobs exclude it (`--exclude
+blockwork-gpui`), and `default-members` leaves it out of a plain
+`cargo build`.
 
-Build the daemon from the Blockwork root, then build the frontend from this
-directory. Run the two executables from the same directory so the shared
-client can start the daemon if needed. Use the same debug or release profile
-for both executables.
+Run it from the Blockwork root. The shared client starts `blockwork-daemon`
+from the same target folder, so build the daemon with the same profile:
 
 ```sh
-cargo build --locked -p blockwork-daemon
-cd blockwork-gpui
-cargo build --locked
-cp ../target/debug/blockwork-daemon target/debug/
-target/debug/blockwork-gpui
+cargo build -p blockwork-daemon
+cargo run -p blockwork-gpui
 ```
 
-The frontend uses the sibling `blockstitch` checkout while G4 is in progress.
-Both crates pin standalone GPUI v0.3.0 at `531fd5d` and use Rust 1.100.0.
+It pins blockstitch's `gpui` branch by commit, apart from the Qt app's
+blockstitch rev: move the `blockstitch-gpui`, `blockstitch-view` and
+`blockstitch-core` pins in this crate and the root `accesskit_atspi_common`
+patch together. To try a local blockstitch checkout, point the three pins at
+`../blockstitch/crates/...` paths and undo it before committing.
+
+It pins standalone GPUI v0.3.0 at `531fd5d` and needs Rust 1.100 or newer.
 
 The shell opens macros from the library popup, edits them on the canvas with
 the palette laid over it, runs and records them, shows run marks,
@@ -173,12 +175,8 @@ installs `blockwork-gpui` into `/usr/lib/blockwork` next to the installed
 daemon, with `/usr/bin/blockwork-gpui` and its own desktop entry.
 `packaging/linux/install.sh` does the same when `GPUI_BIN` names the binary;
 without it, packages are unchanged. The `GPUI preview` workflow builds and
-tests it on Linux and uploads a tarball with the daemon; it needs the
-blockstitch branch with the GPUI crates (`gpui` by default) on GitHub.
+tests it on Linux and uploads a tarball with the daemon.
 
-A Flatpak would need, in order: a fixed blockstitch commit for the GPUI
-crates instead of the sibling path; `flatpak-cargo-generator` run on this
-crate's `Cargo.lock` into a second sources file (it adds the GPUI git
-checkout at `531fd5d`); Rust 1.100 (the SDK's rust-stable extension once it
-has it); and a module that builds with `--offline` and installs `blockwork-gpui` and
+A Flatpak would need Rust 1.100 (the SDK's rust-stable extension once it
+has it) and a module that builds with `--offline` and installs `blockwork-gpui` and
 `com.blockworked.Blockwork.GPUI.desktop` into `/app`.

@@ -32,11 +32,11 @@ build *args:
     set -eu
     q="${QMAKE:-$(command -v qmake6 || true)}"
     if [ -n "$q" ]; then export QMAKE="$q"; fi
-    cargo build --release --workspace --exclude blockwork-linux-bridge {{args}}
+    cargo build --release --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui {{args}}
 
 [windows]
 build *args:
-    cargo build --release --workspace --exclude blockwork-linux-bridge {{args}}
+    cargo build --release --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui {{args}}
 
 [linux]
 run: build kwin-plugin
@@ -90,7 +90,7 @@ run: build
     dist\windows-local\blockwork.exe
 
 test:
-    cargo test --workspace --exclude blockwork-linux-bridge
+    cargo test --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
 
 # QML tests against the pinned blockstitch (fetched into ../blockstitch if missing).
 test-qml blockstitch="../blockstitch" *filters="":
@@ -164,7 +164,7 @@ uninstall:
 [linux]
 gpui-build:
     cargo build --release --locked -p blockwork-daemon
-    cd blockwork-gpui && cargo build --release --locked
+    cargo build --release --locked -p blockwork-gpui
 
 [linux]
 gpui-install: gpui-build
@@ -254,7 +254,7 @@ macos-install *args:
 msix target="x86_64-pc-windows-msvc" arch="x64":
     #!pwsh
     $ErrorActionPreference = "Stop"
-    cargo build --release --target {{target}} --workspace --exclude blockwork-linux-bridge
+    cargo build --release --target {{target}} --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
     $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
     ./scripts/build-msix.ps1 -Version $version -Target {{target}} -Arch {{arch}}

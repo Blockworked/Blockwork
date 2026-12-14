@@ -2,13 +2,13 @@
 # Installs the experimental GPUI frontend beside an installed Blockwork, never
 # in place of the Qt app: it uses the same daemon from the same folder.
 # usage: packaging/linux/install-gpui.sh DESTDIR [PREFIX=/usr, may be ""] [GPUI_BIN]
-# GPUI_BIN defaults to blockwork-gpui/target/release/blockwork-gpui. Set
+# GPUI_BIN defaults to target/release/blockwork-gpui. Set
 # WITH_DAEMON to a daemon binary to install it too (a standalone preview).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 dest="${1:?DESTDIR}"
 prefix="${2-/usr}"
-gpui="${3:-blockwork-gpui/target/release/blockwork-gpui}"
+gpui="${3:-target/release/blockwork-gpui}"
 root="$dest$prefix"
 
 [[ -x $gpui ]] || { echo "missing $gpui: build blockwork-gpui in release first" >&2; exit 1; }

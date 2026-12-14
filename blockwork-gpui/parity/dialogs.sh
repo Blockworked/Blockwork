@@ -20,12 +20,11 @@ scheme="${3:-dark}"
 settle="${PARITY_SETTLE:-6}"
 name="${page%%:*}"
 fixture="$here/pages/macro.json"
-gpui="$root/blockwork-gpui/target/debug/blockwork-gpui"
+gpui="$root/target/debug/blockwork-gpui"
 daemon="${PARITY_DAEMON:-$root/target/debug/blockwork-daemon}"
 for bin in "$gpui" "$daemon"; do
     [[ -x $bin ]] || { echo "missing $bin: build it first" >&2; exit 1; }
 done
-cp "$daemon" "$(dirname "$gpui")/blockwork-daemon"
 
 cleanup() {
     for _ in 1 2 3 4 5; do

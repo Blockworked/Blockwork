@@ -31,7 +31,7 @@ settle="${PLATFORM_SETTLE:-6}"
 fixture="${PLATFORM_MACRO:-$root/blockwork-model/tests/fixtures/editor-baseline/macro.json}"
 fixture_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture")"
 case "${PLATFORM_APP:-gpui}" in
-    gpui) app="$root/blockwork-gpui/target/debug/blockwork-gpui" ;;
+    gpui) app="$root/target/debug/blockwork-gpui" ;;
     qt) app="$root/target/debug/blockwork" ;;
     *) app="$PLATFORM_APP" ;;
 esac

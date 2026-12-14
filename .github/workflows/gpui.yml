@@ -7,6 +7,8 @@ on:
   push:
     paths:
       - "blockwork-gpui/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - "blockwork-client/**"
       - "blockwork-protocol/**"
       - "blockwork-daemon/**"
@@ -14,14 +16,6 @@ on:
       - "res/blockwork-gpui.desktop"
       - ".github/workflows/gpui.yml"
   workflow_dispatch:
-    inputs:
-      blockstitch_ref:
-        description: blockstitch branch or commit with the GPUI crates
-        default: gpui
-
-env:
-  # blockwork-gpui builds against the sibling blockstitch checkout.
-  BLOCKSTITCH_REF: ${{ inputs.blockstitch_ref || 'gpui' }}
 
 jobs:
   linux:
@@ -29,14 +23,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check out blockstitch
-        run: |
-          git init -q ../blockstitch
-          git -C ../blockstitch remote add origin https://github.com/Blockworked/blockstitch.git
-          git -C ../blockstitch fetch --depth 1 origin "$BLOCKSTITCH_REF"
-          git -C ../blockstitch checkout -q --detach FETCH_HEAD
-          echo "blockstitch $(git -C ../blockstitch rev-parse HEAD)"
 
       - name: Install Linux system dependencies
         run: |
@@ -48,43 +34,35 @@ jobs:
             libxcb-randr0-dev libxcb-xfixes0-dev libxtst-dev libwayland-dev \
             libfontconfig-dev libclang-dev libgl-dev
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      # blockwork-gpui/rust-toolchain.toml pins its own Rust.
-      - name: Install the frontend's toolchain
-        working-directory: blockwork-gpui
-        run: rustup show active-toolchain || rustup toolchain install
+      # The pinned GPUI needs Rust 1.100 (blockwork-gpui's rust-version).
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: rustfmt
 
       - uses: Swatinem/rust-cache@v2
         with:
           key: gpui
-          workspaces: |
-            . -> target
-            blockwork-gpui -> target
 
       - name: Build the daemon
         run: cargo build --release --locked -p blockwork-daemon
 
       - name: Format
-        working-directory: blockwork-gpui
-        run: cargo fmt --all --check
+        run: cargo fmt -p blockwork-gpui --check
 
       - name: Tests
-        working-directory: blockwork-gpui
-        run: cargo test --locked
+        run: cargo test --locked -p blockwork-gpui
 
       - name: Build the frontend
-        working-directory: blockwork-gpui
-        run: cargo build --release --locked
+        run: cargo build --release --locked -p blockwork-gpui
 
       - name: Package
         id: package
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' blockwork-gpui/Cargo.toml | head -n 1)
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           name="blockwork-gpui-linux-x86_64-${version}-dev.${GITHUB_SHA:0:7}"
           stage="$RUNNER_TEMP/$name"
           WITH_DAEMON=target/release/blockwork-daemon \
-            packaging/linux/install-gpui.sh "$stage" "" blockwork-gpui/target/release/blockwork-gpui
+            packaging/linux/install-gpui.sh "$stage" "" target/release/blockwork-gpui
           cp blockwork-gpui/KNOWN-DIFFERENCES.md LICENSE "$stage/"
           tar -C "$RUNNER_TEMP" -czf "$name.tar.gz" "$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"

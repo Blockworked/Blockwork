@@ -47,7 +47,7 @@ def apps():
 
 def languages():
     """The language details the GPUI build compiled in, as the Qt translator gives them."""
-    found = sorted((root / "blockwork-gpui/target").glob("*/build/blockwork-client/*/out/languages.json"),
+    found = sorted((root / "target").glob("*/build/blockwork-client/*/out/languages.json"),
                    key=lambda p: p.stat().st_mtime)
     if not found:
         sys.exit("no compiled languages.json: build blockwork-gpui first")

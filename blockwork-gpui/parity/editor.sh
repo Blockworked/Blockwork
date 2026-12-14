@@ -4,8 +4,8 @@
 # shell, each in its own headless KWin, screenshots the window and compares
 # the two with blockstitch's compare.py. Usage:
 #   blockwork-gpui/parity/editor.sh <out-dir> [dark|light]
-# Build first: `cargo build -p blockwork-daemon -p blockwork-qt` in the
-# Blockwork root and `cargo build` in blockwork-gpui. Needs kwin_wayland,
+# Build first: `cargo build -p blockwork-daemon -p blockwork-qt -p
+# blockwork-gpui` in the Blockwork root. Needs kwin_wayland,
 # spectacle, dbus-run-session and Python 3 with numpy and Pillow.
 # PARITY_MIN_SSIM (default 0.9) fails the run below that score.
 set -euo pipefail
@@ -19,15 +19,13 @@ compare="$root/../blockstitch/tests/parity/compare.py"
 fixture="${PARITY_MACRO:-$root/blockwork-model/tests/fixtures/editor-baseline/macro.json}"
 fixture_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture")"
 qt="$root/target/debug/blockwork"
-gpui="$root/blockwork-gpui/target/debug/blockwork-gpui"
+gpui="$root/target/debug/blockwork-gpui"
 daemon="$root/target/debug/blockwork-daemon"
 for bin in "$qt" "$gpui" "$daemon"; do
     [[ -x $bin ]] || { echo "missing $bin: build it first" >&2; exit 1; }
 done
 [[ -f $compare ]] || { echo "missing $compare: check out blockstitch next to Blockwork" >&2; exit 1; }
 
-# The GPUI shell starts the daemon next to it.
-cp "$daemon" "$(dirname "$gpui")/blockwork-daemon"
 
 # The session's portals may still hold FUSE mounts in the runtime dir.
 cleanup() {

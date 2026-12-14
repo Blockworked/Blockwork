@@ -28,14 +28,13 @@ case "$name" in
 esac
 fixture_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture")"
 qt="$root/target/debug/blockwork"
-gpui="$root/blockwork-gpui/target/debug/blockwork-gpui"
+gpui="$root/target/debug/blockwork-gpui"
 daemon="$root/target/debug/blockwork-daemon"
 fake="$here/fake-input/target/debug/fake-input"
 for bin in "$qt" "$gpui" "$daemon" "$fake"; do
     [[ -x $bin ]] || { echo "missing $bin: build it first" >&2; exit 1; }
 done
 [[ -f $compare ]] || { echo "missing $compare: check out blockstitch next to Blockwork" >&2; exit 1; }
-cp "$daemon" "$(dirname "$gpui")/blockwork-daemon"
 
 cleanup() {
     for _ in 1 2 3 4 5; do

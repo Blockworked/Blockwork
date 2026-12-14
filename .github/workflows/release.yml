@@ -118,7 +118,7 @@ jobs:
         env:
           # Allow transient registry DNS failures to recover before failing the build.
           CARGO_NET_RETRY: '10'
-        run: cargo build --release --target ${{ matrix.target }} --workspace --exclude blockwork-linux-bridge
+        run: cargo build --release --target ${{ matrix.target }} --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
 
       - name: Stage Qt application (Windows)
         if: runner.os == 'Windows'
@@ -344,7 +344,7 @@ jobs:
             libxcb-util1
 
       - name: Build (release)
-        run: cargo build --release --target ${{ matrix.target }} --workspace --exclude blockwork-linux-bridge
+        run: cargo build --release --target ${{ matrix.target }} --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
 
       - name: Build AppImage
         run: |
@@ -456,7 +456,7 @@ jobs:
           CARGO_PROFILE_RELEASE_STRIP: 'true'
           # GNU ld's --as-needed drops Qt libraries cxx-qt's static archives need.
           RUSTFLAGS: -Clink-arg=-fuse-ld=lld
-        run: cargo build --release --workspace --exclude blockwork-linux-bridge
+        run: cargo build --release --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
 
       - name: Build .deb
         run: |

@@ -65,7 +65,7 @@ modules:
         export QMAKE="$(command -v qmake6 || command -v qmake)"
         test -n "$QMAKE"
         export BLOCKWORK_QWINDOWKIT_SOURCE_DIR="$PWD/.flatpak-qwindowkit"
-        cargo --offline build --release --workspace --exclude blockwork-linux-bridge
+        cargo --offline build --release --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
       - install -Dm755 target/release/blockwork /app/lib/blockwork/blockwork
       - install -Dm755 target/release/blockwork-daemon /app/lib/blockwork/blockwork-daemon
       - install -Dm644 res/licenses/QWindowKit-LICENSE /app/share/licenses/blockwork/QWindowKit-LICENSE

@@ -7,6 +7,7 @@ members = [
     "blockwork-core",
     "blockwork-daemon",
     "blockwork-ffi",
+    "blockwork-gpui",
     "blockwork-linux-bridge",
     "blockwork-model",
     "blockwork-protocol",
@@ -87,6 +88,53 @@ ureq = { version = "3.4", default-features = false, features = ["rustls", "gzip"
 regex = "1.13"
 security-framework = { version = "3.7", default-features = false }
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
+
+# The GPUI kit's AT-SPI fix, so disabled controls read as off on Linux.
+# Only blockwork-gpui pulls in accesskit. Keep the rev in step with
+# blockwork-gpui's blockstitch pins.
+[patch.crates-io]
+accesskit_atspi_common = { git = "https://github.com/Blockworked/blockstitch", rev = "fd0338eefee69bc894aa23d04961891436bceabf" }
+
+# blockwork-gpui's rendering path is unusably slow unoptimized; this keeps
+# debug builds of the rest of the workspace unchanged.
+[profile.dev.package.gpui]
+opt-level = 3
+[profile.dev.package.gpui_platform_linux]
+opt-level = 3
+[profile.dev.package.gpui_renderer_wgpu]
+opt-level = 3
+[profile.dev.package.gpui_sum_tree]
+opt-level = 3
+[profile.dev.package.wgpu]
+opt-level = 3
+[profile.dev.package."wgpu-core"]
+opt-level = 3
+[profile.dev.package."wgpu-hal"]
+opt-level = 3
+[profile.dev.package.naga]
+opt-level = 3
+[profile.dev.package.taffy]
+opt-level = 3
+[profile.dev.package."cosmic-text"]
+opt-level = 3
+[profile.dev.package.swash]
+opt-level = 3
+[profile.dev.package.skrifa]
+opt-level = 3
+[profile.dev.package."read-fonts"]
+opt-level = 3
+[profile.dev.package.zeno]
+opt-level = 3
+[profile.dev.package.resvg]
+opt-level = 3
+[profile.dev.package."tiny-skia"]
+opt-level = 3
+[profile.dev.package.etagere]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
 
 # The website's wasm editor (blockwork-web). Qt for WebAssembly uses JS
 # exceptions and Rust's emscripten std uses wasm ones, so it can't unwind.

@@ -22,7 +22,7 @@ fi
 settle="${PARITY_SETTLE:-4}"
 compare="$root/../blockstitch/tests/parity/compare.py"
 qt="${PARITY_QT:-$root/target/debug/blockwork}"
-gpui="$root/blockwork-gpui/target/debug/blockwork-gpui"
+gpui="$root/target/debug/blockwork-gpui"
 fake="$here/fake-input/target/debug/fake-input"
 for bin in "$qt" "$gpui"; do
     [[ -x $bin ]] || { echo "missing $bin: build it first" >&2; exit 1; }
