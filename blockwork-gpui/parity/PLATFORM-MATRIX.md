@@ -24,7 +24,10 @@ capture and overlay fixes. The original daemon got `BadMatch` reading the
 Xwayland root. The retest used KWin at 100% with screenshot permission
 enabled, verified the overlay at (0, 0) and editor focus after acceptance,
 then decoded the saved FindImage PNG and compared it with the same crop
-from a pre-picker screenshot. Native Wayland also saved a 160 × 50 PNG.
+from a pre-picker screenshot. The integrated build at `f4624a8` repeated
+the exact match with Enter and Use selection. Native Wayland matched the
+160 × 50 crop with fixed target colors. The default GTK button dims when
+it loses focus, so a screenshot taken before opening the picker differs.
 
 GNOME Shell and a standalone Xorg server were unavailable. The GNOME
 fullscreen overlay fallback needs a compositor run, including individual
