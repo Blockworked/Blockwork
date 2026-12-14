@@ -315,10 +315,69 @@ ApplicationWindow {
     }
 
     Rectangle {
-        visible: bridge.lastError.length > 0 && bridge.connected
-        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        height: 38; color: Theme.dangerBackground; z: 110
-        Text { anchors.centerIn: parent; text: bridge.lastError; color: Theme.danger; font.pixelSize: 13 }
+        id: errorNotice
+        objectName: "appErrorNotice"
+        visible: bridge.lastError.length > 0 && root.uiReady && root.startupComplete
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: 64
+        anchors.rightMargin: 16
+        width: 388
+        height: Math.max(28, errorScroll.height + 2) + 20
+        radius: Theme.radius
+        color: Theme.dangerBackground
+        border.color: Theme.dangerBorder
+        z: 110
+
+        MouseArea { anchors.fill: parent }
+        LucideIcon {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.leftMargin: 12
+            anchors.topMargin: 16
+            name: "circle-alert"
+            color: Theme.danger
+            width: 16
+            height: 16
+        }
+        StitchScrollView {
+            id: errorScroll
+            anchors.left: parent.left
+            anchors.right: dismissError.left
+            anchors.top: parent.top
+            anchors.leftMargin: 38
+            anchors.rightMargin: 8
+            anchors.topMargin: 13
+            height: Math.min(errorText.implicitHeight, 128)
+            contentWidth: availableWidth
+
+            Text {
+                id: errorText
+                width: errorScroll.availableWidth
+                text: bridge.lastError
+                textFormat: Text.PlainText
+                color: Theme.text
+                font.pixelSize: 13
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+        }
+        StitchButton {
+            id: dismissError
+            objectName: "dismissAppError"
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.rightMargin: 8
+            anchors.topMargin: 10
+            implicitWidth: 28
+            implicitHeight: 28
+            iconName: "x"
+            flat: true
+            ToolTip.text: qsTr("Dismiss error")
+            ToolTip.visible: hovered
+            onClicked: bridge.lastError = ""
+        }
     }
     }
     Item {

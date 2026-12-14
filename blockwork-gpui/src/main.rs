@@ -375,7 +375,6 @@ impl Shell {
     ) -> String {
         self.next_request += 1;
         let key = format!("gpui-{}", self.next_request);
-        self.status = None;
         if self
             .requests
             .send(Request::Call {
@@ -919,6 +918,13 @@ impl Shell {
         if let ControlEvent::ContextMenu(x, y) = *event {
             if let Some(field) = self.widgets.control(key) {
                 self.text_menu(field, point(px(x as f32), px(y as f32)), window, cx);
+            }
+            return;
+        }
+        if key == "dismiss-error" {
+            if *event == ControlEvent::Clicked {
+                self.status = None;
+                cx.notify();
             }
             return;
         }
@@ -3889,6 +3895,64 @@ fn block_label(record: &Value, id: &str, locale: &str) -> String {
     out.to_lowercase()
 }
 
+impl Shell {
+    fn error_notice(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.state.as_ref()?;
+        let message = SharedString::from(self.status.clone()?);
+        let label = self.tr("Main", "Dismiss error");
+        self.widgets.name("dismiss-error", label.clone());
+        self.widgets.tip("dismiss-error", label);
+        let dismiss = self.widget(
+            "dismiss-error",
+            Widget::Button(button("").icon("x").flat().size(Some(28.0), 28.0)),
+            window,
+            cx,
+        );
+        let kit = &self.kit;
+        Some(
+            div()
+                .id("app-error-notice")
+                .occlude()
+                .absolute()
+                .top(px(HEADER + 12.0))
+                .right(px(16.0))
+                .w(px(388.0))
+                .min_h(px(48.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(kit.c("dangerBorder"))
+                .bg(kit.c("dangerBackground"))
+                .px(px(10.0))
+                .py(px(9.0))
+                .flex()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .pt(px(6.0))
+                        .child(frame::icon(kit, "circle-alert", 16.0, "danger")),
+                )
+                .child(
+                    div()
+                        .id("app-error-message")
+                        .role(gpui::Role::Alert)
+                        .aria_label(message.clone())
+                        .flex_1()
+                        .min_w_0()
+                        .mt(px(4.0))
+                        .max_h(px(128.0))
+                        .overflow_scroll()
+                        .text_size(px(13.0))
+                        .line_height(px(block_dialogs::line(kit, 13.0, 400) as f32))
+                        .whitespace_normal()
+                        .child(message),
+                )
+                .child(dismiss)
+                .into_any_element(),
+        )
+    }
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_dialog(window, cx);
@@ -3937,27 +4001,8 @@ impl Render for Shell {
         } else {
             self.editor_page(window, cx)
         };
+        let error = self.error_notice(window, cx);
         self.widgets.end();
-        let corner = frame::corner(window);
-        let error = self
-            .status
-            .clone()
-            .filter(|_| self.state.is_some())
-            .map(|status| {
-                div()
-                    .absolute()
-                    .bottom_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(38.0))
-                    .rounded_b(corner)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(kit.c("dangerBackground"))
-                    .text_color(kit.c("danger"))
-                    .child(status)
-            });
         let pages = self.page_views(window, cx);
         let page = div()
             .id("shell")
