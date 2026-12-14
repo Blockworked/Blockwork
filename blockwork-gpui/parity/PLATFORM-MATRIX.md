@@ -1,0 +1,47 @@
+# GPUI overlay and platform checks
+
+## Linux session results
+
+These checks ran against the `7a4c316` line in a private KWin virtual
+session with a temporary settings directory, session bus and daemon.
+KWin fake input exercised the on-screen controls. Landlock kept the
+session away from host input devices. Xwayland rows use its X11 client
+backend inside KWin.
+
+| Surface | KDE Wayland | Xwayland |
+| --- | --- | --- |
+| Screen picker | Captured and saved a 60 × 50 image at 100%. Selected a region on the 150% secondary output beside a 100% primary and saved `1440,210,80,70`. | Saved a 60 × 50 image with GPUI on X11 and the daemon on Wayland. A run with both on X11 displayed the selection overlay and closed it after accepting, but produced no saved image. |
+| Window picker | Selected the private target and saved its title, `Private picker target`. | Saved the same title with both the GPUI editor and the target on Xwayland. |
+| Element picker | Saved `app=python3; name=Private test button; role=label` from a GTK4 target. The GTK3 target opened the search fallback. | Saved the same GTK4 selector with GPUI, the target and daemon using X11. |
+| Recording overlay | The daemon entered countdown and active states. The Stop recording button returned the editor to idle. Raw device recording was outside this isolated run. | AT-SPI's Record action entered countdown and the recording card appeared when the daemon went active. |
+| Macro form and message | `prompts_daemon.sh` drove actual Qt and GPUI prompts from the same macro. Both replied with the same values and closed cleanly. The second prompt displayed `Ann Lee\|true\|HTML\|72`. | The same macro showed the form and summary on the GPUI X11 backend and both prompts sent final replies. |
+| Tooltip | The target button received the click under the centered tooltip. The tooltip expired and exited successfully. | The original X11 tooltip intercepted the click. With the empty X11 input shape, the target received clicks through the tooltip and beside it. |
+| Keyboard and scale | At 125%, German physical keys appended `zü` to `report`. At 150%, French circumflex, E and É keys returned `reporteé` in GPUI and `reportêé` in Qt. IME preedit still needs coverage. | Non-US layout and mixed DPI pending. |
+| Accessibility | AT-SPI exposed canvas slots and headings. It opened Settings, selected `Games` from a choice prompt and selected `Paste as plain text` from a menu prompt. Screen-reader speech, slider actions and canvas move announcements still need an end-to-end check. | AT-SPI exposed shell controls and activated Record. Screen-reader speech remains pending. |
+
+GNOME Shell and a standalone Xorg server were unavailable. The GNOME
+fullscreen overlay fallback needs a compositor run, including individual
+output placement, focus restoration and capture portal permission.
+
+## Native platform matrix
+
+The dual-package workflow has Windows x64/ARM64 and macOS Intel/Apple
+Silicon build entries. This run had a Linux Rust target and private Linux
+compositors. No native Windows or macOS build or GUI test was executed.
+
+| Check | Windows 11 (x64, ARM64) | macOS (Apple Silicon, Intel) |
+| --- | --- | --- |
+| Install and start | Pending. Stage the installer and portable package. Confirm Qt opens first, switch to GPUI and reopen from the tray. | Pending. Stage the app bundle, open Qt first, switch to GPUI and reopen from the Dock and tray. |
+| Screen, window and element pickers | Pending. Verify capture and title on both displays and pick a named UI Automation control. Cancel each picker and confirm editor focus returns. | Pending. Verify permission grant/denial for Screen Recording and Accessibility. Check capture, window selection and element selection capabilities separately. |
+| Recording overlay | Pending. Start, cancel countdown, start again, capture test input and stop. Confirm the recording lands in the chosen strand. | Pending. Repeat with Input Monitoring granted and denied. |
+| Macro prompts and tooltips | Pending. Run the live form and summary macro with the editor closed, then test choice, menu, tooltip expiry and pointer pass-through. | Pending. Repeat from the bundled daemon and test pop-up stacking and focus. |
+| Scaling, keyboard and accessibility | Pending. On 125% and 150% outputs, verify picks and dialog hit targets. Exercise a dead key and IME composition. Invoke choices and Settings with Narrator. | Pending. Repeat with Retina and external displays, an alternate keyboard layout and VoiceOver. |
+
+## Automated and packaging checks
+
+The 132 passing GPUI Rust tests cover picker coordinate conversion,
+selection, recording states, prompt replies and icon data. These checks run
+without a native desktop.
+The clean Linux debug build used the pinned Lucide data without staged Qt
+QML. The standalone packaging script staged the GPUI executable, daemon,
+desktop entry and relative launcher symlink in a disposable directory.

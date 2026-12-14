@@ -1130,6 +1130,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
+ "lucide-qt",
  "raw-window-handle",
  "serde",
  "serde_json",

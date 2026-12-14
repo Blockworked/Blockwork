@@ -13,9 +13,10 @@
 #   PLATFORM_OPEN     BLOCKWORK_GPUI_OPEN for the shell
 #   PLATFORM_STEPS    fake-input steps (screen pixels) before the second shot
 #   PLATFORM_A11Y=1   write <name>-a11y.txt with the app's accessibility tree
-#   PLATFORM_A11Y_PRESS  button names to press through AT-SPI after that (quoted)
+#   PLATFORM_A11Y_PRESS  control names to activate through AT-SPI (quoted)
 #   PLATFORM_SETTLE   seconds before the first shot (default 6)
 #   PLATFORM_MACRO    the macro to open (default the editor baseline)
+#   PARITY_FAKE       fake-input executable (default parity/fake-input build)
 # Output: <name>-before.png, <name>-after.png (with steps), <name>-app.log,
 # <name>-kwin.log. Fake input only reaches this headless session.
 set -euo pipefail
@@ -36,7 +37,7 @@ case "${PLATFORM_APP:-gpui}" in
     *) app="$PLATFORM_APP" ;;
 esac
 daemon="$(dirname "$app")/blockwork-daemon"
-fake="$here/fake-input/target/debug/fake-input"
+fake="${PARITY_FAKE:-$here/fake-input/target/debug/fake-input}"
 [[ -x $app ]] || { echo "missing $app: build it first" >&2; exit 1; }
 [[ -x $daemon ]] || { echo "missing $daemon: copy the debug daemon next to the app" >&2; exit 1; }
 if [[ -n ${PLATFORM_STEPS:-} && ! -x $fake ]]; then
@@ -63,7 +64,7 @@ printf '[Layout]\nLayoutList=%s\nUse=true\n' "$layout" > "$state/config/kxkbrc"
 
 a11y=""
 if [[ -n ${PLATFORM_A11Y:-} ]]; then
-    a11y="python3 '$here/a11y_dump.py' '$(basename "$app")' ${PLATFORM_A11Y_PRESS:-} > '$out/$name-a11y.txt' 2>&1 || true"
+    a11y="python3 '$here/a11y_dump.py' '$(basename "$app")' ${PLATFORM_A11Y_PRESS:-} > '$out/$name-a11y.txt' 2>&1 || touch '$state/a11y-failed'"
 fi
 steps=""
 if [[ -n ${PLATFORM_STEPS:-} ]]; then
@@ -73,12 +74,14 @@ spectacle --background --nonotify --fullscreen --output '$out/$name-after.png' >
 fi
 cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
+set -e
 # kwin's --scale only enlarges the virtual mode; set the real output scale here.
 scales=(${scale//,/ })
 for i in \$(seq 0 $((outputs - 1))); do
     s=\${scales[\$i]:-\${scales[-1]}}
-    kscreen-doctor "output.Virtual-\$i.scale.\$s" > /dev/null 2>&1 || echo "could not scale Virtual-\$i" >&2
+    kscreen-doctor "output.Virtual-\$i.scale.\$s"
 done
+kscreen-doctor -o > "$out/$name-outputs.txt"
 sleep 1
 $([[ -n $a11y ]] && printf '%s\n' \
     "# No systemd here to activate them: start the a11y bus and registry by hand." \
@@ -99,15 +102,16 @@ chmod 700 "$state/session"
 (
     cd "$state"
     export HOME="$state/home" XDG_CONFIG_HOME="$state/config" XDG_DATA_HOME="$state/data"
-    export XDG_CACHE_HOME="$state/cache" XDG_RUNTIME_DIR="$state/r"
+    export XDG_CACHE_HOME="$state/cache" XDG_RUNTIME_DIR="$state/r" XDG_STATE_HOME="$state/data"
     export XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6 XDG_SESSION_TYPE=wayland
     export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
     export QT_QPA_PLATFORM=wayland LANG=en_US.UTF-8
-    unset DISPLAY WAYLAND_DISPLAY
-    dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
+    unset DISPLAY WAYLAND_DISPLAY AT_SPI_BUS_ADDRESS FLATPAK_ID
+    bash "$here/private-input.sh" dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
         --no-kactivities --socket "bwg-$name-$$" --width "${size%x*}" --height "${size#*x}" \
         --output-count "$outputs" --exit-with-session "$state/session" \
         > "$out/$name-kwin.log" 2>&1 || true
 )
 [[ -s $out/$name-before.png ]] || { echo "no screenshot for $name; see $out/$name-kwin.log" >&2; exit 1; }
+[[ ! -e $state/a11y-failed ]] || { echo "AT-SPI check failed; see $out/$name-a11y.txt" >&2; exit 1; }
 echo "$out/$name-before.png"

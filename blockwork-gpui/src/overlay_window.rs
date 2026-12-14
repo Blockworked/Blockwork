@@ -372,6 +372,12 @@ pub fn activate(window: &mut Window) {
     x11::activate(window);
 }
 
+/// Lets pointer events reach the window under a passive overlay.
+pub fn ignore_pointer(window: &Window) {
+    window.set_input_region(Some(&[]));
+    x11::ignore_pointer(window);
+}
+
 /// Closes every window in `handles`.
 pub fn close<V: 'static>(handles: &mut Vec<WindowHandle<V>>, cx: &mut App) {
     for handle in handles.drain(..) {
@@ -388,8 +394,10 @@ mod x11 {
         connection::Connection,
         protocol::{
             randr::ConnectionExt as _,
+            shape::{ConnectionExt as _, SK, SO},
             xproto::{
-                ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, EventMask, InputFocus,
+                ClientMessageEvent, ClipOrdering, ConfigureWindowAux, ConnectionExt as _,
+                EventMask, InputFocus,
             },
         },
     };
@@ -466,6 +474,21 @@ mod x11 {
         let _ = conn.set_input_focus(InputFocus::PARENT, id, x11rb::CURRENT_TIME);
         let _ = conn.flush();
     }
+
+    pub fn ignore_pointer(window: &Window) {
+        let Some(id) = id(window) else {
+            return;
+        };
+        let Ok((conn, _)) = x11rb::connect(None) else {
+            return;
+        };
+        // The pinned GPUI X11 backend leaves set_input_region unimplemented.
+        if let Ok(request) =
+            conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, id, 0, 0, &[])
+        {
+            let _ = request.check();
+        }
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -476,6 +499,7 @@ mod x11 {
     }
     pub fn focus(_: &gpui::Window) {}
     pub fn activate(_: &gpui::Window) {}
+    pub fn ignore_pointer(_: &gpui::Window) {}
 }
 
 #[cfg(test)]

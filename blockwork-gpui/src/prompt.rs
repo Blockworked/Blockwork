@@ -12,9 +12,9 @@ use blockstitch_gpui::controls::{ControlEvent, Kit};
 use blockstitch_gpui::load_fonts;
 use blockstitch_view::controls::{Control, Field};
 use gpui::{
-    AnyElement, App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
-    Render, Subscription, TitlebarOptions, Window, WindowAppearance, WindowBounds,
-    WindowDecorations, WindowOptions, div, prelude::*, px, size,
+    AccessibleAction, AnyElement, App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable,
+    KeyDownEvent, Render, Role, Subscription, TitlebarOptions, Window, WindowAppearance,
+    WindowBounds, WindowDecorations, WindowOptions, div, prelude::*, px, size,
 };
 use serde_json::Value;
 
@@ -71,14 +71,11 @@ impl Parent {
     }
 }
 
-/// Prints a reply line; the last one ends the process.
+/// Prints a reply line before GPUI shuts down the window.
 fn emit(line: &str) {
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{line}");
     let _ = out.flush();
-    if is_final(line) {
-        std::process::exit(0);
-    }
 }
 
 /// Reads the request and runs the dialog until it answers.
@@ -373,17 +370,20 @@ impl PromptView {
         let mut subscriptions = vec![];
         let form = (kind == "window").then(|| {
             let view = cx.new(|_| FormView::new(Form::new(request.clone()), kit.clone()));
-            subscriptions.push(cx.subscribe(&view, |this, _, line: &FormLine, _| {
-                if is_final(&line.0) {
-                    this.answered = true;
+            subscriptions.push(cx.subscribe(&view, |this, _, line: &FormLine, cx| {
+                if this.answered {
+                    return;
                 }
                 emit(&line.0);
+                if is_final(&line.0) {
+                    this.answered = true;
+                    cx.quit();
+                }
             }));
             view
         });
         if kind == "tooltip" {
-            // Clicks go through to whatever is under it.
-            window.set_input_region(Some(&[]));
+            crate::overlay_window::ignore_pointer(window);
         }
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
@@ -527,6 +527,7 @@ impl PromptView {
         }
         self.answered = true;
         emit(&finish_line(button, text));
+        cx.quit();
     }
 
     /// Closing the window: a message or tooltip is "ok", anything else "cancel".
@@ -642,6 +643,7 @@ impl PromptView {
         let row_h = if menu { 30.0 } else { 34.0 };
         let mut list = div()
             .id(if menu { "menu" } else { "choices" })
+            .role(if menu { Role::Menu } else { Role::ListBox })
             .w(px(w as f32))
             .size_full()
             .overflow_y_scroll()
@@ -658,9 +660,22 @@ impl PromptView {
                 None
             };
             let picked = option.clone();
+            let activate = option.clone();
+            let view = cx.entity().downgrade();
             list = list.child(
                 div()
                     .id(("option", i))
+                    .role(if menu {
+                        Role::MenuItem
+                    } else {
+                        Role::ListBoxOption
+                    })
+                    .aria_label(option.clone())
+                    .when(!menu, |row| row.aria_selected(current))
+                    .when(current, |row| row.aria_active_descendant())
+                    .on_a11y_action(AccessibleAction::Click, move |_, _, cx| {
+                        let _ = view.update(cx, |this, cx| this.answer("ok", &activate, cx));
+                    })
                     .flex_none()
                     .h(px(row_h as f32))
                     .px(px(10.0))
@@ -875,6 +890,8 @@ impl Render for PromptView {
             self.controls.focus("field", window, cx);
         }
         div()
+            .id("prompt")
+            .role(Role::Group)
             .track_focus(&self.focus)
             .key_context("BlockworkPrompt")
             .on_key_down(cx.listener(Self::on_key))

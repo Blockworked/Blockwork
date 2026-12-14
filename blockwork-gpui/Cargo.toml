@@ -27,10 +27,13 @@ tracing-log = "0.2.0"
 # Resizes the logo for the output scale.
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+[build-dependencies]
+lucide-qt = { git = "https://github.com/Blockworked/lucide-qt", tag = "v0.1.0" }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9", features = ["runtime_shaders"] }
 
-# Overlay windows: X11 focus and monitors.
+# Overlay windows: X11 focus, monitors and input regions.
 [target.'cfg(target_os = "linux")'.dependencies]
 raw-window-handle = "0.6"
-x11rb = { version = "0.13", features = ["randr"] }
+x11rb = { version = "0.13", features = ["randr", "shape"] }

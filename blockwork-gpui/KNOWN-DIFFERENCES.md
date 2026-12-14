@@ -1,8 +1,8 @@
 # Blockwork GPUI preview: known differences
 
-The GPUI preview is an experimental second frontend for Blockwork. It runs
-beside the regular app, uses the same daemon, macros and settings, and never
-replaces it. If something here gets in your way, use the regular app.
+The GPUI preview is an experimental second frontend for Blockwork. It shares
+the Qt frontend's daemon, macros and settings. Qt is the default. In a
+dual-interface install, use Settings > General > Interface to switch.
 
 Report anything that is not on this list.
 
@@ -12,12 +12,6 @@ Report anything that is not on this list.
   Settings.
 - The macro library, block library, Community page, window designer,
   inspector, welcome page and detector trainer.
-- Screen, window and element pickers and the recording overlay, on one or
-  more screens.
-- Text entry with any keyboard layout, including dead keys (for example
-  `^` then `e` on a French keyboard).
-- Scaled screens (125%, 150%) and screens with different scales side by
-  side: text stays sharp and pickers land where you point.
 
 ## Differences you may notice
 
@@ -26,11 +20,15 @@ Report anything that is not on this list.
   letter can sit a pixel off.
 - **Window frame on Windows and macOS** is the system's own title bar, not
   Blockwork's custom one. Only Linux has the custom frame.
-- **Prompts from running macros** (asks, forms, menus, tooltips) still open
-  in the regular app unless you set `BLOCKWORK_PROMPT_UI=gpui` before the
-  daemon starts.
-- **The tray's Open item** opens whichever frontend started the daemon. Quit
-  Blockwork from the tray first if you want the tray to open the preview.
+- **Macro prompts and the tray** use the saved interface. A developer can
+  override prompt selection with `BLOCKWORK_PROMPT_UI` when starting the
+  daemon.
+- **Element picking** depends on the target app exposing a usable
+  accessibility tree. If clicking a control opens the search list, try
+  finding the control there.
+- **French dead keys** can lose the accent in a text prompt. On KDE Wayland,
+  the French circumflex followed by `e` produced `e` in the preview and
+  `ê` in Qt.
 
 ## Where the preview looks different on purpose
 
@@ -59,22 +57,21 @@ These follow the Blockworked design language and are kept:
 
 ## Accessibility
 
-Screen readers (Orca, Narrator, VoiceOver) can find and press the main
-controls: the header buttons, the window buttons, and every switch, combo
-box, slider and text field in Settings and in dialogs. Known gaps:
+On Linux, AccessKit exposes the main controls, canvas blocks, value slots
+and some headings through AT-SPI. Coverage varies by page and control.
+Some button names are English only. Narrator and VoiceOver still need
+native testing.
 
-- Headings and plain text on pages are not read.
-- Blocks on the canvas are listed with their value slots, and Enter edits
-  the chosen block's first slot, but blocks can't be moved from the
-  keyboard yet.
-- Some button names are English only.
+On the canvas, Enter edits the current block's first value slot. Space
+lifts the current block, the arrow keys choose a drop target, Enter drops
+it and Escape cancels. The canvas announces the move through a live region.
 
 ## Platforms
 
-- **Linux** (KDE Plasma Wayland) is where the preview is tested. GNOME and
-  X11 should work but get less testing.
-- **Windows and macOS** are not tested yet, so expect rough edges there,
-  above all in the pickers, overlays and prompts.
+- **Linux** checks use private KDE Wayland and Xwayland sessions. GNOME
+  Wayland and a standalone Xorg session still need testing.
+- **Windows and macOS** still need native tests for pickers, overlays,
+  prompts, display scaling and accessibility.
 
 ## If it crashes
 

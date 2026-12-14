@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prints an app's AT-SPI tree: role, name, states and value, one node a line.
-Usage: a11y_dump.py <application name or substring> [button to press...]
-Each named button is pressed through AT-SPI, then the tree is printed again."""
+Usage: a11y_dump.py <application name or substring> [control to activate...]
+Each named control is activated through AT-SPI, then the tree is printed again."""
 import sys
 import time
 
@@ -46,7 +46,7 @@ def walk(node, depth=0, limit=12):
 
 
 def find(node, name, depth=0):
-    if node.get_name() == name and node.get_role_name() in ("button", "push button"):
+    if node.get_name() == name and node.get_action_iface():
         return node
     if depth > 12:
         return None
@@ -61,14 +61,15 @@ def find(node, name, depth=0):
 def press(app, name):
     node = find(app, name)
     if node is None:
-        print(f"-- no button {name!r}")
-        return
+        sys.exit(f"no actionable control named {name!r}")
     action = node.get_action_iface()
     count = Atspi.Action.get_n_actions(action) if action else 0
     names = [Atspi.Action.get_action_name(action, i) for i in range(count)]
     print(f"-- pressing {name!r}, actions {names}")
-    if count:
-        Atspi.Action.do_action(action, 0)
+    index = next((i for i, action_name in enumerate(names)
+                  if action_name in ("click", "activate", "press")), None)
+    if index is None or not Atspi.Action.do_action(action, index):
+        sys.exit(f"could not activate {name!r}")
     time.sleep(1.5)
 
 
@@ -82,8 +83,13 @@ def main():
         if found:
             for app in found:
                 walk(app)
-                for name in sys.argv[2:]:
+                for i, name in enumerate(sys.argv[2:], 2):
                     press(app, name)
+                    if app.get_state_set().contains(Atspi.StateType.DEFUNCT):
+                        if i < len(sys.argv) - 1:
+                            sys.exit(f"application closed after activating {name!r}")
+                        print("-- application closed")
+                        break
                     walk(app)
             return
         time.sleep(0.5)

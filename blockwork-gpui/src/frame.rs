@@ -312,7 +312,7 @@ pub fn window_buttons(kit: &Kit, window: &Window) -> AnyElement {
 }
 
 /// Blockwork's Lucide set, which Qt adds to blockstitch's icons.
-const BLOCKWORK_ICONS: &str = include_str!("../../blockwork-qt/qml/Lucide/Icons.qml");
+const BLOCKWORK_ICONS: &str = include_str!(concat!(env!("OUT_DIR"), "/Icons.qml"));
 
 /// Icons the shell uses that neither set has.
 const EXTRA_ICONS: [(&str, &str); 1] = [(

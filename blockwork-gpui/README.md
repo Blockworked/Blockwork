@@ -152,7 +152,8 @@ screen to the dialog and compares them. With `PROMPT_INPUT` set to
 match (`PROMPT_SHOT_AFTER=1` captures after it). `PARITY_QT` names the Qt app.
 `parity/prompts_daemon.sh <out-dir>` runs a macro that shows a form and then
 a message through the daemon, with each program, fills the form with fake
-input and checks the daemon traffic is the same.
+input and checks the daemon traffic is the same. `PARITY_GPUI` and
+`PARITY_FAKE` can point to builds outside the workspace target directory.
 
 ## Platform checks (G9)
 
@@ -161,8 +162,11 @@ input and checks the daemon traffic is the same.
 one per output: `1,1.5`), `PLATFORM_OUTPUTS` and `PLATFORM_LAYOUT` (an xkb
 layout such as `de` or `fr`), captures the screen before and after
 `PLATFORM_STEPS` fake input, and with `PLATFORM_A11Y=1` writes the AT-SPI
-tree (`PLATFORM_A11Y_PRESS` presses buttons by name first). See the script
-for the rest. `KNOWN-DIFFERENCES.md` is the tester-facing list of gaps.
+tree (`PLATFORM_A11Y_PRESS` activates controls by name). Both this script
+and the daemon prompt check use `setpriv` with Linux Landlock to keep the
+private session away from the host's input devices. See the
+[platform test matrix](parity/PLATFORM-MATRIX.md) and the
+[known differences](KNOWN-DIFFERENCES.md).
 
 ## Packaging
 
