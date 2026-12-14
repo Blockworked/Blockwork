@@ -85,7 +85,21 @@ impl Shell {
                     cx,
                 );
             }
-            "pickSchedule" => BlockDialog::Schedule(Picker::open_with(location.clone(), &text)),
+            "pickSchedule" => {
+                // The canvas shows a description. The picker needs the saved cron expression.
+                let expression = request
+                    .instruction
+                    .as_ref()
+                    .and_then(|at| {
+                        crate::editor::find_instruction(
+                            &self.record["strands"],
+                            at.instruction["id"].as_str()?,
+                        )
+                    })
+                    .map(|instruction| slot_text(&instruction["expression"]))
+                    .unwrap_or(text);
+                BlockDialog::Schedule(Picker::open_with(location, &expression))
+            }
             "pickController" => return self.open_controllers(location, window, cx),
             "pickUsb" => BlockDialog::Usb(Usb::new(UsbTarget::Slot(location), &request.value)),
             "pickWindowApp" => app("window"),

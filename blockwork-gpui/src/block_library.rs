@@ -2696,7 +2696,14 @@ impl Shell {
         let mut column = root
             .gap(px(10.0))
             .child(top)
-            .child(div().flex().gap(px(10.0)).child(info).child(actions))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(10.0))
+                    .pb(px(5.0))
+                    .child(info)
+                    .child(actions),
+            )
             .child(
                 div()
                     .flex()
@@ -2950,7 +2957,12 @@ impl Shell {
                     .into_any_element()
             }
             _ => {
-                let mut list = div().flex().flex_col().gap(px(10.0)).pr(px(12.0));
+                let mut list = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.0))
+                    .pt(px(4.0))
+                    .pr(px(12.0));
                 if !s(&pack, "description").is_empty() {
                     list = list.child(
                         div()
@@ -2986,7 +2998,7 @@ impl Shell {
                 for def in &defs {
                     let mut card = div().flex().flex_col().gap(px(6.0));
                     if let Some(preview) = self.block_preview(def, &defs) {
-                        card = card.child(div().pt(px(3.0)).child(preview));
+                        card = card.child(div().py(px(3.0)).child(preview));
                     }
                     if !s(def, "description").is_empty() {
                         card = card.child(

@@ -211,6 +211,17 @@ struct Shell {
 
 fn make_kit(cx: &App, dark: bool) -> Rc<Kit> {
     let mut kit = Kit::new(cx, dark, None, vec![]);
+    let text = cx.text_system();
+    let size = px(13.0);
+    let font = text.resolve_font(&blockstitch_gpui::label::mono_font(400));
+    let ascent = text.ascent(font, size);
+    kit.fonts.push(blockstitch_view::paint::FontMetrics {
+        size: f64::from(size),
+        weight: 400,
+        ascent: f64::from(ascent),
+        height: f64::from(ascent + text.descent(font, size)),
+        mono: true,
+    });
     kit.icons.add(frame::blockwork_icons());
     Rc::new(kit)
 }

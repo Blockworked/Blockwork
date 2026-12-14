@@ -644,14 +644,18 @@ impl Shell {
                 );
             }
             "schedule" => {
-                let (strand, path, ins) = first_block(&record, "WhenCron")
-                    .unwrap_or_else(|| (String::new(), json!([]), Value::Null));
+                let Some((strand, path, ins)) = first_block(&record, "WhenCron") else {
+                    return;
+                };
                 let text = if arg.is_empty() {
                     ins["expression"]["value"].as_str().unwrap_or_default()
                 } else {
                     arg
                 };
-                let location = json!({"strand_id": strand, "index": path, "field": "expression"});
+                let location = json!({
+                    "kind": "Field", "strand_id": strand, "index": path,
+                    "field_id": "CronExpression", "path": [],
+                });
                 BlockDialog::Schedule(Picker::open_with(location, text))
             }
             "app_selector" | "launch_options" => {

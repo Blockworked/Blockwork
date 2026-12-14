@@ -82,13 +82,15 @@ another fixture, `PARITY_SETTLE` the seconds to wait before capture, and
 
 ## Page parity
 
-`parity/pages.sh <page> <out-dir> [dark|light]` does the same for a G7 page:
-`block_library`, `community`, `window_designer` or `inspector`. The Qt app is
+`parity/pages.sh <page> <out-dir> [dark|light]` does the same for a G7 page.
+It covers `block_library`, `block_library_pack`, `community`,
+`community_preview`, `community_review`, `community_import`,
+`window_designer`, `window_designer_apply` and `inspector`. The Qt app is
 driven to the page with KWin's fake input (`parity/fake-input`, build it with
 `cargo build` there), only inside the headless session; the GPUI shell opens it
-with `BLOCKWORK_GPUI_OPEN`. Both talk to `parity/mock_site.py`, a local stand-in
-for the Community site serving blockwork-model's block pack fixtures and a few
-macro listings, so captures don't depend on the network.
+with `BLOCKWORK_GPUI_OPEN`. Both talk to `parity/mock_site.py`, which serves
+block pack fixtures and downloadable Community macro fixtures over loopback.
+The import and designer apply scenes also check the macros each app saves.
 
 `parity/dialogs.sh <out-dir> <page> [dark|light]` opens one of the block or data dialogs
 over `parity/pages/macro.json` in this shell, and the same dialog in Qt
@@ -97,7 +99,12 @@ font settings), then compares the dialog's box. `<page>` takes the same
 names as `BLOCKWORK_GPUI_OPEN`, plus `language`, `controller`, `usb`, `model`
 and `native_ui`; the pickers answer from `parity/fixtures/devices.json` in
 both apps, and the Qt language list gets the language details the GPUI build
-compiled in. `PARITY_DAEMON` names the daemon binary. The scripts stop only
+compiled in. `schedule_canvas` opens the schedule from the canvas,
+`schedule_apply` opens it through the startup hook, and `schedule_custom`
+types a custom expression. All three check the saved cron expression.
+For other dialogs, `PARITY_STEPS_FILE` accepts one fake-input argument per
+line for a GPUI replay after the baseline capture. Use `PARITY_KEEP=1` to
+inspect the saved profile. `PARITY_DAEMON` names a debug daemon binary. The scripts stop only
 the processes they started, by PID (`parity/stop_own.sh` for a daemon an app
 started under the run's own runtime folder).
 
@@ -106,7 +113,12 @@ welcome page and the detector trainer. Scenes are `onboarding`,
 `trainer-empty`, `trainer-projects`, `trainer-review` and `trainer-approved`.
 `parity/trainer_fixture.py` writes each scene's projects, and
 `parity/drive.py` opens the page through the daemon before the app starts,
-so both apps begin on the same screen.
+so both apps begin on the same screen. The optional `onboarding-finish`
+and `trainer-review-approve` scenes check saved changes in both apps.
+
+All three scripts accept `PARITY_COMPARE` as the path to Blockstitch's
+`tests/parity/compare.py`. Set it when the sibling checkout contains the
+pinned Qt sources and the comparator is in a separate GPUI checkout.
 
 ## Overlays
 

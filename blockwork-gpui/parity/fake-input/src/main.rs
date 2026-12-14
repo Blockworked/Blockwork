@@ -70,8 +70,11 @@ fn key_for(c: char) -> Option<(u32, bool)> {
     }
     match c {
         ' ' => Some((57, false)),
+        '*' => Some((9, true)),
         '-' => Some((12, false)),
         '.' => Some((52, false)),
+        ',' => Some((51, false)),
+        '/' => Some((53, false)),
         _ => None,
     }
 }
@@ -132,13 +135,12 @@ fn main() {
             }
             "text" => {
                 for c in args[i + 1].chars() {
-                    let Some((code, shift)) = key_for(c) else {
-                        continue;
-                    };
+                    let (code, shift) = key_for(c).unwrap_or_else(|| panic!("cannot type {c:?}"));
                     if shift {
                         fake.keyboard_key(42, 1);
                     }
                     fake.keyboard_key(code, 1);
+                    flush(&mut queue, &mut state);
                     fake.keyboard_key(code, 0);
                     if shift {
                         fake.keyboard_key(42, 0);

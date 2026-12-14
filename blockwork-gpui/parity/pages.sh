@@ -4,7 +4,9 @@
 # KWin, against a local stand-in for the Community site, and compares the two
 # captures with blockstitch's compare.py. Usage:
 #   blockwork-gpui/parity/pages.sh <page> <out-dir> [dark|light]
-# Pages: block_library, community, window_designer, inspector.
+# Pages: block_library, block_library_pack, community, community_preview,
+# community_review, community_import, window_designer, window_designer_apply,
+# inspector.
 # Build as for editor.sh, plus `cargo build` in parity/fake-input.
 # PARITY_MIN_SSIM (default 0.9) fails the run below that score.
 set -euo pipefail
@@ -14,16 +16,43 @@ name="$1"
 out="$(mkdir -p "$2" && cd "$2" && pwd)"
 scheme="${3:-dark}"
 settle="${PARITY_SETTLE:-6}"
-compare="$root/../blockstitch/tests/parity/compare.py"
+compare="${PARITY_COMPARE:-$root/../blockstitch/tests/parity/compare.py}"
 fixture="$root/blockwork-model/tests/fixtures/editor-baseline/macro.json"
+open="$name"
+gpui_steps=()
 # Clicks in screen pixels: the 1600 x 1100 screen centres the Qt window.
 case "$name" in
-    block_library) steps=(click 207 655 wait 400 click 412 234 wait 1500 move 1590 1090) ;;
-    community) steps=(click 375 133 wait 800 click 507 687 wait 1500 move 1590 1090) ;;
-    window_designer)
+    block_library|block_library_pack)
+        open=block_library
+        steps=(click 207 655 wait 400 click 412 234 wait 1500)
+        if [[ $name == block_library_pack ]]; then
+            gpui_steps=(click 375 362 wait 1000)
+            steps+=("${gpui_steps[@]}")
+        fi ;;
+    community|community_preview|community_review|community_import)
+        open=community
+        steps=(click 375 133 wait 800 click 507 687 wait 1500)
+        if [[ $name != community ]]; then
+            gpui_steps=(click 540 398 wait 1000)
+            if [[ $name == community_review || $name == community_import ]]; then
+                gpui_steps+=(click 1053 829 wait 1000)
+            fi
+            if [[ $name == community_import ]]; then
+                gpui_steps+=(click 915 588 wait 1000)
+            fi
+            steps+=("${gpui_steps[@]}")
+        fi ;;
+    window_designer|window_designer_apply)
+        open=window_designer
         fixture="$here/fixtures/window-designer.json"
-        steps=(click 1093 675 wait 1000 move 1590 1090) ;;
-    inspector) steps=(click 521 133 wait 800 click 571 481 wait 800 move 1000 400 wait 1000) ;;
+        steps=(click 1093 675 wait 1000)
+        if [[ $name == window_designer_apply ]]; then
+            gpui_steps=(click 1120 312 wait 300 press 29 key 30 release 29 text "Daily report" wait 300 click 1290 869)
+            steps+=("${gpui_steps[@]}")
+        fi ;;
+    inspector)
+        gpui_steps=(move 1000 400 wait 1000)
+        steps=(click 521 133 wait 800 click 571 481 wait 800 "${gpui_steps[@]}") ;;
     *) echo "unknown page $name" >&2; exit 2 ;;
 esac
 fixture_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture")"
@@ -45,56 +74,99 @@ cleanup() {
     done
 }
 
-# shoot <capture> <app> <drive: 1 for fake input>
+# shoot <capture> <app> [fake-input steps...]
 shoot() {
-    local capture="$1" app="$2" drive="$3" state mock
+    local capture="$1" app="$2" state mock
+    shift 2
     state="$(mktemp -d /tmp/bwp.XXXXXX)"
     mkdir -p "$state/config/Blockwork/macros" "$state/data" "$state/cache" "$state/home"
     mkdir -m 700 "$state/r"
-    cp "$fixture" "$state/config/Blockwork/macros/parity.json"
+    local macro="$state/config/Blockwork/macros/$fixture_id.json"
+    cp "$fixture" "$macro"
     printf '{"onboarding_done":true,"selected_macro_id":"%s","color_scheme":"%s","animation_speed":0,"palette_layout":"rail","language":"en"}\n' \
         "$fixture_id" "$scheme" > "$state/config/Blockwork/settings.json"
     python3 "$here/mock_site.py" "$state/port" & mock=$!
     for _ in $(seq 50); do [[ -s $state/port ]] && break; sleep 0.1; done
-    local driver=""
-    [[ $drive == 1 ]] && driver="\"$fake\" ${steps[*]} > \"$state/fake.log\" 2>&1 || true; sleep 1.5"
+    local driver=true
+    if (( $# )); then
+        printf -v driver '%q ' "$fake" "$@"
+    fi
     cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
+set -e
 "$app" > "$state/app.log" 2>&1 &
 app=\$!
+stop() {
+    kill "\$app" 2>/dev/null || true
+    wait "\$app" 2>/dev/null || true
+    "$here/stop_own.sh" "$state/r" "$daemon"
+}
+trap stop EXIT
 sleep $settle
-$driver
-spectacle --background --nonotify --activewindow --output "$out/$capture.png" > "$state/spectacle.log" 2>&1 || true
-kill \$app 2>/dev/null || true
-wait \$app 2>/dev/null || true
-"$here/stop_own.sh" "$state/r" "$(dirname "$app")/blockwork-daemon"
+$driver > "$state/fake.log" 2>&1
+sleep 1
+spectacle --background --nonotify --activewindow --output "$state/capture.png" > "$state/spectacle.log" 2>&1
 SESSION
     chmod 700 "$state/session"
     (
         cd "$state"
         export HOME="$state/home" XDG_CONFIG_HOME="$state/config" XDG_DATA_HOME="$state/data"
-        export XDG_CACHE_HOME="$state/cache" XDG_RUNTIME_DIR="$state/r"
+        export XDG_CACHE_HOME="$state/cache" XDG_RUNTIME_DIR="$state/r" XDG_STATE_HOME="$state/data/state"
         export XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6 XDG_SESSION_TYPE=wayland
         export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
         export QT_QPA_PLATFORM=wayland LANG=en_US.UTF-8
-        export BLOCKWORK_COMMUNITY_URL="http://127.0.0.1:$(cat "$state/port")" BLOCKWORK_GPUI_OPEN="$name"
-        unset DISPLAY WAYLAND_DISPLAY
+        export BLOCKWORK_COMMUNITY_URL="http://127.0.0.1:$(cat "$state/port")" BLOCKWORK_GPUI_OPEN="$open"
+        unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET
         dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
             --no-kactivities --width 1600 --height 1100 --exit-with-session "$state/session" \
             > "$state/kwin.log" 2>&1 || true
     )
     kill "$mock" 2>/dev/null || true
-    if [[ ! -s $out/$capture.png ]]; then
+    wait "$mock" 2>/dev/null || true
+    if [[ ! -s $state/capture.png ]]; then
         echo "no $capture screenshot; logs:" >&2
-        tail -n 20 "$state/kwin.log" "$state/app.log" "$state/spectacle.log" >&2 || true
+        tail -n 20 "$state/kwin.log" "$state/app.log" "$state/fake.log" "$state/spectacle.log" >&2 || true
         cleanup "$state"
         exit 1
     fi
+    mv "$state/capture.png" "$out/$capture.png"
+    local saved=0
+    if [[ $name == window_designer_apply ]]; then
+        python3 - "$macro" <<'PY' || saved=$?
+import json, sys
+with open(sys.argv[1]) as source:
+    macro = json.load(source)
+title = macro["strands"][0]["instructions"][1]["kind"]["ShowWindow"]["title"]
+if title != {"kind": "Text", "value": "Daily report"}:
+    sys.exit(f"Expected the designed window title to save, found {title!r}")
+print("Saved window title")
+PY
+    elif [[ $name == community_import ]]; then
+        python3 - "$state/config/Blockwork/macros" <<'PY' || saved=$?
+import json, sys
+from pathlib import Path
+
+macros = [json.loads(path.read_text()) for path in Path(sys.argv[1]).glob("*.json")]
+imported = [macro for macro in macros if macro["name"] == "First run"]
+if len(imported) != 1:
+    sys.exit("Expected one imported copy of First run")
+blocks = imported[0]["strands"][0]["instructions"]
+if [block["kind"] if isinstance(block["kind"], str) else next(iter(block["kind"]))
+        for block in blocks] != ["WhenRan", "Wait", "Log"]:
+    sys.exit("Imported macro does not contain the previewed blocks")
+print("Saved imported macro")
+PY
+    fi
     if [[ -n ${PARITY_KEEP:-} ]]; then echo "kept $state" >&2; else cleanup "$state"; fi
+    return "$saved"
 }
 
-shoot "$name-qt-$scheme" "$qt" 1
-shoot "$name-gpui-$scheme" "$gpui" 0
+if [[ $name != inspector ]]; then
+    gpui_steps+=(move 1590 1090)
+    steps+=(move 1590 1090)
+fi
+shoot "$name-qt-$scheme" "$qt" "${steps[@]}"
+shoot "$name-gpui-$scheme" "$gpui" "${gpui_steps[@]}"
 metrics="$(python3 "$compare" "$out/$name-qt-$scheme.png" "$out/$name-gpui-$scheme.png" "$out/$name-$scheme")"
 echo "$metrics"
 python3 - "$metrics" "${PARITY_MIN_SSIM:-0.9}" <<'PY'

@@ -11,7 +11,7 @@ import sys
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 FIXTURES = Path(__file__).resolve().parents[2] / "blockwork-model/tests/fixtures/blocks"
 DAY = 86400000
@@ -27,14 +27,28 @@ for pack in index["packs"]:
     pack.update(facts.get(pack["id"], {}))
 
 PREVIEW = [[{"kind": "when_ran"}, {"kind": "wait", "milliseconds": 500}, {"kind": "log", "message": "Started"}]]
+EXPORT_FORMAT = 7
+
+
+def macro_bytes(slug, name, description, version):
+    return json.dumps({
+        "id": f"{slug}-{version}", "name": name, "description": description,
+        "format_version": EXPORT_FORMAT,
+        "strands": [{"id": "main", "x": 40, "y": 40, "instructions": [
+            {"id": "start", "kind": "WhenRan"},
+            {"id": "wait", "kind": {"Wait": {"kind": "Number", "value": 500}}},
+            {"id": "log", "kind": {"Log": {"kind": "Text", "value": "Started"}}},
+        ]}],
+    }).encode()
 
 
 def release(slug, name, description, version, publisher):
+    contents = macro_bytes(slug, name, description, version)
     return {
         "kind": "macro", "slug": slug, "version": version,
-        "sha256": hashlib.sha256(f"{slug}@{version}".encode()).hexdigest(),
-        "byte_length": 2048,
-        "metadata": {"name": name, "description": description, "format_version": 1, "triggers": [],
+        "sha256": hashlib.sha256(contents).hexdigest(),
+        "byte_length": len(contents),
+        "metadata": {"name": name, "description": description, "format_version": EXPORT_FORMAT, "triggers": ["manual"],
                      "preview": PREVIEW, "permissions": [], "dependencies": []},
         "publisher": {"name": publisher},
     }
@@ -82,7 +96,8 @@ class Site(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        path = urlparse(self.path).path
+        request = urlparse(self.path)
+        path = request.path
         parts = [p for p in path.split("/") if p]
         if path == "/index.json":
             return self.send(200, index)
@@ -99,7 +114,9 @@ class Site(BaseHTTPRequestHandler):
             return self.send(200, avatar_png((214, 120, 60)), "image/png")
         if parts[:4] == ["api", "catalog", "v1", "macros"]:
             if len(parts) == 4:
-                items = [release(s, n, d, v[0], p) for s, n, d, v, p in MACROS]
+                query = parse_qs(request.query).get("q", [""])[0].strip().casefold()
+                items = [release(s, n, d, v[0], p) for s, n, d, v, p in MACROS
+                         if query in f"{s} {n} {d} {p}".casefold()]
                 return self.send(200, {"items": items, "next_page": 0})
             found = next((m for m in MACROS if m[0] == parts[4]), None)
             if found is None:
@@ -109,6 +126,8 @@ class Site(BaseHTTPRequestHandler):
                 return self.send(200, {"versions": versions})
             if len(parts) == 7 and parts[5] == "versions" and parts[6] in versions:
                 return self.send(200, release(slug, name, description, parts[6], publisher))
+            if len(parts) == 8 and parts[5] == "versions" and parts[6] in versions and parts[7] == "download":
+                return self.send(200, macro_bytes(slug, name, description, parts[6]), "application/octet-stream")
         # Older sites answer unknown paths with a sign-in request.
         self.send(401, {"error": "Sign in"})
 

@@ -5,7 +5,8 @@
 # Usage:
 #   blockwork-gpui/parity/trainer.sh <out-dir> [dark|light] [scene...]
 # Scenes: onboarding, trainer-empty, trainer-projects, trainer-review and
-# trainer-approved (all by default). Builds and tools as editor.sh needs.
+# trainer-approved (all by default). The optional onboarding-finish and
+# trainer-review-approve scenes also assert saved changes after real input.
 # Prints one JSON line per scene and fails if any is under PARITY_MIN_SSIM.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -16,12 +17,13 @@ shift $(( $# < 2 ? $# : 2 ))
 scenes=("$@")
 [[ ${#scenes[@]} -gt 0 ]] || scenes=(onboarding trainer-empty trainer-projects trainer-review trainer-approved)
 settle="${PARITY_SETTLE:-6}"
-compare="$root/../blockstitch/tests/parity/compare.py"
+compare="${PARITY_COMPARE:-$root/../blockstitch/tests/parity/compare.py}"
 fixture="$root/blockwork-model/tests/fixtures/editor-baseline/macro.json"
 fixture_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture")"
 qt="$root/target/debug/blockwork"
 gpui="$root/target/debug/blockwork-gpui"
 daemon="$root/target/debug/blockwork-daemon"
+fake="$here/fake-input/target/debug/fake-input"
 for bin in "$qt" "$gpui" "$daemon"; do
     [[ -x $bin ]] || { echo "missing $bin: build it first" >&2; exit 1; }
 done
@@ -38,20 +40,32 @@ cleanup() {
 
 shoot() {
     local scene="$1" name="$2" app="$3"
-    local state onboarding=true project="" calls=()
+    local state onboarding=true project="" calls=() steps=() fixture_scene="$1"
     state="$(mktemp -d /tmp/bwt.XXXXXX)"
     mkdir -p "$state/config/Blockwork/macros" "$state/data" "$state/cache" "$state/home"
     mkdir -m 700 "$state/r"
     cp "$fixture" "$state/config/Blockwork/macros/parity.json"
     case $scene in
-        onboarding) onboarding=false ;;
+        onboarding|onboarding-finish) onboarding=false ;;
         trainer-*)
-            project="$(python3 "$here/trainer_fixture.py" "$state/config" "$scene")"
+            if [[ $scene == trainer-review-approve ]]; then
+                fixture_scene=trainer-review
+                steps=(key 28)
+            fi
+            project="$(python3 "$here/trainer_fixture.py" "$state/config" "$fixture_scene")"
             calls=(open_detector_trainer)
             [[ -z $project ]] || calls+=("detector_open_project={\"path\": \"$project\"}")
             ;;
         *) echo "unknown scene $scene" >&2; exit 1 ;;
     esac
+    if [[ $scene == onboarding-finish ]]; then
+        steps=(click 756 470 click 1354 855)
+    fi
+    local input=true
+    if (( ${#steps[@]} )); then
+        [[ -x $fake ]] || { echo "missing $fake: build it first" >&2; cleanup "$state"; exit 1; }
+        printf -v input '%q ' "$fake" "${steps[@]}"
+    fi
     printf '{"onboarding_done":%s,"selected_macro_id":"%s","color_scheme":"%s","animation_speed":0,"palette_layout":"rail","language":"en"}\n' \
         "$onboarding" "$fixture_id" "$scheme" > "$state/config/Blockwork/settings.json"
     local drive=""
@@ -61,38 +75,51 @@ shoot() {
     fi
     cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
+set -e
 # A daemon of its own, so a page set up before the app connects stays.
 "$(dirname "$app")/blockwork-daemon" --background > "$state/daemon.log" 2>&1 &
 daemon=\$!
+stop() {
+    if [[ -n \${app:-} ]]; then
+        kill "\$app" 2>/dev/null || true
+        wait "\$app" 2>/dev/null || true
+    fi
+    kill "\$daemon" 2>/dev/null || true
+    wait "\$daemon" 2>/dev/null || true
+}
+trap stop EXIT
 ${drive:-true} > "$state/drive.log" 2>&1
 "$app" > "$state/app.log" 2>&1 &
 app=\$!
 sleep $settle
-spectacle --background --nonotify --activewindow --output "$out/$name.png" > "$state/spectacle.log" 2>&1 || true
-kill \$app 2>/dev/null || true
-wait \$app 2>/dev/null || true
-kill \$daemon 2>/dev/null || true
-wait \$daemon 2>/dev/null || true
+$input > "$state/fake.log" 2>&1
+sleep 1
+spectacle --background --nonotify --activewindow --output "$state/capture.png" > "$state/spectacle.log" 2>&1
 SESSION
     chmod 700 "$state/session"
     (
         cd "$state"
         export HOME="$state/home" XDG_CONFIG_HOME="$state/config" XDG_DATA_HOME="$state/data"
-        export XDG_CACHE_HOME="$state/cache" XDG_RUNTIME_DIR="$state/r"
+        export XDG_CACHE_HOME="$state/cache" XDG_RUNTIME_DIR="$state/r" XDG_STATE_HOME="$state/data/state"
         export XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6 XDG_SESSION_TYPE=wayland
         export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_QPA_PLATFORM=wayland LANG=en_US.UTF-8
-        unset DISPLAY WAYLAND_DISPLAY
+        export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
+        unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET
         dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
             --no-kactivities --width 1600 --height 1100 --exit-with-session "$state/session" \
             > "$state/kwin.log" 2>&1 || true
     )
-    if [[ ! -s $out/$name.png ]]; then
+    if [[ ! -s $state/capture.png ]]; then
         echo "no $name screenshot; logs:" >&2
-        tail -n 20 "$state/kwin.log" "$state/drive.log" "$state/app.log" "$state/spectacle.log" >&2 || true
+        tail -n 20 "$state/kwin.log" "$state/drive.log" "$state/app.log" "$state/fake.log" "$state/spectacle.log" >&2 || true
         cleanup "$state"
         exit 1
     fi
+    mv "$state/capture.png" "$out/$name.png"
+    local result=0
+    python3 "$here/trainer_check.py" "$scene" "$state/config/Blockwork" "$project" || result=$?
     if [[ -n ${PARITY_KEEP:-} ]]; then echo "kept $state" >&2; else cleanup "$state"; fi
+    return "$result"
 }
 
 failed=0

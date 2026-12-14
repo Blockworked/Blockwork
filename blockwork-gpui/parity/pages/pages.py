@@ -24,7 +24,7 @@ from PIL import Image
 
 here = Path(__file__).resolve().parent
 root = here.parents[2]
-compare_py = root.parent / "blockstitch/tests/parity/compare.py"
+compare_py = Path(os.environ.get("PARITY_COMPARE", root.parent / "blockstitch/tests/parity/compare.py"))
 # Tuple variants' one field, as the daemon names it on the wire.
 TUPLE_FIELDS = {"WhenCron": "expression"}
 
@@ -103,7 +103,8 @@ def qt(page, scheme, out, width, height):
     page, _, value = page.partition(":")
     config = {"page": page, "value": value, "scheme": scheme, "out": str(out),
               "width": int(width), "height": int(height),
-              "state": state(scheme), "apps": apps(), "languages": languages(),
+              "state": state(scheme), "apps": apps(),
+              "languages": languages() if page == "language" else [],
               "devices": json.loads((here.parent / "fixtures/devices.json").read_text())}
     with tempfile.TemporaryDirectory(prefix="bwp-qt-") as temporary:
         test = (here / "tst_page.qml.in").read_text().replace("/*CONFIG*/", json.dumps(config))
@@ -113,10 +114,17 @@ def qt(page, scheme, out, width, height):
         (home / ".config").mkdir(parents=True)
         (home / ".config/kdeglobals").write_text(
             "[General]\nfont=Atkinson Hyperlegible Next,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n")
-        env = {**os.environ, "BLOCKWORK_QML_TESTS": temporary, "BLOCKWORK_ANY_BLOCKSTITCH": "1",
+        runtime = Path(temporary) / "runtime"
+        runtime.mkdir(mode=0o700)
+        env = {**os.environ, "BLOCKWORK_QML_TESTS": temporary,
                "FONTCONFIG_FILE": str(fonts_conf(temporary)), "LANG": "en_US.UTF-8", "HOME": str(home),
-               "XDG_CONFIG_HOME": str(home / ".config"), "QT_QPA_PLATFORMTHEME": "kde"}
-        result = subprocess.run([sys.executable, str(root / "blockwork-qt/tests/run.py")],
+               "XDG_CONFIG_HOME": str(home / ".config"), "XDG_RUNTIME_DIR": str(runtime),
+               "XDG_DATA_HOME": str(home / ".local/share"), "XDG_STATE_HOME": str(home / ".local/state"),
+               "XDG_CACHE_HOME": str(home / ".cache"), "QT_QPA_PLATFORMTHEME": "kde"}
+        for key in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
+            env.pop(key, None)
+        result = subprocess.run(["dbus-run-session", "--", sys.executable,
+                                 str(root / "blockwork-qt/tests/run.py")],
                                 env=env, capture_output=True, text=True)
     log = result.stdout + result.stderr
     found = re.search(r"PARITY_RECT (\{.*?\})", log)
