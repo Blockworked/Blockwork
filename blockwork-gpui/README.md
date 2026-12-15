@@ -149,6 +149,15 @@ All three scripts accept `PARITY_COMPARE` as the path to Blockstitch's
 `tests/parity/compare.py`. Set it when the sibling checkout contains the
 pinned Qt sources and the comparator is in a separate GPUI checkout.
 
+## Window designer preview
+
+Try inputs in the preview before binding them to variables. Each component
+keeps its own test value as you move it between containers. Apply saves the
+layout and properties and leaves those test values out of the macro.
+Activating a preview button selects it for editing, even if it would close
+the window at runtime. To reorder a tab, select it in the outline and press
+Ctrl+Up or Ctrl+Down. The preview keeps that tab open.
+
 ## Overlays
 
 The screen, window and element pickers and the recording overlay live in

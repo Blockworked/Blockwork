@@ -445,6 +445,14 @@ impl Designer {
         self.revealed = None;
     }
 
+    fn selection_path(&self) -> Vec<String> {
+        self.selected_row().map_or_else(Vec::new, |r| {
+            (1..=r.path.len())
+                .map(|n| s(at(&self.draft, &r.path[..n]), "id").to_owned())
+                .collect()
+        })
+    }
+
     fn toggle_picker(&mut self, moving: bool) {
         self.picker = (self.picker != Some(moving)).then_some(moving);
         self.focus_search = self.picker.is_some();
@@ -833,7 +841,7 @@ fn preview_node(item: &Value, lists: &Value) -> Option<FormNode> {
                 "icon" => json!("star"),
                 _ => json!(""),
             };
-            let value = display_value(&item["data"], None);
+            let value = display_value(&item["data"], Some(""));
             node.value = if value.is_empty() {
                 sample
             } else {
@@ -1786,12 +1794,7 @@ impl Shell {
         let d = self.pages.designer.as_ref().unwrap();
         let nodes = preview(&d.draft["body"], &self.record["lists"]);
         let title = display_value(&d.draft["title"], None);
-        // selectionPath: the selected part and the containers around it.
-        let selection: Vec<String> = d.selected_row().map_or_else(Vec::new, |r| {
-            (1..=r.path.len())
-                .map(|n| s(at(&d.draft, &r.path[..n]), "id").to_owned())
-                .collect()
-        });
+        let selection = d.selection_path();
         // 14 px padding, the 1 px border and MacroFormLayout's 3 px margins.
         let inner = (width - 2.0 * 15.0 - 6.0).max(0.0);
         let base = (height - 2.0 * 15.0).max(0.0);
@@ -1907,9 +1910,19 @@ impl Shell {
                         for name in shown.iter().skip(row * cols).take(cols) {
                             let on = current == *name;
                             let pick = (*name).to_owned();
+                            let tip_kit = kit.clone();
+                            let label = gpui::SharedString::from(*name);
                             line = line.child(
                                 div()
                                     .id(gpui::SharedString::from(format!("icon-{name}")))
+                                    .aria_label(label.clone())
+                                    .tooltip(move |_, cx| {
+                                        cx.new(|_| crate::widgets::TextTip {
+                                            kit: tip_kit.clone(),
+                                            text: label.clone(),
+                                        })
+                                        .into()
+                                    })
                                     .w(px(cell as f32))
                                     .h(px(52.0))
                                     .p(px(3.0))
@@ -2457,6 +2470,59 @@ mod tests {
             "",
         );
         assert_eq!(d.draft["body"][2]["body"][1]["type"], "WindowButton");
+    }
+
+    #[test]
+    fn preview_follows_the_selected_tab_and_its_input_through_reordering() {
+        use crate::form_layout::current_tab;
+        use crate::prompt_form::{Form, Request};
+
+        let mut d = Designer {
+            draft: json!({"body": [
+                {"id": "pages", "type": "WindowLayout", "layout": "tabs", "body": [
+                    {"id": "first", "type": "WindowLayout", "layout": "group", "body": []},
+                    {"id": "second", "type": "WindowLayout", "layout": "group", "body": [
+                        {"id": "agree", "type": "WindowCheckbox", "name": ""}
+                    ]}
+                ]}
+            ]}),
+            selected: "second".into(),
+            ..Default::default()
+        };
+        let mut form = Form::new(Request {
+            preview: true,
+            live: true,
+            ..Default::default()
+        });
+        let selection = d.selection_path();
+        form.set_preview(preview(&d.draft["body"], &Value::Null), &selection);
+        let tabs = &form.request.controls[0];
+        assert_eq!(current_tab(&form, tabs), Some(1));
+        let check = tabs.children[1].children[0].clone();
+        assert_eq!(form.set_value(&check, json!(true)), None);
+
+        assert!(d.key("up", true));
+        assert_eq!(d.selection_path(), selection);
+        form.set_preview(preview(&d.draft["body"], &Value::Null), &d.selection_path());
+        let tabs = &form.request.controls[0];
+        assert_eq!(current_tab(&form, tabs), Some(0));
+        let moved = &tabs.children[0].children[0];
+        assert_eq!(form.value(moved), true);
+        assert_eq!(moved.value, false);
+    }
+
+    #[test]
+    fn bound_displays_use_samples_until_the_macro_runs() {
+        let mut display = json!({"type": "WindowDisplay", "display": "icon",
+            "data": {"kind": "Var", "name": "symbol"}});
+        let sample = |item: &Value| preview_node(item, &Value::Null).unwrap().value;
+        assert_eq!(sample(&display), "star");
+        display["display"] = "progress".into();
+        assert_eq!(sample(&display), 68);
+        display["display"] = "chart".into();
+        assert_eq!(sample(&display), "[3,7,4,8]");
+        display["data"] = text_value("[4,2]");
+        assert_eq!(sample(&display), "[4,2]");
     }
 
     #[test]

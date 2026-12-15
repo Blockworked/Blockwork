@@ -218,6 +218,13 @@ impl FormView {
     }
 
     pub fn click(&mut self, node: &Node, cx: &mut Context<Self>) {
+        // Keyboard activation has no preceding preview mouse press.
+        if self.form.request.preview
+            && !node.id.is_empty()
+            && self.selection.last() != Some(&node.id)
+        {
+            cx.emit(PreviewPick(node.id.clone()));
+        }
         let line = self.form.click(node);
         self.emit(line, cx);
     }
@@ -284,21 +291,8 @@ impl FormView {
 
     /// The designer preview's parts and selection, revealing the selected tab page.
     pub fn set_preview(&mut self, controls: Vec<Node>, selection: Vec<String>) {
-        if self.form.request.controls != controls {
-            self.form.request.controls = controls;
-        }
-        if self.selection != selection {
-            fn reveal(nodes: &[Node], ids: &[String], tabs: &mut HashMap<String, usize>) {
-                for node in nodes {
-                    if node.kind == "tabs"
-                        && let Some(i) = node.children.iter().position(|c| ids.contains(&c.id))
-                    {
-                        tabs.insert(node.id.clone(), i);
-                    }
-                    reveal(&node.children, ids, tabs);
-                }
-            }
-            reveal(&self.form.request.controls, &selection, &mut self.form.tabs);
+        if self.form.request.controls != controls || self.selection != selection {
+            self.form.set_preview(controls, &selection);
             self.selection = selection;
         }
     }

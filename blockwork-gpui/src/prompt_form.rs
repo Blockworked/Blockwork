@@ -576,6 +576,8 @@ pub struct Form {
     updates: HashMap<String, Map<String, Value>>,
     /// `pendingEdits`: per part ID, an edit's sequence number and value.
     pending: HashMap<String, (u64, Value)>,
+    /// The designer's sample input belongs to the component, even without a binding.
+    preview_input: HashMap<String, Value>,
     sequence: u64,
     /// `formSize` and `formTitle` from patches.
     pub size: Option<(f64, f64)>,
@@ -684,6 +686,13 @@ impl Form {
 
     /// `controlValue(node)`.
     pub fn value(&self, node: &Node) -> Value {
+        if self.request.preview {
+            return self
+                .preview_input
+                .get(&node.id)
+                .unwrap_or(&node.value)
+                .clone();
+        }
         if !node.id.is_empty()
             && let Some((_, value)) = self.pending.get(&node.id)
         {
@@ -702,6 +711,12 @@ impl Form {
 
     /// `setFormValue(node, value)`: a live form reports the change at once.
     pub fn set_value(&mut self, node: &Node, value: Value) -> Option<String> {
+        if self.request.preview {
+            if !node.id.is_empty() {
+                self.preview_input.insert(node.id.clone(), value);
+            }
+            return None;
+        }
         if node.name.is_empty() || strict_eq(&self.value(node), &value) {
             return None;
         }
@@ -737,6 +752,9 @@ impl Form {
 
     /// `click(control)`: a closing button answers, others report a click.
     pub fn click(&mut self, node: &Node) -> Option<String> {
+        if self.request.preview {
+            return None;
+        }
         let id = if node.id.is_empty() {
             node.label.clone()
         } else {
@@ -764,6 +782,22 @@ impl Form {
         let line = self.apply_patches(patches);
         self.keep_tabs(tabs);
         line
+    }
+
+    /// A tab can move without changing the IDs along the selection path.
+    pub fn set_preview(&mut self, controls: Vec<Node>, selection: &[String]) {
+        fn reveal(nodes: &[Node], ids: &[String], tabs: &mut HashMap<String, usize>) {
+            for node in nodes {
+                if node.kind == "tabs"
+                    && let Some(i) = node.children.iter().position(|c| ids.contains(&c.id))
+                {
+                    tabs.insert(node.id.clone(), i);
+                }
+                reveal(&node.children, ids, tabs);
+            }
+        }
+        reveal(&controls, selection, &mut self.tabs);
+        self.request.controls = controls;
     }
 
     /// Each tabs part's ID, current page and shown pages (child indices).
@@ -969,6 +1003,26 @@ mod tests {
         form.apply(&[json!({"ack": "1", "controls": {"c1": {"value": "Bob!"}}})]);
         assert_eq!(form.value(&name), json!("Bob!"));
         assert_eq!(form.value(&level), json!(55));
+    }
+
+    #[test]
+    fn designer_input_is_local_to_each_part_and_buttons_never_answer() {
+        let mut form = live_form();
+        form.request.preview = true;
+        let first = form.request.controls[0].clone();
+        let second = Node {
+            id: "other".into(),
+            ..first.clone()
+        };
+        assert_eq!(form.set_value(&first, json!("Test")), None);
+        assert_eq!(form.value(&first), "Test");
+        assert_eq!(form.value(&second), "Ann");
+        assert!(form.pending.is_empty());
+        assert_eq!(form.sequence, 0);
+        for button in form.request.controls[3..].to_vec() {
+            assert_eq!(form.click(&button), None);
+            assert!(!form.answered);
+        }
     }
 
     #[test]
