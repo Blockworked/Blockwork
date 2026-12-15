@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_view::controls::Control;
 use blockwork_client::i18n::translate;
 use gpui::{Context, CursorStyle, Image, ImageFormat, Window, div, img, prelude::*, px};
@@ -392,7 +393,7 @@ impl Shell {
                 .id("apps")
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
+                .list_scroll_y(window, cx)
                 .child(grid),
         );
         let mut row = div()

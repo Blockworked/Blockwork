@@ -12,6 +12,7 @@ use std::{
 
 use blockstitch_gpui::controls::ControlEvent;
 use blockstitch_gpui::label::{Elide, StitchLabel};
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_view::popups::MenuItem;
 use gpui::{
     AnyElement, Bounds, Context, CursorStyle, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
@@ -892,7 +893,7 @@ impl Shell {
                 .id("trainer-projects")
                 .flex_1()
                 .min_h(px(96.0))
-                .overflow_y_scroll()
+                .list_scroll_y(window, cx)
                 .flex()
                 .flex_col()
                 .gap(px(4.0))

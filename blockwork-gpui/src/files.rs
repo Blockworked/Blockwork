@@ -3,6 +3,7 @@
 use std::{collections::HashMap, path::PathBuf};
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockwork_client::i18n::translate;
 use gpui::{Context, PathPromptOptions, Window, div, prelude::*, px};
 use serde_json::{Value, json};
@@ -457,7 +458,7 @@ impl Shell {
                         .id("import-review")
                         .flex_1()
                         .min_h_0()
-                        .overflow_y_scroll()
+                        .list_scroll_y(window, cx)
                         .child(column),
                 )
             }
@@ -501,7 +502,7 @@ impl Shell {
                         .id("bundle")
                         .flex_1()
                         .min_h_0()
-                        .overflow_y_scroll()
+                        .list_scroll_y(window, cx)
                         .child(column),
                 )
             }

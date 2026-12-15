@@ -1,6 +1,7 @@
 //! MacroSettingsEditor.qml's rules: what each control sends and shows.
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockwork_client::i18n::translate;
 use gpui::{AnyElement, Context, CursorStyle, FontWeight, Window, div, prelude::*, px};
 use serde_json::{Value, json};
@@ -597,7 +598,13 @@ impl Shell {
                 .id(("macro-settings", tab))
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
+                .list_scroll_y_with_scale(
+                    window,
+                    cx,
+                    self.state
+                        .as_ref()
+                        .map_or(1.0, |state| state.animation_speed),
+                )
                 .child(column),
         )
     }

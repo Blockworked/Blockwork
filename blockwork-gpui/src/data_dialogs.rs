@@ -3,6 +3,7 @@
 //! RenameSignalDialog.qml and NamePicker.qml (signals and globals).
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_view::controls::{Button, Control};
 use blockwork_client::i18n::translate;
 use gpui::{Context, CursorStyle, Window, div, prelude::*, px};
@@ -679,7 +680,7 @@ impl Shell {
                         div()
                             .id("signal_rows")
                             .h(px(list_h as f32))
-                            .overflow_y_scroll()
+                            .list_scroll_y(window, cx)
                             .child(rows),
                     );
                 } else {
@@ -800,7 +801,7 @@ impl Shell {
                     div()
                         .id("names")
                         .h(px(h as f32))
-                        .overflow_y_scroll()
+                        .list_scroll_y(window, cx)
                         .child(list),
                 );
             }

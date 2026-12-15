@@ -5,6 +5,7 @@
 
 use std::{collections::HashMap, path::PathBuf, rc::Rc};
 
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_gpui::{canvas::StitchCanvas, controls::ControlEvent, paint_list};
 use blockstitch_view::{
     controls::Control,
@@ -2294,7 +2295,7 @@ impl Shell {
                 .id("library-list")
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
+                .list_scroll_y(window, cx)
                 .child(cards),
         )
     }
@@ -2779,7 +2780,7 @@ impl Shell {
                     .border_color(kit.c("borderSoft"))
                     .bg(kit.c("canvas"))
                     .p(px(10.0))
-                    .overflow_y_scroll();
+                    .list_scroll_y(window, cx);
                 if view["loading"] == true || view.is_null() {
                     boxed = boxed
                         .flex()
@@ -2952,7 +2953,7 @@ impl Shell {
                     .id("pack-comments")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .list_scroll_y(window, cx)
                     .child(list)
                     .into_any_element()
             }
@@ -3103,7 +3104,7 @@ impl Shell {
                     .id("pack-overview")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .list_scroll_y(window, cx)
                     .child(list)
                     .into_any_element()
             }
@@ -3409,7 +3410,7 @@ impl Shell {
                 .id("my-packs")
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
+                .list_scroll_y(window, cx)
                 .child(cards),
         )
     }
@@ -3515,7 +3516,7 @@ impl Shell {
                     div()
                         .id("pack-vars")
                         .max_h(px(260.0))
-                        .overflow_y_scroll()
+                        .list_scroll_y(window, cx)
                         .child(list),
                 );
         }
@@ -3657,7 +3658,7 @@ impl Shell {
                 div()
                     .id("review-details")
                     .h(px(260.0))
-                    .overflow_y_scroll()
+                    .list_scroll_y(window, cx)
                     .child(more),
             );
         }
@@ -3824,7 +3825,7 @@ impl Shell {
             div()
                 .id("share-pack")
                 .size_full()
-                .overflow_y_scroll()
+                .list_scroll_y(window, cx)
                 .child(column),
         )
     }

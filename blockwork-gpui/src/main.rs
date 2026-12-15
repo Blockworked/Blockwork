@@ -65,6 +65,7 @@ use blockstitch_gpui::{
     controls::{ControlEvent, EditAction, Kit, StitchControl},
     editor::StitchEditor,
     list::{ListEvent, ListHeader, ListRow, StitchList},
+    list_scroll::ListScroll,
     load_fonts,
     palette::StitchPalette,
     popups::{DialogEvent, MenuEvent, StitchDialog, StitchMenu},
@@ -2091,7 +2092,7 @@ impl Shell {
                         .id("templates")
                         .flex_1()
                         .min_h_0()
-                        .overflow_y_scroll()
+                        .list_scroll_y(window, cx)
                         .child(grid),
                 )
             }
@@ -3368,7 +3369,7 @@ impl Shell {
                     .flex_1()
                     .min_h_0()
                     .p(px(4.0))
-                    .overflow_y_scroll()
+                    .list_scroll_y(window, cx)
                     .flex()
                     .flex_col()
                     .gap(px(4.0));
@@ -3421,6 +3422,7 @@ impl Shell {
     fn settings_page(
         &mut self,
         pane_cover: Option<f32>,
+        scale: f64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
@@ -3502,7 +3504,12 @@ impl Shell {
         } else {
             1
         };
-        let mut grid = div().w_full().flex().gap(px(20.0)).items_start();
+        let mut grid = div()
+            .w_full()
+            .flex_none()
+            .flex()
+            .gap(px(20.0))
+            .items_start();
         let mut column_items: Vec<Vec<AnyElement>> = (0..columns).map(|_| vec![]).collect();
         for (i, section) in sections.into_iter().enumerate() {
             let element = self.section(section, window, cx);
@@ -3519,24 +3526,32 @@ impl Shell {
                     .children(items),
             );
         }
+        // Keep the title in view and don't carry wheel momentum into another tab.
         let page = div()
-            .id("settings-scroll")
             .flex_1()
             .min_w_0()
             .h_full()
-            .overflow_y_scroll()
-            .px(px(28.0))
-            .py(px(24.0))
             .flex()
             .flex_col()
-            .gap(px(24.0))
             .child(
                 div()
+                    .flex_none()
+                    .px(px(28.0))
+                    .pt(px(24.0))
                     .text_size(px(22.0))
                     .font_weight(FontWeight::BOLD)
                     .child(title),
             )
-            .child(grid);
+            .child(
+                div()
+                    .id(("settings-scroll", self.settings.tab as usize))
+                    .flex_1()
+                    .min_h_0()
+                    .list_scroll_y_with_scale(window, cx, scale)
+                    .px(px(28.0))
+                    .py(px(24.0))
+                    .child(grid),
+            );
         div().size_full().flex().flex_col().child(header).child(
             div()
                 .relative()
@@ -3666,17 +3681,19 @@ impl Shell {
                     } else {
                         pieces
                     };
+                    // Match SettingsRow's 240 px allowance for text and the gap.
                     let row = div()
                         .w_full()
                         .py(px(14.0))
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .gap(px(16.0))
                         .when(!first, |d| d.border_t_1().border_color(kit.c("borderSoft")))
                         .child(
                             div()
                                 .flex_1()
-                                .min_w(px(120.0))
+                                .min_w(px(224.0))
                                 .flex()
                                 .flex_col()
                                 .gap(px(4.0))
@@ -3699,6 +3716,8 @@ impl Shell {
                             div()
                                 .flex()
                                 .flex_none()
+                                .max_w_full()
+                                .flex_wrap()
                                 .items_center()
                                 .gap(px(8.0))
                                 .children(controls),
@@ -3986,7 +4005,7 @@ impl Render for Shell {
             }
             Page::Onboarding => self.onboarding_page(window, cx),
             Page::Trainer => self.trainer_page(window, cx),
-            Page::Settings(_) => self.settings_page(covers.pane, window, cx),
+            Page::Settings(_) => self.settings_page(covers.pane, scale, window, cx),
             Page::Editor => self.editor_page(sidebar_fraction, window, cx),
         };
         let error = self.error_notice(window, cx);

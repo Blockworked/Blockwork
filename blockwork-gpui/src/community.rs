@@ -2,6 +2,7 @@
 //! the import review) or detection models, with version picking.
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_view::controls::Control;
 use gpui::{AnyElement, Context, CursorStyle, FontWeight, Window, div, prelude::*, px, relative};
 use serde_json::{Value, json};
@@ -620,7 +621,7 @@ impl Shell {
                     scroll_height(window.viewport_size().height.into()) as f32
                 ))
                 .flex_none()
-                .overflow_y_scroll()
+                .list_scroll_y(window, cx)
                 .child(list),
         );
         let mut pager = div().w_full().flex().items_center();

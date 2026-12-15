@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use blockstitch_gpui::controls::{ControlEvent, Kit};
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_view::controls::{Button, Control};
 use blockwork_client::i18n::translate;
 use gpui::{Context, PathPromptOptions, Window, div, prelude::*, px};
@@ -943,7 +944,7 @@ impl Shell {
             .gap(px(10.0))
             .child(label(&kit, t("Enable Controller input in Settings first. Profiles stay stable across reconnects; identical connected profiles cannot be distinguished safely."), 13.0, 400, "textDim"))
             .child(div().flex().gap(px(5.0)).child(refresh).child(any))
-            .child(div().id("controllers").flex_1().min_h_0().overflow_y_scroll().child(list));
+            .child(div().id("controllers").flex_1().min_h_0().list_scroll_y(window, cx).child(list));
         if !c.busy && c.list.is_empty() && c.error.is_empty() {
             column = column.child(label(
                 &kit,
@@ -1053,7 +1054,7 @@ impl Shell {
                 div()
                     .id("usb-devices")
                     .h(px(usb_list_height(u.devices.len()) as f32))
-                    .overflow_y_scroll()
+                    .list_scroll_y(window, cx)
                     .child(list),
             );
         }
@@ -1328,7 +1329,7 @@ impl Shell {
                 .id("native-nodes")
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
+                .list_scroll_y(window, cx)
                 .child(list),
         );
         let dim = |text: String| label(&kit, text, 13.0, 400, "textDim");

@@ -1,6 +1,7 @@
 //! OnboardingPage.qml: the welcome page shown until onboarding is done.
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockwork_client::i18n::translate;
 use gpui::{AnyElement, Context, CursorStyle, FontWeight, Window, div, prelude::*, px};
 use serde_json::{Value, json};
@@ -249,7 +250,7 @@ impl Shell {
             .flex_1()
             .min_h_0()
             .w_full()
-            .overflow_y_scroll()
+            .list_scroll_y(window, cx)
             .px(px(28.0))
             .py(px(24.0))
             .flex()
