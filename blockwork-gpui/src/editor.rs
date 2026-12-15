@@ -585,6 +585,7 @@ fn follows_instruction(value: &Value) -> bool {
                 "$default",
                 "$field",
                 "decode",
+                "image",
             ]
             .iter()
             .any(|key| map.contains_key(*key))
@@ -616,6 +617,15 @@ fn resolve(value: &mut Value, instruction: &Value, state: &Value, locale: &str) 
             }
         }
         Value::Object(entries) => {
+            // The pinned layout rejects button pictures and drops the entire strand.
+            // Strip the view binding only. Capture and file edits still need the PNG.
+            if entries.get("kind").and_then(Value::as_str) == Some("button")
+                && let Some(Value::String(field)) = entries.remove("image")
+                && field == "image"
+                && instruction[&field].as_str().is_some_and(|s| !s.is_empty())
+            {
+                entries.insert("icon".into(), "image".into());
+            }
             if entries.get("$default").and_then(Value::as_str) == Some("firstVariable") {
                 // Optional components such as Find Image's match count are created on demand.
                 *value = state["firstVariable"]
@@ -1731,12 +1741,8 @@ mod tests {
         assert!(missing.is_empty(), "rows that failed to load: {missing:?}");
     }
 
-    #[test]
-    fn browser_blocks_layout_in_the_all_palette() {
-        use blockstitch_view::{
-            layout::{Context, Kind},
-            measure::TextMeasure,
-        };
+    fn layout(registry: &Registry) -> blockstitch_view::layout::Context<'_> {
+        use blockstitch_view::measure::TextMeasure;
         struct Fixed;
         impl TextMeasure for Fixed {
             fn text(&self, text: &str, size: f64, weight: u16) -> (f64, f64) {
@@ -1755,11 +1761,8 @@ mod tests {
                 16.0
             }
         }
-        let registry = registry("en", &[], &[], Rc::default());
-        let state = json!({"browser":{"unlocked":true}});
-        let config = palette_config(&registry, &json!({}), &state, &LABELS, &[]);
-        let layout = Context {
-            registry: &registry,
+        blockstitch_view::layout::Context {
+            registry,
             measure: &Fixed,
             variables: &[],
             lists: &[],
@@ -1768,7 +1771,78 @@ mod tests {
             origin: Default::default(),
             look: None,
             trail: Default::default(),
-        };
+        }
+    }
+
+    #[test]
+    fn populated_image_buttons_keep_the_whole_strand_and_both_actions() {
+        use blockstitch_view::layout::Kind;
+        let registry = registry("en", &[], &[], Rc::default());
+        let layout = layout(&registry);
+        let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        for ty in [
+            "WaitForImage",
+            "FindImage",
+            "ClickImage",
+            "OpenApp",
+            "CloseApp",
+        ] {
+            let app = matches!(ty, "OpenApp" | "CloseApp");
+            let mut block = json!({"id":"img","type":ty,"appear":true});
+            block[if app { "icon" } else { "image" }] = png.into();
+            let record = json!({"strands":[{"id":"main","x":40,"y":40,"instructions":[
+                {"type":"WhenKey","id":"start","key":{"kind":"Text","value":"Control+k"},"direction":"Press"},block
+            ]}]});
+            let (doc, _) = shown_document(&record, &LABELS).unwrap();
+            let blocks = doc.strands[0]["instructions"].as_array().unwrap();
+            let node = layout
+                .strand("main", 40., 40., blocks)
+                .unwrap_or_else(|e| panic!("{ty}: {e:?}"));
+            let mut ids = Vec::new();
+            let mut actions = Vec::new();
+            let mut has_image_icon = false;
+            node.walk(0., 0., &mut |n, _, _| match &n.kind {
+                Kind::Block { id, .. } => ids.push(id.to_owned()),
+                Kind::Button {
+                    action: Some(name), ..
+                } => actions.push(name.to_owned()),
+                Kind::Icon { name, .. } if name == "image" => has_image_icon = true,
+                _ => {}
+            });
+            assert_eq!(ids, ["start", "img"]);
+            if app {
+                assert!(actions.iter().any(|a| a == "pickApp"));
+            } else {
+                assert!(has_image_icon);
+                let capture = actions.iter().find(|a| *a == "captureImage").unwrap();
+                let path = json!([{"index":1}]);
+                let request = crate::screen_picker::Request::for_action(
+                    capture,
+                    "main",
+                    path.clone(),
+                    blocks[1].clone(),
+                );
+                assert_eq!(
+                    request,
+                    Some(crate::screen_picker::Request::Image {
+                        strand: "main".into(),
+                        path,
+                        instruction: blocks[1].clone(),
+                    })
+                );
+                assert!(actions.iter().any(|a| a == "loadImage"));
+                assert_eq!(blocks[1]["image"], png);
+            }
+        }
+    }
+
+    #[test]
+    fn browser_blocks_layout_in_the_all_palette() {
+        use blockstitch_view::layout::Kind;
+        let registry = registry("en", &[], &[], Rc::default());
+        let state = json!({"browser":{"unlocked":true}});
+        let config = palette_config(&registry, &json!({}), &state, &LABELS, &[]);
+        let layout = layout(&registry);
         for (ty, mouths) in blockstitch_view::rows::CONTROL_BLOCKS {
             assert!(
                 config.instruction_types.iter().any(|name| name == ty),
