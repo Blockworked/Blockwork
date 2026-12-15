@@ -1,6 +1,6 @@
 //! LibraryPanel.qml's rows: search, folders (collapsible) and macros.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use blockwork_client::state::LibraryEntryDto;
 
@@ -21,29 +21,85 @@ pub enum Row {
     },
 }
 
+impl Row {
+    fn macro_id(&self) -> Option<&str> {
+        match self {
+            Self::Macro { id, .. } => Some(id),
+            Self::Folder { .. } => None,
+        }
+    }
+}
+
 /// The popup's state while open.
 #[derive(Debug, Default)]
 pub struct Ui {
     pub query: String,
-    pub collapsed: HashSet<String>,
+    pub scroll: gpui::ScrollHandle,
+    pub selected: Option<String>,
+    pub previous_focus: Option<gpui::FocusHandle>,
 }
 
-fn by_name(a: &str, b: &str) -> std::cmp::Ordering {
-    a.to_lowercase().cmp(&b.to_lowercase())
+impl Ui {
+    pub fn search(&mut self, text: &str) {
+        if self.query != text {
+            text.clone_into(&mut self.query);
+            self.selected = None;
+            self.scroll.set_offset(Default::default());
+        }
+    }
+
+    /// Keep the chosen macro through reordering, skipping folder headings.
+    pub fn step(&mut self, rows: &[Row], down: bool) {
+        let current = self
+            .selected
+            .as_deref()
+            .and_then(|id| rows.iter().position(|r| r.macro_id() == Some(id)));
+        let next = if down {
+            (current.map_or(0, |i| i + 1)..rows.len()).find(|&i| rows[i].macro_id().is_some())
+        } else {
+            (0..current.unwrap_or(rows.len()))
+                .rev()
+                .find(|&i| rows[i].macro_id().is_some())
+        };
+        if let Some(i) = next.or(current) {
+            self.selected = rows[i].macro_id().map(str::to_owned);
+            self.scroll.scroll_to_item(i);
+        }
+    }
+
+    /// Enter defaults to the first visible macro, as in LibraryPanel.
+    pub fn target<'a>(&self, rows: &'a [Row]) -> Option<&'a str> {
+        let ids = || rows.iter().filter_map(Row::macro_id);
+        self.selected
+            .as_deref()
+            .and_then(|selected| ids().find(|id| *id == selected))
+            .or_else(|| ids().next())
+    }
 }
 
 /// Top-level macros first, then each folder with its macros.
 pub fn rows(entries: &[LibraryEntryDto], query: &str, collapsed: &HashSet<String>) -> Vec<Row> {
     let q = query.trim().to_lowercase();
-    let mut hits: Vec<&LibraryEntryDto> = entries
-        .iter()
-        .filter(|e| {
-            q.is_empty()
-                || e.name.to_lowercase().contains(&q)
-                || e.folder.to_lowercase().contains(&q)
-        })
-        .collect();
-    hits.sort_by(|a, b| by_name(&a.name, &b.name));
+    let mut top = vec![];
+    let mut folders = Vec::<(&str, Vec<&LibraryEntryDto>)>::new();
+    let mut indices = HashMap::new();
+    for e in entries {
+        if !q.is_empty()
+            && !e.name.to_lowercase().contains(&q)
+            && !e.folder.to_lowercase().contains(&q)
+        {
+            continue;
+        }
+        if e.folder.is_empty() {
+            top.push(e);
+        } else {
+            let i = *indices.entry(e.folder.as_str()).or_insert_with(|| {
+                folders.push((&e.folder, vec![]));
+                folders.len() - 1
+            });
+            folders[i].1.push(e);
+        }
+    }
     let row = |e: &LibraryEntryDto| Row::Macro {
         id: e.id.clone(),
         name: e.name.clone(),
@@ -51,23 +107,10 @@ pub fn rows(entries: &[LibraryEntryDto], query: &str, collapsed: &HashSet<String
         restricted: e.restricted,
         always_listening: e.has_triggers && e.always_listen,
     };
-    let mut out: Vec<Row> = hits
-        .iter()
-        .filter(|e| e.folder.is_empty())
-        .map(|e| row(e))
-        .collect();
-    let mut folders: Vec<&str> = vec![];
-    for e in entries {
-        if !e.folder.is_empty() && !folders.contains(&e.folder.as_str()) {
-            folders.push(&e.folder);
-        }
-    }
-    folders.sort_by(|a, b| by_name(a, b));
-    for folder in folders {
-        let inside: Vec<_> = hits.iter().filter(|e| e.folder == folder).collect();
-        if inside.is_empty() {
-            continue;
-        }
+    top.sort_by_cached_key(|e| e.name.to_lowercase());
+    let mut out: Vec<_> = top.into_iter().map(row).collect();
+    folders.sort_by_cached_key(|(name, _)| name.to_lowercase());
+    for (folder, mut inside) in folders {
         let open = !q.is_empty() || !collapsed.contains(folder);
         out.push(Row::Folder {
             name: folder.into(),
@@ -75,18 +118,11 @@ pub fn rows(entries: &[LibraryEntryDto], query: &str, collapsed: &HashSet<String
             open,
         });
         if open {
-            out.extend(inside.into_iter().map(|e| row(e)));
+            inside.sort_by_cached_key(|e| e.name.to_lowercase());
+            out.extend(inside.into_iter().map(row));
         }
     }
     out
-}
-
-/// The macro Enter opens: the first one listed.
-pub fn first_macro(rows: &[Row]) -> Option<&str> {
-    rows.iter().find_map(|r| match r {
-        Row::Macro { id, .. } => Some(id.as_str()),
-        _ => None,
-    })
 }
 
 #[cfg(test)]
@@ -111,6 +147,49 @@ mod tests {
                 Row::Macro { name, .. } => name.clone(),
             })
             .collect()
+    }
+
+    #[test]
+    fn arrows_skip_folders_and_follow_ids_when_the_library_changes() {
+        let mut entries = vec![
+            entry("a", "Alpha", ""),
+            entry("b", "Box", "Work"),
+            entry("c", "Colors", "Games"),
+        ];
+        let mut ui = Ui::default();
+        let collapsed = HashSet::from(["Games".to_owned()]);
+        let shown = rows(&entries, "", &collapsed);
+        assert_eq!(ui.target(&shown), Some("a"));
+        ui.step(&shown, true);
+        assert_eq!(ui.selected.as_deref(), Some("a"));
+        ui.step(&shown, true);
+        ui.step(&shown, true);
+        assert_eq!(ui.target(&shown), Some("b"));
+        entries.push(entry("d", "Art", "Work"));
+        let shown = rows(&entries, "", &collapsed);
+        assert_eq!(ui.target(&shown), Some("b"));
+        ui.step(&shown, false);
+        assert_eq!(ui.target(&shown), Some("d"));
+        assert_eq!(ui.target(&shown[..2]), Some("a"));
+    }
+
+    #[test]
+    fn searching_resets_navigation_and_scroll_and_opens_matching_folders() {
+        let entries = [entry("a", "Alpha", "Work"), entry("b", "Box", "Games")];
+        let mut ui = Ui::default();
+        ui.step(&rows(&entries, "", &HashSet::new()), false);
+        assert_eq!(ui.selected.as_deref(), Some("a"));
+        ui.scroll
+            .set_offset(gpui::point(gpui::px(0.), gpui::px(-140.)));
+        ui.search(" GAMES ");
+        assert!(ui.selected.is_none());
+        assert_eq!(ui.scroll.offset().y, gpui::px(0.));
+        let shown = rows(&entries, &ui.query, &HashSet::from(["Games".to_owned()]));
+        assert_eq!(ui.target(&shown), Some("b"));
+        ui.search("zzz");
+        let empty = rows(&entries, &ui.query, &HashSet::new());
+        ui.step(&empty, false);
+        assert_eq!(ui.target(&empty), None);
     }
 
     #[test]
@@ -144,7 +223,10 @@ mod tests {
             names(&rows(&entries, " MIN", &collapsed)),
             ["[Games 1 true]", "mine"]
         );
-        assert_eq!(first_macro(&rows(&entries, "farm", &collapsed)), Some("c"));
+        assert_eq!(
+            Ui::default().target(&rows(&entries, "farm", &collapsed)),
+            Some("c")
+        );
         assert!(matches!(
             &shown[0],
             Row::Macro {

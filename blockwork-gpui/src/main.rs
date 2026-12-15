@@ -48,7 +48,7 @@ mod window_designer;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     rc::Rc,
     sync::Arc,
@@ -181,6 +181,7 @@ struct Shell {
     marks: Value,
     sidebar: page_motion::Sidebar,
     library: Option<library::Ui>,
+    collapsed_folders: HashSet<String>,
     /// The library button's "Macro library" tooltip.
     library_tip: blockstitch_gpui::tooltip::Tip,
     /// The G7 library and tools pages.
@@ -315,6 +316,7 @@ impl Shell {
             marks: Value::Null,
             sidebar: Default::default(),
             library: None,
+            collapsed_folders: HashSet::new(),
             pages: pages::Pages::default(),
             menu: None,
             dialog: None,
@@ -993,14 +995,13 @@ impl Shell {
             match event {
                 ControlEvent::Edited(text) => {
                     if let Some(library) = &mut self.library {
-                        library.query = text.clone();
+                        library.search(text);
                     }
                 }
                 ControlEvent::Accepted => {
                     let rows = self.library_rows();
-                    if let Some(id) = library::first_macro(&rows) {
-                        let id = id.to_owned();
-                        self.open_macro(&id, cx);
+                    if let Some(id) = self.library.as_ref().and_then(|ui| ui.target(&rows)) {
+                        self.open_macro(id, cx);
                     }
                 }
                 _ => {}
@@ -1470,7 +1471,20 @@ impl Shell {
         let (Some(state), Some(ui)) = (&self.state, &self.library) else {
             return vec![];
         };
-        library::rows(&state.library, &ui.query, &ui.collapsed)
+        library::rows(&state.library, &ui.query, &self.collapsed_folders)
+    }
+
+    fn library_query_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let key = &event.keystroke;
+        if key.modifiers.modified() || !matches!(key.key.as_str(), "up" | "down") {
+            return;
+        }
+        let rows = self.library_rows();
+        if let Some(ui) = &mut self.library {
+            ui.step(&rows, key.key == "down");
+            cx.stop_propagation();
+            cx.notify();
+        }
     }
 
     fn library_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -2430,7 +2444,12 @@ impl Shell {
                     _ => {}
                 }
             }
-            if key == "escape" && self.library.take().is_some() {
+            if key == "escape"
+                && let Some(ui) = self.library.take()
+            {
+                if let Some(handle) = ui.previous_focus {
+                    window.focus(&handle, cx);
+                }
                 cx.notify();
                 cx.stop_propagation();
             }
@@ -2721,20 +2740,33 @@ impl Shell {
         let t = |s| translate(&locale, "LibraryPanel", s).to_owned();
         let at = self.below("library");
         let height = (f32::from(window.viewport_size().height) - 80.0).min(560.0);
+        let ui = self.library.as_mut().expect("open library");
+        let opening = self.widgets.control("library:query").is_none();
+        if opening {
+            ui.previous_focus = window.focused(cx);
+        }
+        let text = ui.query.clone();
+        let selected = ui.selected.clone();
+        let scroll = ui.scroll.clone();
         let query = self.widget(
             "library:query",
             Widget::Field {
-                text: String::new(),
+                text,
                 placeholder: t("Search macros"),
                 width: 360.0,
             },
             window,
             cx,
         );
+        if opening && let Some(field) = self.widgets.control("library:query") {
+            let handle = field.read(cx).focus_handle(cx);
+            window.defer(cx, move |window, cx| window.focus(&handle, cx));
+        }
         let rows = self.library_rows();
         let current = self.record["id"].as_str().unwrap_or_default().to_owned();
         let mut list = div()
             .id("library-list")
+            .track_scroll(&scroll)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -2810,10 +2842,11 @@ impl Shell {
                                 ),
                         )
                         .on_click(cx.listener(move |shell, _, _, cx| {
-                            if let Some(library) = &mut shell.library
-                                && !library.collapsed.remove(&name)
-                            {
-                                library.collapsed.insert(name.clone());
+                            if let Some(ui) = &mut shell.library {
+                                ui.selected = None;
+                            }
+                            if !shell.collapsed_folders.remove(&name) {
+                                shell.collapsed_folders.insert(name.clone());
                             }
                             cx.notify();
                         }))
@@ -2833,6 +2866,7 @@ impl Shell {
                     always_listening,
                 } => {
                     let is_current = id == current;
+                    let highlighted = selected.as_ref().unwrap_or(&current) == &id;
                     let running = self.running.iter().any(|r| *r == id);
                     let more = self.widget(
                         &format!("library:more:{id}"),
@@ -2857,8 +2891,8 @@ impl Shell {
                                 .pl(px(if nested { 28.0 } else { 10.0 }))
                                 .pr(px(6.0))
                                 .rounded(px(6.0))
-                                .when(is_current, |d| d.bg(kit.c("selection")))
-                                .when(!is_current, |d| d.hover(|s| s.bg(kit.c("panelRaised"))))
+                                .when(highlighted, |d| d.bg(kit.c("selection")))
+                                .when(!highlighted, |d| d.hover(|s| s.bg(kit.c("panelRaised"))))
                                 .child(
                                     div()
                                         .flex_1()
@@ -2953,7 +2987,13 @@ impl Shell {
                             cx.notify();
                         }
                     }))
-                    .child(div().p(px(10.0)).pb(px(6.0)).child(query))
+                    .child(
+                        div()
+                            .p(px(10.0))
+                            .pb(px(6.0))
+                            .on_key_down(cx.listener(Self::library_query_key))
+                            .child(query),
+                    )
                     .child(list)
                     .child(
                         div()
