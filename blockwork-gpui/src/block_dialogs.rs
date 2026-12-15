@@ -769,7 +769,7 @@ impl Shell {
         let from_palette = cx.subscribe_in(
             &palette,
             window,
-            |shell, _, event: &PaletteEvent, window, cx| {
+            |shell, palette, event: &PaletteEvent, window, cx| {
                 let data = |kind, rename: &str| {
                     BlockDialog::DataName(DataName {
                         kind,
@@ -790,6 +790,22 @@ impl Shell {
                         }
                         _ => return,
                     },
+                    PaletteEvent::CollectionShown {
+                        noun,
+                        name,
+                        visible,
+                    } => {
+                        if let Some((command, args)) = crate::editor::toggle_collection(
+                            &shell.record,
+                            noun,
+                            name,
+                            *visible,
+                            palette.read(cx).state.width,
+                        ) {
+                            shell.request(command, args, cx);
+                        }
+                        return;
+                    }
                     PaletteEvent::RenameVariableRequested(name) => data(DataKind::Variable, name),
                     PaletteEvent::SetVariableValueRequested(name) => {
                         BlockDialog::SetValue(SetValue {

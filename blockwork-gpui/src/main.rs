@@ -359,11 +359,12 @@ impl Shell {
         &mut self,
         record: &Value,
     ) -> serde_json::Result<blockstitch_gpui::canvas::Document> {
-        if self.apps.is_none() && display::wants_apps(record) {
+        let (document, wants_apps) = editor::shown_document(record, &self.labels())?;
+        if self.apps.is_none() && wants_apps {
             self.apps = Some(vec![]);
             let _ = self.requests.send(Request::FetchApps);
         }
-        editor::document(&display::shown(record, &self.labels()))
+        Ok(document)
     }
 
     fn request(&mut self, command: &str, args: Value, cx: &mut Context<Self>) {
@@ -411,11 +412,12 @@ impl Shell {
             Event::Error(error) => self.status = Some(error),
             Event::Apps(apps) => {
                 self.apps = Some(apps.decode().unwrap_or_default());
-                let record = self.record.clone();
-                if let (Some(canvas), Ok(document)) =
-                    (self.canvas.clone(), self.shown_document(&record))
+                if let Some(canvas) = &self.canvas
+                    && let Ok((document, true)) =
+                        editor::shown_document(&self.record, &self.labels())
                 {
                     canvas.update(cx, |canvas, cx| {
+                        canvas.set_commented(editor::commented(&document));
                         canvas.set_document(document);
                         cx.notify();
                     });
@@ -445,8 +447,13 @@ impl Shell {
                     }
                 }
                 self.running = running;
+                let changed = self.record["id"]
+                    .as_str()
+                    .is_some_and(|id| self.marks[id] != marks[id]);
                 self.marks = marks;
-                self.apply_marks(cx);
+                if changed {
+                    self.apply_run_marks(cx);
+                }
             }
             Event::Reply(reply) => {
                 if self.page_reply(&reply, cx)
@@ -485,6 +492,7 @@ impl Shell {
     }
 
     fn clear_editor(&mut self) {
+        self.sidebar.categories_changed();
         self._editor_observer = None;
         self.canvas = None;
         self.editor = None;
@@ -534,6 +542,8 @@ impl Shell {
         if state.combo_capture.is_none() {
             self.settings.capture_preview.clear();
         }
+        let palette_changed = editor::palette_changed(&self.state_json, &state_json);
+        let clock_changed = self.state_json["clock_format"] != state_json["clock_format"];
         self.state_json = state_json;
         let locale_or_options_changed = self.state.as_ref().is_some_and(|old| {
             old.language != state.language
@@ -586,6 +596,7 @@ impl Shell {
                     });
                     self.watch_palette(&palette, cx);
                     let canvas = cx.new(|cx| {
+                        let commented = editor::commented(&document);
                         let mut canvas = StitchCanvas::new(
                             kit.clone(),
                             registry,
@@ -595,6 +606,7 @@ impl Shell {
                             cx,
                         );
                         canvas.set_duration_scale(state.animation_speed);
+                        canvas.set_commented(commented);
                         canvas.set_menu_setup(MenuSetup {
                             offer_clear: false,
                             ..Default::default()
@@ -625,7 +637,7 @@ impl Shell {
                         Some(cx.observe(&palette, |shell, palette, cx| {
                             let palette = palette.read(cx);
                             if !shell.sidebar.collapsed
-                                && palette.state.width != palette.wanted_width(PALETTE)
+                                && palette.state.width != shell.sidebar.width(palette)
                             {
                                 cx.notify();
                             }
@@ -656,29 +668,47 @@ impl Shell {
                 }
                 Err(error) => self.status = Some(error.to_string()),
             }
-        } else if (self.record != record || conditions_changed)
+        } else if (conditions_changed
+            || clock_changed
+            || editor::document_changed(&self.record, &record))
             && let Some(canvas) = self.canvas.clone()
         {
             match self.shown_document(&record) {
                 Ok(document) => {
-                    if let Some(editor) = &self.editor {
-                        let palette = editor.read(cx).palette.clone();
-                        palette.update(cx, |palette, cx| {
-                            palette.config.variables.clone_from(&document.variables);
-                            palette
-                                .config
-                                .block_definitions
-                                .clone_from(&document.definitions);
-                            cx.notify();
-                        });
-                    }
                     canvas.update(cx, |canvas, cx| {
+                        canvas.set_commented(editor::commented(&document));
                         canvas.set_document(document);
                         cx.notify();
                     });
                 }
                 Err(error) => self.status = Some(error.to_string()),
             }
+        }
+        if !rebuilt
+            && palette_changed
+            && let Some(editor) = &self.editor
+        {
+            let palette = editor.read(cx).palette.clone();
+            let registry = editor.read(cx).canvas.read(cx).registry();
+            let config =
+                editor::palette_config(&registry, &record, &self.state_json, &self.labels());
+            palette.update(cx, |palette, cx| {
+                if palette.config.app_categories != config.app_categories {
+                    self.sidebar.categories_changed();
+                    if palette.state.category == "browser"
+                        && !config.app_categories.iter().any(|c| c.id == "browser")
+                    {
+                        let category = if palette.state.layout == "accordion" {
+                            "input"
+                        } else {
+                            "all"
+                        };
+                        palette.set_category(category, cx);
+                    }
+                }
+                palette.config = config;
+                cx.notify();
+            });
         }
         let locked = state.recording_phase.phase != "Idle";
         if let Some(editor) = &self.editor {
@@ -722,8 +752,11 @@ impl Shell {
         self.record = record;
         self.dark = dark;
         self.state = Some(state);
+        if rebuilt {
+            self.apply_run_marks(cx);
+        }
         if rebuilt || breakpoints_changed {
-            self.apply_marks(cx);
+            self.apply_breakpoints(cx);
         }
         self.apply_strand_mark(cx);
         self.sync_import_review(window, cx);
@@ -778,16 +811,18 @@ impl Shell {
         self.state_json["triggers_paused"] == true
     }
 
-    /// The open macro's canvas marks.
-    fn canvas_marks(&self) -> CanvasMarks {
-        self.record["id"]
-            .as_str()
-            .and_then(|id| serde_json::from_value(self.marks[id].clone()).ok())
-            .unwrap_or_default()
+    // Each setter repaints the canvas, so trace ticks should leave breakpoints alone.
+    fn apply_run_marks(&self, cx: &mut Context<Self>) {
+        if let Some(canvas) = &self.canvas {
+            let marks: CanvasMarks = self.record["id"]
+                .as_str()
+                .and_then(|id| serde::Deserialize::deserialize(&self.marks[id]).ok())
+                .unwrap_or_default();
+            canvas.update(cx, |canvas, cx| canvas.set_run_marks(&marks, cx));
+        }
     }
 
-    fn apply_marks(&mut self, cx: &mut Context<Self>) {
-        let marks = self.canvas_marks();
+    fn apply_breakpoints(&self, cx: &mut Context<Self>) {
         let breakpoints = self.state_json["breakpoints"]
             .as_array()
             .into_iter()
@@ -795,10 +830,7 @@ impl Shell {
             .filter_map(|id| id.as_str().map(str::to_owned))
             .collect();
         if let Some(canvas) = &self.canvas {
-            canvas.update(cx, |canvas, cx| {
-                canvas.set_run_marks(&marks, cx);
-                canvas.set_breakpoints(breakpoints, cx);
-            });
+            canvas.update(cx, |canvas, cx| canvas.set_breakpoints(breakpoints, cx));
         }
     }
 
@@ -828,8 +860,10 @@ impl Shell {
             .filter(|s| s["macro_id"] == id)
             .cloned()
             .collect();
-        let running =
-            !self.canvas_marks().running_ids.is_empty() || self.running.iter().any(|m| m == id);
+        let running = self.marks[id]["runningIds"]
+            .as_array()
+            .is_some_and(|ids| !ids.is_empty())
+            || self.running.iter().any(|m| m == id);
         (paused || !strands.is_empty() || running).then_some((paused, strands))
     }
 
@@ -3153,7 +3187,8 @@ impl Shell {
                         .flex_1()
                         .min_h_0()
                         .overflow_hidden()
-                        .child(canvas)
+                        // Keep pointer motion in one view from rebuilding its sibling.
+                        .child(canvas.cached(gpui::StyleRefinement::default().size_full()))
                         .when(width > 0.0, |d| {
                             d.child(
                                 div()
@@ -3164,7 +3199,10 @@ impl Shell {
                                     .w(px(width as f32))
                                     .overflow_hidden()
                                     .occlude()
-                                    .child(palette),
+                                    .child(
+                                        palette
+                                            .cached(gpui::StyleRefinement::default().size_full()),
+                                    ),
                             )
                         })
                         .child(
@@ -4024,7 +4062,7 @@ impl Render for Shell {
                 let palette_width = if sidebar_fraction == 0.0 {
                     0.0
                 } else {
-                    palette.wanted_width(PALETTE)
+                    self.sidebar.width(palette)
                 };
                 if (palette.state.width, palette.state.height) != (palette_width, height) {
                     palette.state.width = palette_width;

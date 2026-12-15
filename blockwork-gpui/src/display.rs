@@ -1,6 +1,8 @@
 //! How pick slots read on a block (`BlockCatalog.display`), and keeping
 //! those labels out of what goes back to the daemon.
 
+use std::{collections::HashMap, sync::LazyLock};
+
 use blockwork_client::{
     catalog::{CATALOG, Condition},
     i18n::translate,
@@ -451,21 +453,36 @@ pub fn system_12h() -> bool {
     )
 }
 
-/// Pick slots with a `$display`, by instruction type: `(key, source, when)`.
-fn picks(ty: &str) -> Vec<(&'static str, &'static str, Option<&'static Value>)> {
-    fn walk(
-        value: &'static Value,
-        out: &mut Vec<(&'static str, &'static str, Option<&'static Value>)>,
-    ) {
+struct Pick {
+    key: &'static str,
+    source: &'static str,
+    when: Option<Condition>,
+}
+
+impl Pick {
+    fn visible(&self, instruction: &Value) -> bool {
+        self.when
+            .as_ref()
+            .is_none_or(|rule| rule.matches(instruction, &Value::Null))
+    }
+}
+
+/// Compile display rules once, including conditions for mutually exclusive picks.
+static PICKS: LazyLock<HashMap<&str, Vec<Pick>>> = LazyLock::new(|| {
+    fn walk(value: &'static Value, out: &mut Vec<Pick>) {
         match value {
             Value::Object(map) => {
                 let source = map
                     .get("pick")
                     .and_then(|pick| pick["display"]["$display"].as_str());
                 if let (Some(source), Some(key)) = (source, map.get("key").and_then(Value::as_str))
-                    && map.get("index").is_none()
+                    && !map.contains_key("index")
+                    && let Ok(when) = map
+                        .get("when")
+                        .map(serde::Deserialize::deserialize)
+                        .transpose()
                 {
-                    out.push((key, source, map.get("when")));
+                    out.push(Pick { key, source, when });
                 }
                 map.values().for_each(|v| walk(v, out));
             }
@@ -473,18 +490,22 @@ fn picks(ty: &str) -> Vec<(&'static str, &'static str, Option<&'static Value>)> 
             _ => {}
         }
     }
-    let mut out = vec![];
-    if let Some(row) = CATALOG.rows.get(ty) {
-        walk(row, &mut out);
-    }
-    out
-}
+    CATALOG
+        .rows
+        .iter()
+        .filter_map(|(ty, row)| {
+            let mut out = vec![];
+            walk(row, &mut out);
+            (!out.is_empty()).then_some((ty.as_str(), out))
+        })
+        .collect()
+});
 
-fn visible(when: Option<&Value>, instruction: &Value) -> bool {
-    when.is_none_or(|rule| {
-        serde_json::from_value::<Condition>(rule.clone())
-            .is_ok_and(|rule| rule.matches(instruction, &Value::Null))
-    })
+fn picks(instruction: &Value) -> &'static [Pick] {
+    instruction["type"]
+        .as_str()
+        .and_then(|ty| PICKS.get(ty))
+        .map_or(&[], Vec::as_slice)
 }
 
 /// A literal's text, for the slots that hold one.
@@ -494,74 +515,54 @@ fn literal(slot: &Value) -> Option<String> {
         .flatten()
 }
 
-/// A copy of `value` with every pick slot's literal shown as its label.
-pub fn shown(value: &Value, labels: &Labels) -> Value {
-    let mut value = value.clone();
-    show(&mut value, labels);
-    value
-}
-
-fn show(value: &mut Value, labels: &Labels) {
+/// Label the canvas copy in place and report whether it needs installed app names.
+pub fn show(value: &mut Value, labels: &Labels) -> bool {
+    let mut wants_apps = false;
     match value {
-        Value::Object(map) => {
-            if let Some(ty) = map.get("type").and_then(Value::as_str).map(str::to_owned) {
-                let instruction = Value::Object(map.clone());
-                for (key, source, when) in picks(&ty) {
-                    if !visible(when, &instruction) {
-                        continue;
-                    }
-                    if let Some(text) = map.get(key).and_then(literal) {
-                        map[key]["value"] = labels.display(source, &text).into();
-                    }
+        Value::Object(_) => {
+            // Evaluate every condition on the stored literals before changing any of them.
+            let mut changes = Vec::new();
+            for pick in picks(value) {
+                if pick.visible(value)
+                    && let Some(text) = literal(&value[pick.key])
+                {
+                    wants_apps |= matches!(pick.source, "windowApp" | "runningApp")
+                        && !text.trim().is_empty();
+                    changes.push((pick.key, labels.display(pick.source, &text)));
                 }
             }
-            map.values_mut().for_each(|v| show(v, labels));
+            for (key, label) in changes {
+                value[key]["value"] = label.into();
+            }
+            for child in value.as_object_mut().unwrap().values_mut() {
+                wants_apps |= show(child, labels);
+            }
         }
-        Value::Array(items) => items.iter_mut().for_each(|v| show(v, labels)),
+        Value::Array(items) => {
+            for child in items {
+                wants_apps |= show(child, labels);
+            }
+        }
         _ => {}
     }
+    wants_apps
 }
 
 /// Puts back the stored literal of each pick slot that still shows the
 /// label `before` would have shown.
 pub fn restore(instruction: &mut Value, before: &Value, labels: &Labels) {
-    let Some(ty) = instruction["type"].as_str().map(str::to_owned) else {
-        return;
-    };
-    for (key, source, when) in picks(&ty) {
-        if !visible(when, before) {
+    for pick in picks(instruction) {
+        if !pick.visible(before) {
             continue;
         }
+        let key = pick.key;
         let (Some(was), Some(now)) = (literal(&before[key]), literal(&instruction[key])) else {
             continue;
         };
-        if now == labels.display(source, &was) {
+        if now == labels.display(pick.source, &was) {
             instruction[key] = before[key].clone();
         }
     }
-}
-
-/// Whether a document names an app the installed list could label.
-pub fn wants_apps(record: &Value) -> bool {
-    fn walk(value: &Value) -> bool {
-        match value {
-            Value::Object(map) => {
-                let ty = map.get("type").and_then(Value::as_str).unwrap_or_default();
-                let instruction = Value::Object(map.clone());
-                picks(ty).iter().any(|(key, source, when)| {
-                    matches!(*source, "windowApp" | "runningApp")
-                        && visible(*when, &instruction)
-                        && map
-                            .get(*key)
-                            .and_then(literal)
-                            .is_some_and(|t| !t.trim().is_empty())
-                }) || map.values().any(walk)
-            }
-            Value::Array(items) => items.iter().any(walk),
-            _ => false,
-        }
-    }
-    walk(record)
 }
 
 #[cfg(test)]
@@ -611,7 +612,8 @@ mod tests {
         let l = labels(true);
         let before = json!({"type": "WhenGamepadButton", "id": "b",
             "controller": {"kind": "Text", "value": ""}, "pressed": true});
-        let mut edited = shown(&before, &l);
+        let mut edited = before.clone();
+        assert!(!show(&mut edited, &l));
         assert_eq!(edited["controller"]["value"], "Any single controller");
         edited["pressed"] = false.into();
         restore(&mut edited, &before, &l);
@@ -620,6 +622,8 @@ mod tests {
         // A slot showing its own pick (WhenWindow by App) only.
         let window = json!({"type": "WhenWindow", "by": "Title",
             "pattern": {"kind": "Text", "value": ""}});
-        assert_eq!(shown(&window, &l), window);
+        let mut edited = window.clone();
+        assert!(!show(&mut edited, &l));
+        assert_eq!(edited, window);
     }
 }

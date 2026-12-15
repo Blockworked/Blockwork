@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 
 use blockstitch_gpui::canvas::{CanvasEvent, CanvasTip, Document, TrashEdit};
 use blockstitch_view::{
+    collections::CollectionEdit,
+    comments::NoteEdit,
     drag::Edit,
     menus::{HostItem, Sent},
     palette::{Config, SectionSpec},
@@ -17,6 +19,7 @@ use blockwork_client::{
     catalog::{CATALOG, Condition, field_value},
     i18n::translate,
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::display::{self, Labels};
@@ -27,8 +30,7 @@ pub fn document(record: &Value) -> serde_json::Result<Document> {
         comments: array(record, "comments")?,
         floating: array(record, "floating_values")?,
         variables: array(record, "variables")?,
-        lists: array::<Value>(record, "lists")?
-            .iter()
+        lists: entries(&record["lists"])
             .filter_map(|list| list["name"].as_str().map(str::to_owned))
             .collect(),
         definitions: array(record, "block_defs")?,
@@ -41,8 +43,73 @@ fn array<T: serde::de::DeserializeOwned>(record: &Value, key: &str) -> serde_jso
     if value.is_null() {
         Ok(Vec::new())
     } else {
-        serde_json::from_value(value.clone())
+        Vec::<T>::deserialize(value)
     }
+}
+
+fn entries(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn visible_cards<T: serde::de::DeserializeOwned>(value: &Value) -> serde_json::Result<Vec<T>> {
+    entries(value)
+        .filter(|v| v["editor_visible"] == true)
+        .map(T::deserialize)
+        .collect()
+}
+
+pub fn shown_document(record: &Value, labels: &Labels) -> serde_json::Result<(Document, bool)> {
+    let mut doc = document(record)?;
+    // The block library's read-only preview uses the bare document.
+    doc.list_editors = visible_cards(&record["lists"])?;
+    doc.dict_editors = visible_cards(&record["dicts"])?;
+    let mut wants_apps = false;
+    for value in doc
+        .strands
+        .iter_mut()
+        .chain(&mut doc.definitions)
+        .chain(doc.floating.iter_mut().map(|f| &mut f.value))
+    {
+        wants_apps |= display::show(value, labels);
+    }
+    Ok((doc, wants_apps))
+}
+
+/// Replacing the document interrupts text entry and pending drags.
+pub fn document_changed(before: &Value, after: &Value) -> bool {
+    [
+        "strands",
+        "comments",
+        "floating_values",
+        "variables",
+        "lists",
+        "dicts",
+        "block_defs",
+    ]
+    .iter()
+    .any(|key| before[*key] != after[*key])
+}
+
+fn browser_shown(state: &Value) -> bool {
+    state["browser"]["unlocked"] == true || state["macro_uses_browser"] == true
+}
+
+fn collection_rows(value: &Value) -> impl Iterator<Item = (&Value, bool)> {
+    entries(value).map(|v| (&v["name"], v["editor_visible"] == true))
+}
+
+/// Ignore block movement and collection contents. Only the checkbox and name reach the sidebar.
+pub fn palette_changed(old: &Value, new: &Value) -> bool {
+    let (before, after) = (&old["current_macro"], &new["current_macro"]);
+    browser_shown(old) != browser_shown(new)
+        || old["macro_names"] != new["macro_names"]
+        || old["clock_format"] != new["clock_format"]
+        || ["variables", "block_defs", "signals", "name"]
+            .iter()
+            .any(|key| before[*key] != after[*key])
+        || ["lists", "dicts"]
+            .iter()
+            .any(|key| !collection_rows(&before[*key]).eq(collection_rows(&after[*key])))
 }
 
 /// EditorPage's `blockMenu()` rows for one block: Run strand only on a
@@ -318,7 +385,12 @@ pub fn palette_config(
 ) -> Config {
     let locale = labels.locale;
     // Browser blocks stay out until a browser paired once, unless the macro uses them.
-    let browser = state["browser"]["unlocked"] == true || state["macro_uses_browser"] == true;
+    let browser = browser_shown(state);
+    let collections = |key: &str| {
+        collection_rows(&record[key])
+            .map(|(name, visible)| json!({"name":name, "editor_visible":visible}))
+            .collect()
+    };
     let mut prefabs: HashMap<String, Value> = CATALOG
         .prefabs
         .iter()
@@ -334,7 +406,8 @@ pub fn palette_config(
                 return None;
             }
             prefab["type"] = name.clone().into();
-            Some((name.clone(), display::shown(&prefab, labels)))
+            display::show(&mut prefab, labels);
+            Some((name.clone(), prefab))
         })
         .collect();
     // A type with no catalog prefab starts from its plain defaults.
@@ -377,8 +450,8 @@ pub fn palette_config(
         app_categories: app_categories(locale, browser),
         accordion_category: "input".into(),
         variables: array(record, "variables").unwrap_or_default(),
-        lists: array(record, "lists").unwrap_or_default(),
-        dicts: array(record, "dicts").unwrap_or_default(),
+        lists: collections("lists"),
+        dicts: collections("dicts"),
         block_definitions: array(record, "block_defs").unwrap_or_default(),
         prefabs,
         ..Default::default()
@@ -741,20 +814,19 @@ fn choices(names: &[String]) -> Vec<Value> {
         .collect()
 }
 
-/// Finds an instruction by id anywhere in the strands.
 /// A palette entry as the daemon stores it.
 fn dropped(instruction: &Value, labels: &Labels) -> Value {
     let mut instruction = instruction.clone();
     let before = instruction["type"]
         .as_str()
         .and_then(|ty| CATALOG.prefabs.get(ty))
-        .cloned()
-        .unwrap_or_default();
-    encode_choices(&mut instruction, &before);
-    display::restore(&mut instruction, &before, labels);
+        .unwrap_or(&Value::Null);
+    encode_choices(&mut instruction, before);
+    display::restore(&mut instruction, before, labels);
     instruction
 }
 
+/// Finds an instruction by id anywhere in the strands.
 pub fn find_instruction<'a>(strands: &'a Value, id: &str) -> Option<&'a Value> {
     fn walk<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
         for item in list.as_array()? {
@@ -778,6 +850,42 @@ pub fn find_instruction<'a>(strands: &'a Value, id: &str) -> Option<&'a Value> {
         .as_array()?
         .iter()
         .find_map(|strand| walk(&strand["instructions"], id))
+}
+
+pub fn commented(document: &Document) -> HashSet<String> {
+    document
+        .comments
+        .iter()
+        .filter_map(|c| c.attached_to.clone())
+        .collect()
+}
+
+/// New cards should open clear of the overlaid sidebar.
+pub fn toggle_collection(
+    record: &Value,
+    noun: &str,
+    name: &str,
+    visible: bool,
+    width: f64,
+) -> Option<(&'static str, Value)> {
+    let (command, key) = match noun {
+        "list" => ("set_list_editor_state", "lists"),
+        "dict" => ("set_dict_editor_state", "dicts"),
+        _ => return None,
+    };
+    let entry = entries(&record[key]).find(|v| v["name"] == name)?;
+    let mut x = entry["editor_x"].as_i64().unwrap_or_default();
+    let mut y = entry["editor_y"].as_i64().unwrap_or_default();
+    if visible && (x as f64) < width {
+        x = width.ceil() as i64 + 36;
+        if y == 0 {
+            y = 36;
+        }
+    }
+    Some((
+        command,
+        json!({"name":name, "visible":visible, "x":x, "y":y}),
+    ))
 }
 
 pub fn command(
@@ -818,10 +926,9 @@ pub fn command(
             let before = edit.instruction["id"]
                 .as_str()
                 .and_then(|id| find_instruction(&record["strands"], id))
-                .cloned()
-                .unwrap_or_default();
-            encode_choices(&mut instruction, &before);
-            display::restore(&mut instruction, &before, labels);
+                .unwrap_or(&Value::Null);
+            encode_choices(&mut instruction, before);
+            display::restore(&mut instruction, before, labels);
             (
                 "edit_instruction",
                 json!({"strandId":edit.strand,"path":edit.path,"instruction":instruction}),
@@ -911,6 +1018,62 @@ pub fn command(
         CanvasEvent::Trash(TrashEdit::RemoveFloatingValue { floating_id }) => {
             ("remove_floating_value", json!({"floatingId":floating_id}))
         }
+        CanvasEvent::Collection(CollectionEdit::ListItemsEdited { name, items }) => {
+            ("set_list_items", json!({"name":name, "items":items}))
+        }
+        CanvasEvent::Collection(CollectionEdit::DictEntriesEdited { name, entries }) => {
+            ("set_dict_entries", json!({"name":name, "entries":entries}))
+        }
+        CanvasEvent::Collection(CollectionEdit::ListEditorStateChanged {
+            name,
+            visible,
+            x,
+            y,
+        }) => (
+            "set_list_editor_state",
+            json!({"name":name, "visible":visible, "x":x.round() as i32, "y":y.round() as i32}),
+        ),
+        CanvasEvent::Collection(CollectionEdit::DictEditorStateChanged {
+            name,
+            visible,
+            x,
+            y,
+        }) => (
+            "set_dict_editor_state",
+            json!({"name":name, "visible":visible, "x":x.round() as i32, "y":y.round() as i32}),
+        ),
+        CanvasEvent::Note(NoteEdit::CommentMoved { comment, x, y }) => (
+            "move_comment",
+            json!({"commentId":comment, "x":x.round() as i32, "y":y.round() as i32}),
+        ),
+        CanvasEvent::Note(NoteEdit::CommentEdited { comment, text }) => (
+            "edit_comment_text",
+            json!({"commentId":comment, "text":text}),
+        ),
+        CanvasEvent::Note(NoteEdit::CommentCollapseChanged { comment, collapsed }) => (
+            "set_comment_collapsed",
+            json!({"commentId":comment, "collapsed":collapsed}),
+        ),
+        CanvasEvent::Menu(Sent::CanvasNoteRequested { x, y }) => {
+            ("create_comment", json!({"x":x, "y":y, "text":""}))
+        }
+        CanvasEvent::Menu(Sent::CommentRemoved { comment }) => {
+            ("remove_comment", json!({"commentId":comment}))
+        }
+        CanvasEvent::Menu(Sent::CommentForInstructionRequested { instruction }) => {
+            let id = instruction["id"].as_str()?;
+            match entries(&record["comments"]).find(|c| c["attached_to"] == id) {
+                Some(c) if c["collapsed"] == true => (
+                    "set_comment_collapsed",
+                    json!({"commentId":c["id"], "collapsed":false}),
+                ),
+                Some(_) => return None,
+                None => (
+                    "create_attached_comment",
+                    json!({"instructionId":id, "dx":48, "dy":18, "text":""}),
+                ),
+            }
+        }
         CanvasEvent::Menu(Sent::InstructionDuplicated { strand, path, .. }) => (
             "duplicate_instruction",
             json!({"strandId":strand,"path":path}),
@@ -949,6 +1112,208 @@ mod tests {
         clock_12h: false,
         apps: &[],
     };
+
+    #[test]
+    fn moves_do_not_refresh_the_palette_and_metadata_does_not_cancel_drags() {
+        let old = json!({"current_macro": {
+            "name":"Demo", "strands":[{"id":"s","x":0}],
+            "lists":[{"name":"items","editor_visible":true,"items":[]}],
+            "dicts":[{"name":"prices","editor_visible":false}]
+        }});
+        let mut next = old.clone();
+        for x in 1..=120 {
+            next["current_macro"]["strands"][0]["x"] = x.into();
+            assert!(document_changed(
+                &old["current_macro"],
+                &next["current_macro"]
+            ));
+            assert!(!palette_changed(&old, &next));
+        }
+        let mut next = old.clone();
+        next["current_macro"]["recording_target_strand_id"] = "s".into();
+        assert!(!document_changed(
+            &old["current_macro"],
+            &next["current_macro"]
+        ));
+        assert!(!palette_changed(&old, &next));
+        next["current_macro"]["lists"][0]["items"] = json!([{"kind":"Text","value":"a"}]);
+        assert!(document_changed(
+            &old["current_macro"],
+            &next["current_macro"]
+        ));
+        assert!(!palette_changed(&old, &next));
+        for (path, value) in [
+            ("/current_macro/lists/0/name", json!("renamed")),
+            ("/current_macro/dicts/0/editor_visible", json!(true)),
+        ] {
+            let mut next = old.clone();
+            *next.pointer_mut(path).unwrap() = value;
+            assert!(palette_changed(&old, &next));
+        }
+        let mut next = old.clone();
+        next["browser"] = json!({"unlocked":true});
+        assert!(palette_changed(&old, &next));
+        next["macro_uses_browser"] = true.into();
+        assert!(!palette_changed(
+            &next,
+            &json!({"current_macro":old["current_macro"], "macro_uses_browser":true})
+        ));
+    }
+
+    #[test]
+    fn nested_labels_use_the_original_conditions_and_keep_the_wire_copy() {
+        let record = json!({"strands":[{"instructions":[{"type":"Repeat","body":[
+            {"type":"WhenWindow","by":"App","pattern":{"kind":"Text","value":"test.exe"}},
+            {"type":"WhenWindow","by":"Title","pattern":{"kind":"Text","value":"test.exe"}},
+            {"type":"WhenGamepadButton","controller":{"kind":"Text","value":""}}
+        ]}]}]});
+        let apps = [blockwork_client::state::AppEntryDto {
+            name: "Test".into(),
+            command: String::new(),
+            icon: None,
+            window: "test.exe".into(),
+            process: String::new(),
+        }];
+        let (doc, wants_apps) = shown_document(
+            &record,
+            &Labels {
+                apps: &apps,
+                ..LABELS
+            },
+        )
+        .unwrap();
+        assert!(wants_apps);
+        let body = &doc.strands[0]["instructions"][0]["body"];
+        assert_eq!(body[0]["pattern"]["value"], "Test");
+        assert_eq!(body[1]["pattern"]["value"], "test.exe");
+        assert_eq!(body[2]["controller"]["value"], "Any single controller");
+        assert_eq!(
+            record["strands"][0]["instructions"][0]["body"][0]["pattern"]["value"],
+            "test.exe"
+        );
+    }
+
+    #[test]
+    fn collection_toggles_and_card_edits_round_trip() {
+        let record = json!({
+            "lists":[{"name":"large","editor_visible":false,"editor_x":0,"editor_y":0},
+                     {"name":"items","editor_visible":true,"items":[{"kind":"Number","value":5}]}],
+            "dicts":[{"name":"prices","editor_visible":true,"editor_x":456,"editor_y":32,
+                      "entries":[{"key":"tea","value":{"kind":"Text","value":"hot"}}]}]
+        });
+        let registry = registry("en", &[], &[], Rc::default());
+        let config = palette_config(&registry, &record, &Value::Null, &LABELS);
+        assert_eq!(
+            config.lists[1],
+            json!({"name":"items","editor_visible":true})
+        );
+        assert_eq!(
+            config.dicts[0],
+            json!({"name":"prices","editor_visible":true})
+        );
+        assert_eq!(config.prefabs["ShowMenu"]["list"], "large");
+        assert_eq!(config.prefabs["SetDictKey"]["name"], "prices");
+        let (doc, _) = shown_document(&record, &LABELS).unwrap();
+        assert_eq!(doc.lists, ["large", "items"]);
+        assert_eq!(doc.list_editors.len(), 1);
+        assert_eq!(doc.dict_editors.len(), 1);
+        assert_eq!(
+            toggle_collection(&record, "list", "large", true, 348.0).unwrap(),
+            (
+                "set_list_editor_state",
+                json!({"name":"large","visible":true,"x":384,"y":36})
+            )
+        );
+        assert_eq!(
+            toggle_collection(&record, "dict", "prices", false, 348.0).unwrap(),
+            (
+                "set_dict_editor_state",
+                json!({"name":"prices","visible":false,"x":456,"y":32})
+            )
+        );
+        assert!(toggle_collection(&record, "dict", "large", true, 348.0).is_none());
+        let send = |edit| command(&CanvasEvent::Collection(edit), &record, &LABELS).unwrap();
+        assert_eq!(
+            send(CollectionEdit::ListItemsEdited {
+                name: "items".into(),
+                items: doc.list_editors[0].items.clone()
+            }),
+            (
+                "set_list_items",
+                json!({"name":"items","items":record["lists"][1]["items"]})
+            )
+        );
+        let entries = doc.dict_editors[0].entries.clone();
+        assert_eq!(
+            send(CollectionEdit::DictEntriesEdited {
+                name: "prices".into(),
+                entries
+            }),
+            (
+                "set_dict_entries",
+                json!({"name":"prices","entries":record["dicts"][0]["entries"]})
+            )
+        );
+        assert_eq!(
+            send(CollectionEdit::ListEditorStateChanged {
+                name: "items".into(),
+                visible: true,
+                x: 472.7,
+                y: 29.4
+            }),
+            (
+                "set_list_editor_state",
+                json!({"name":"items","visible":true,"x":473,"y":29})
+            )
+        );
+        assert_eq!(
+            send(CollectionEdit::DictEditorStateChanged {
+                name: "prices".into(),
+                visible: false,
+                x: 461.0,
+                y: 48.0
+            }),
+            (
+                "set_dict_editor_state",
+                json!({"name":"prices","visible":false,"x":461,"y":48})
+            )
+        );
+    }
+
+    #[test]
+    fn attached_notes_reopen_without_duplicates_and_drag_in_world_coordinates() {
+        let add = CanvasEvent::Menu(Sent::CommentForInstructionRequested {
+            instruction: json!({"id":"i"}),
+        });
+        assert_eq!(
+            command(&add, &Value::Null, &LABELS).unwrap(),
+            (
+                "create_attached_comment",
+                json!({"instructionId":"i","dx":48,"dy":18,"text":""})
+            )
+        );
+        let mut record =
+            json!({"comments":[{"id":"c","attached_to":"i","collapsed":true,"x":48,"y":18}]});
+        assert!(commented(&document(&record).unwrap()).contains("i"));
+        assert_eq!(
+            command(&add, &record, &LABELS).unwrap(),
+            (
+                "set_comment_collapsed",
+                json!({"commentId":"c","collapsed":false})
+            )
+        );
+        record["comments"][0]["collapsed"] = false.into();
+        assert!(command(&add, &record, &LABELS).is_none());
+        let event = CanvasEvent::Note(NoteEdit::CommentMoved {
+            comment: "c".into(),
+            x: -34.8,
+            y: 82.3,
+        });
+        assert_eq!(
+            command(&event, &record, &LABELS).unwrap(),
+            ("move_comment", json!({"commentId":"c","x":-35,"y":82}))
+        );
+    }
 
     #[test]
     fn canvas_tips_read_through_the_catalog() {

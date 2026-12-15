@@ -92,10 +92,32 @@ impl Motion {
 #[derive(Default)]
 pub struct Sidebar {
     pub collapsed: bool,
+    rail_width: Option<f64>,
     transition: Option<(Instant, f64, f64)>,
 }
 
 impl Sidebar {
+    /// The closed rail depends only on category labels. Measuring it can paint the entire panel.
+    pub fn width(&mut self, palette: &blockstitch_gpui::palette::StitchPalette) -> f64 {
+        self.panel_width(&palette.state, || palette.wanted_width(crate::PALETTE))
+    }
+
+    fn panel_width(
+        &mut self,
+        state: &blockstitch_view::palette_panel::State,
+        measure: impl FnOnce() -> f64,
+    ) -> f64 {
+        if state.layout == "flyout" && !state.flyout_shown() {
+            *self.rail_width.get_or_insert_with(measure)
+        } else {
+            crate::PALETTE
+        }
+    }
+
+    pub fn categories_changed(&mut self) {
+        self.rail_width = None;
+    }
+
     pub fn toggle(&mut self, scale: f64, now: Instant) {
         use blockstitch_view::tokens::motion;
         let from = self.fraction(now);
@@ -125,6 +147,35 @@ impl Sidebar {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn flyout_measures_once_across_hover_and_drag_frames() {
+        let mut sidebar = Sidebar::default();
+        let mut state = blockstitch_view::palette_panel::State {
+            layout: "flyout".into(),
+            ..Default::default()
+        };
+        let mut calls = 0;
+        for i in 0..120 {
+            state.flyout_open = i > 0;
+            state.dragging = i >= 10;
+            let width = sidebar.panel_width(&state, || {
+                calls += 1;
+                72.0
+            });
+            assert_eq!(
+                width,
+                if (1..10).contains(&i) {
+                    crate::PALETTE
+                } else {
+                    72.0
+                }
+            );
+        }
+        assert_eq!(calls, 1);
+        sidebar.categories_changed();
+        assert_eq!(sidebar.panel_width(&state, || 80.0), 80.0);
+    }
 
     #[test]
     fn sidebar_reverses_without_jumping_and_respects_instant() {
