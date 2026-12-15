@@ -62,7 +62,7 @@ use blockstitch_gpui::{
     controls::{ControlEvent, EditAction, Kit, StitchControl},
     editor::StitchEditor,
     list::{ListEvent, ListHeader, ListRow, StitchList},
-    load_fonts, paint_list,
+    load_fonts,
     palette::StitchPalette,
     popups::{DialogEvent, MenuEvent, StitchDialog, StitchMenu},
     progress,
@@ -3177,7 +3177,11 @@ impl Shell {
             if self.sidebar.moving() {
                 window.request_animation_frame();
             }
-            let ghost = editor.read(cx).ghost_items(cx);
+            let show = sidebar_fraction == 1.0 && !self.sidebar.moving();
+            let resize = show && {
+                let palette = palette.read(cx);
+                palette.state.layout != "flyout" || palette.flyout_shown()
+            };
             page = page
                 .child(
                     div()
@@ -3200,22 +3204,19 @@ impl Shell {
                                     .child(
                                         palette
                                             .cached(gpui::StyleRefinement::default().size_full()),
-                                    ),
+                                    )
+                                    .when(resize, |panel| {
+                                        panel.child(self.sidebar.size.handle(
+                                            width,
+                                            (180., self.sidebar.max_width.unwrap_or(600.)),
+                                            kit.c("accent"),
+                                            |shell| &mut shell.sidebar.size,
+                                            cx,
+                                        ))
+                                    }),
                             )
                         })
-                        .child(
-                            gpui::canvas(
-                                |_, _, _| (),
-                                move |_, _, window, cx| {
-                                    // Over everything, as the drag controller's ghost is.
-                                    paint_list(&ghost, point(px(0.0), px(0.0)), window, cx);
-                                },
-                            )
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .size_full(),
-                        )
+                        .child(editor.read(cx).overlay(show, cx))
                         .children(self.recording_overlay(cx)),
                 )
                 .child(self.activity_panel(frame::corner(window), window, cx));
@@ -4055,6 +4056,7 @@ impl Render for Shell {
             && let (Some(canvas), Some(editor)) = (&self.canvas, &self.editor)
         {
             let (width, height) = self.canvas_area(window);
+            self.sidebar.max_width = Some((width - 180.).clamp(180., 600.));
             let palette = editor.read(cx).palette.clone();
             palette.update(cx, |palette, cx| {
                 let palette_width = if sidebar_fraction == 0.0 {

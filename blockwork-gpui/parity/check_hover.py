@@ -30,6 +30,24 @@ def check(folder):
             )
 
 
+def check_preview(folder):
+    # After a 120 px resize, the palette ends at x=400. The tail of
+    # WHEN TRAY ITEM should extend over the grid only while hovered.
+    rest = folder / "narrow.png"
+    with Image.open(rest) as image:
+        if image.crop((412, 224, 480, 249)).getcolors(1) is not None:
+            raise SystemExit(f"Palette did not narrow in {folder}")
+    tail = (412, 334, 690, 399)
+    resting = outline(rest, tail)
+    active = outline(folder / "reveal.png", tail)
+    away = outline(folder / "away.png", tail)
+    if active < resting + 120 or abs(away - resting) > 20:
+        raise SystemExit(f"Clipped block did not reveal its end and clear it in {folder}")
+
+
 if __name__ == "__main__":
     for arg in sys.argv[1:]:
-        check(Path(arg))
+        folder = Path(arg)
+        check(folder)
+        if folder.name.startswith("gpui-"):
+            check_preview(folder)

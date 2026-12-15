@@ -92,6 +92,8 @@ impl Motion {
 #[derive(Default)]
 pub struct Sidebar {
     pub collapsed: bool,
+    pub size: blockstitch_gpui::resize::SidebarWidth,
+    pub max_width: Option<f64>,
     rail_width: Option<f64>,
     transition: Option<(Instant, f64, f64)>,
 }
@@ -110,7 +112,8 @@ impl Sidebar {
         if state.layout == "flyout" && !state.flyout_shown() {
             *self.rail_width.get_or_insert_with(measure)
         } else {
-            crate::PALETTE
+            self.size
+                .width(crate::PALETTE, 180., self.max_width.unwrap_or(600.))
         }
     }
 

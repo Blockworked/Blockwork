@@ -67,6 +67,15 @@ if [[ "$hover" == 1 ]]; then
         "$fake" move "\$x" "\$y" wait 350 || break
         spectacle --background --nonotify --fullscreen --output "$state/\$pose.png" >> "$state/spectacle.log" 2>&1 || break
     done
+    if [[ "$name" == gpui-* ]]; then
+        # Narrow the palette, then confirm the same block is readable on hover.
+        "$fake" move 517 411 down wait 150 move 397 411 wait 220 up move 750 460 wait 500
+        spectacle --background --nonotify --fullscreen --output "$state/narrow.png"
+        "$fake" move 338 358 wait 450
+        spectacle --background --nonotify --fullscreen --output "$state/reveal.png"
+        "$fake" move 750 460 wait 350
+        spectacle --background --nonotify --fullscreen --output "$state/away.png"
+    fi
 fi
 kill \$app 2>/dev/null || true
 wait \$app 2>/dev/null || true
@@ -93,7 +102,9 @@ SESSION
     fi
     if [[ $hover == 1 ]]; then
         mkdir -p "$out/$name-hover"
-        for pose in rest run tray leave; do
+        local poses=(rest run tray leave)
+        if [[ $name == gpui-* ]]; then poses+=(narrow reveal away); fi
+        for pose in "${poses[@]}"; do
             if [[ ! -s $state/$pose.png ]]; then
                 echo "Missing $name hover capture $pose" >&2
                 cleanup "$state"

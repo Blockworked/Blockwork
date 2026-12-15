@@ -19,6 +19,10 @@ the Qt and GPUI revisions to `just blockstitch-published` to move the pins.
 
 It pins standalone GPUI v0.3.0 at `531fd5d` and needs Rust 1.100 or newer.
 
+Drag the right edge of the open palette to resize it. Double-click the
+edge to restore its default width. Pause over a clipped block to reveal
+the rest of it over the canvas. The preview leaves the canvas clickable.
+
 The shell opens macros from the library popup, edits them on the canvas with
 the palette laid over it, runs and records them, shows run marks,
 breakpoints, the debugger bar and the activity panel, and sends edits, undo,
