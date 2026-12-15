@@ -332,7 +332,8 @@ impl Widgets {
             };
             entry.control.update(cx, |c, cx| {
                 if let Some(text) = text {
-                    if field_changed {
+                    // Echoing an edit back into the field would reset its cursor and undo history.
+                    if field_changed && c.text().as_ref() != Some(&text) {
                         c.set_text(&text, cx);
                     }
                 } else {

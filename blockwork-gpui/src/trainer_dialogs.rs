@@ -280,7 +280,6 @@ impl Shell {
             parts.push(118.0);
         }
         if finished {
-            let name = job["installed_model"].as_str().unwrap_or_default();
             let mut h =
                 20.0 + 8.0 + self.wrapped_height(&self.train_installed_text(ui), 13.0, inner);
             if let Some(test) = job["test_error"].as_str().filter(|e| !e.is_empty()) {
@@ -297,7 +296,6 @@ impl Shell {
                     + 8.0
                     + self.wrapped_height(&ui.replay_summary(&job["report"]), 13.0, inner);
             }
-            let _ = name;
             parts.push(h + 8.0 + 38.0);
         }
         if ui.configuring
@@ -358,8 +356,10 @@ impl Shell {
         );
         let page = self.trainer.as_ref()?;
         let Some(dialog) = page.ui.dialog.clone() else {
-            if let Some(page) = &mut self.trainer {
-                page.dialog = None;
+            if let Some(page) = &mut self.trainer
+                && page.dialog.take().is_some()
+            {
+                window.focus(&page.focus, cx);
             }
             return None;
         };
@@ -537,11 +537,7 @@ impl Shell {
                 ui.call("detector_training_remove", json!({}));
             }
             Dialog::NewProject => {
-                let labels = ui.new_labels();
-                if !labels.is_empty() {
-                    ui.dialog = None;
-                    ui.call("detector_open_project", json!({"labels": labels}));
-                }
+                ui.open_folder(None, Some(ui.new_labels()));
             }
             Dialog::Train | Dialog::ModelTest => {}
         });
@@ -556,6 +552,17 @@ impl Shell {
     ) -> AnyElement {
         match &mut self.trainer {
             Some(page) => {
+                let name = match key {
+                    "d:base" => Some("Base model"),
+                    "d:epochs" => Some("Epochs"),
+                    "d:size" => Some("Image size"),
+                    "d:min_score" => Some("Minimum score"),
+                    "d:model" => Some("Choose a model"),
+                    _ => None,
+                };
+                if let Some(name) = name {
+                    page.dialog_widgets.name(key, page.ui.tr(name));
+                }
                 page.dialog_widgets
                     .get(key, widget, Self::trainer_dialog_control, window, cx)
             }
@@ -612,7 +619,7 @@ impl Shell {
                 }
                 "d:model" => {
                     if let Some(model) = ui.installed_models.as_ref().and_then(|m| m.get(i)) {
-                        ui.model = model.clone();
+                        ui.choose_model(model.clone());
                     }
                 }
                 "d:base" => ui.base = i.min(BASES.len() - 1),
@@ -643,7 +650,7 @@ impl Shell {
                     {
                         let _ = shell.update(cx, |shell, cx| {
                             shell.with_trainer(cx, |ui| {
-                                ui.model = path.to_string_lossy().into_owned()
+                                ui.choose_model(path.to_string_lossy().into_owned())
                             })
                         });
                     }
@@ -673,13 +680,11 @@ impl Shell {
                     }
                 }
                 "d:test_again" => {
-                    ui.model = ui.job()["model"].as_str().unwrap_or_default().to_owned();
-                    ui.replay = None;
+                    ui.choose_model(ui.job()["model"].as_str().unwrap_or_default().to_owned());
                     ui.open_model_test();
                 }
                 "d:review_examples" => {
-                    ui.replay = Some(ui.job()["report"].clone());
-                    ui.show_replay_examples();
+                    ui.review_training_results();
                     ui.dialog = None;
                 }
                 "d:train_again" => ui.configuring = true,
@@ -774,7 +779,7 @@ impl Shell {
                 let field = self.trainer_dialog_widget(
                     "d:label_field",
                     Widget::Field {
-                        text: ui.label_from.clone(),
+                        text: ui.label_text.clone(),
                         placeholder: ui.tr("Door"),
                         width,
                     },
@@ -795,7 +800,7 @@ impl Shell {
                 let field = self.trainer_dialog_widget(
                     "d:labels",
                     Widget::Field {
-                        text: String::new(),
+                        text: ui.labels_text.clone(),
                         placeholder: ui.tr("Exit sign, door"),
                         width,
                     },
@@ -995,7 +1000,7 @@ impl Shell {
         let score = self.trainer_dialog_widget(
             "d:min_score",
             Widget::Field {
-                text: "0.25".into(),
+                text: ui.min_score.clone(),
                 placeholder: String::new(),
                 width: 72.0,
             },
@@ -1038,7 +1043,7 @@ impl Shell {
             let name = self.trainer_dialog_widget(
                 "d:model_name",
                 Widget::Field {
-                    text: String::new(),
+                    text: ui.model_name.clone(),
                     placeholder: ui.tr("Model name"),
                     width: width - install_width - 5.0,
                 },
@@ -1156,7 +1161,7 @@ impl Shell {
             let epochs = self.trainer_dialog_widget(
                 "d:epochs",
                 Widget::Field {
-                    text: "50".into(),
+                    text: ui.epochs.clone(),
                     placeholder: String::new(),
                     width: 90.0,
                 },
@@ -1286,6 +1291,7 @@ impl Shell {
             column = column.child(
                 div()
                     .id("trainer-training-log")
+                    .track_scroll(&self.trainer.as_ref().unwrap().log_scroll)
                     .h(px(118.0))
                     .flex_none()
                     .p(px(6.0))
@@ -1311,7 +1317,7 @@ impl Shell {
                 cx,
             );
             let mut buttons = div().flex().flex_wrap().gap(px(8.0)).child(test);
-            let report = job["report"].clone();
+            let report = &job["report"];
             if report.is_object() {
                 buttons = buttons.child(self.trainer_dialog_widget(
                     "d:review_examples",
@@ -1366,7 +1372,7 @@ impl Shell {
             if report.is_object() {
                 result = result
                     .child(div().h(px(1.0)).w_full().bg(kit.c("borderSoft")))
-                    .child(div().child(ui.replay_summary(&report)));
+                    .child(div().child(ui.replay_summary(report)));
             }
             column = column.child(result.child(buttons));
         }

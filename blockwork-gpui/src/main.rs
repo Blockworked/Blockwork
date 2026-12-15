@@ -1274,6 +1274,9 @@ impl Shell {
             return self.trainer_menu(action, window, cx);
         }
         let (action, id) = action.split_once(':').unwrap_or((action, &current));
+        if let Some(command) = header::menu_command(action) {
+            return self.request(command, json!({}), cx);
+        }
         let id = id.to_owned();
         let name = self.library_name(&id);
         match action {
@@ -1327,9 +1330,6 @@ impl Shell {
             "designer" => self.designer_action(&id, cx),
             "library" => self.library_menu_action(&id, cx),
             "signals" | "globals" => self.block_menu_action(action, window, cx),
-            "undo" | "redo" | "save_macro" | "clear_breakpoints" | "emergency_stop" => {
-                self.request(action, json!({}), cx)
-            }
             _ => {}
         }
     }
@@ -1345,11 +1345,9 @@ impl Shell {
             _ if action == "onboarding" => {
                 self.request("set_onboarding_done", json!({"done": false}), cx)
             }
-            _ if action == "trainer" || action.starts_with("trainer_dialog:") => {
-                self.request("open_detector_trainer", json!({}), cx)
-            }
+            Some(("trainer_dialog", _)) => self.menu_action("trainer", window, cx),
             Some(("trainer", path)) => {
-                self.request("open_detector_trainer", json!({}), cx);
+                self.menu_action("trainer", window, cx);
                 self.request("detector_open_project", json!({"path": path}), cx);
             }
             _ if action == "trace" => {

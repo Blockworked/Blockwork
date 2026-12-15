@@ -37,6 +37,9 @@ pub struct Page {
     pub dialog_widgets: Widgets,
     pub dialog: Option<OpenDialog>,
     pub focus: FocusHandle,
+    examples_scroll: gpui::ScrollHandle,
+    last_selection: String,
+    pub log_scroll: gpui::ScrollHandle,
     /// Where the picture's box was painted.
     picture: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Where the region preview was painted, and where its drag began.
@@ -64,6 +67,10 @@ pub fn fit(area: (f64, f64), image: (f64, f64)) -> (f64, f64, f64, f64) {
     let scale = (aw / image.0).min(ah / image.1);
     let (w, h) = (image.0 * scale, image.1 * scale);
     (1.0 + (aw - w) / 2.0, 1.0 + (ah - h) / 2.0, w, h)
+}
+
+fn sample_image(row: &Value) -> gpui::Resource {
+    PathBuf::from(row["image_path"].as_str().unwrap_or_default()).into()
 }
 
 fn f(v: &Value, k: &str) -> f64 {
@@ -108,6 +115,9 @@ impl Shell {
                 dialog_widgets: Widgets::new(self.kit.clone()),
                 dialog: None,
                 focus,
+                examples_scroll: gpui::ScrollHandle::new(),
+                last_selection: String::new(),
+                log_scroll: gpui::ScrollHandle::new(),
                 picture: Rc::default(),
                 region: Rc::default(),
                 region_start: None,
@@ -130,6 +140,7 @@ impl Shell {
         page.ui.locale = locale;
         page.ui.sync(revision);
         if let Some(name) = page.pending_dialog.clone()
+            && page.ui.request.is_none()
             && (name == "new_project" || page.ui.project.is_some())
         {
             page.pending_dialog = None;
@@ -167,7 +178,6 @@ impl Shell {
                 }
             }
         }
-        cx.notify();
     }
 
     /// Takes a daemon reply the page waits for; false when it isn't one.
@@ -183,6 +193,12 @@ impl Shell {
         };
         if !page.ui.status_key.is_empty() && page.ui.status_key == key {
             page.ui.status_key.clear();
+            if let Some(status) = &data
+                && status["job"]["running"] == true
+                && status["job"]["log"] != page.ui.job()["log"]
+            {
+                page.log_scroll.scroll_to_bottom();
+            }
             page.ui.status_reply(data, error);
         } else if page.ui.request.is_some() && page.ui.request_key == key {
             let region = page.ui.request.as_deref() == Some("detector_preview_window");
@@ -195,6 +211,7 @@ impl Shell {
             return false;
         }
         self.trainer_flush(cx);
+        cx.notify();
         true
     }
 
@@ -203,6 +220,7 @@ impl Shell {
         if let Some(page) = &mut self.trainer {
             f(&mut page.ui);
             self.trainer_flush(cx);
+            cx.notify();
         }
     }
 
@@ -218,10 +236,28 @@ impl Shell {
             "refresh" => Some("Refresh windows"),
             "undo" => Some("Undo the last review"),
             "redo" => Some("Redo the last review"),
+            "clear_region" => Some("Capture the whole window"),
+            "open_folder" => Some("Open the projects folder"),
+            _ if key.starts_with("shortcut:") => Some("Change shortcut"),
+            _ => None,
+        };
+        let name = match key {
+            "menu" => Some("Project"),
+            "open_folder" => Some("Open projects folder"),
+            "order" => Some("Review order"),
+            "window" => Some("Choose a window"),
+            "undo" => Some("Undo review"),
+            "redo" => Some("Redo review"),
+            "prev" => Some("Previous"),
+            "next" => Some("Next"),
+            _ if key.starts_with("row_menu:") => Some("Project actions"),
             _ => None,
         };
         match &mut self.trainer {
             Some(page) => {
+                if let Some(name) = name {
+                    page.widgets.name(key, page.ui.tr(name));
+                }
                 if let Some(tip) = tip {
                     let tip = page.ui.tr(tip);
                     page.widgets.tip(key, tip);
@@ -261,6 +297,8 @@ impl Shell {
         if *event != ControlEvent::Clicked {
             return;
         }
+        // The clicked control may disappear as soon as the daemon replies.
+        window.focus(&page.focus, cx);
         if let Some(i) = key.strip_prefix("row_open:") {
             let row = page
                 .ui
@@ -310,8 +348,7 @@ impl Shell {
             "open_folder" => self.with_trainer(cx, Ui::open_projects_folder),
             "review" => self.with_trainer(cx, |ui| {
                 ui.show_filter("queued");
-                let first = ui.shown().into_iter().next();
-                ui.select_sample(first.as_ref());
+                ui.select_first();
             }),
             "train" => self.with_trainer(cx, Ui::open_training),
             "refresh" => self.with_trainer(cx, |ui| ui.call("detector_windows", json!({}))),
@@ -371,14 +408,7 @@ impl Shell {
             {
                 let _ = shell.update(cx, |shell, cx| {
                     shell.with_trainer(cx, |ui| {
-                        if labels.is_some() {
-                            ui.dialog = None;
-                        }
-                        let path = path.to_string_lossy().into_owned();
-                        ui.call(
-                            "detector_open_project",
-                            json!({"path": path, "labels": labels}),
-                        );
+                        ui.open_folder(Some(&path.to_string_lossy()), labels);
                     });
                 });
             }
@@ -454,7 +484,14 @@ impl Shell {
     }
 
     /// A trainer menu row's action.
-    pub(crate) fn trainer_menu(&mut self, action: &str, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn trainer_menu(
+        &mut self,
+        action: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(page) = &self.trainer else { return };
+        window.focus(&page.focus, cx);
         match action {
             "open_project" => self.trainer_pick_folder(None, cx),
             _ => self.with_trainer(cx, |ui| match action {
@@ -494,17 +531,18 @@ impl Shell {
         let Some(page) = &self.trainer else {
             return;
         };
-        if page.ui.dialog.is_some() || self.dialog.is_some() || !page.focus.is_focused(window) {
+        if page.ui.dialog.is_some()
+            || self.dialog.is_some()
+            || self.menu.is_some()
+            || !page.focus.contains_focused(window, cx)
+        {
             return;
         }
         let ks = &event.keystroke;
         let m = ks.modifiers;
         let control = m.control || m.platform;
         let ui = &page.ui;
-        let keys = ui.sample().is_some();
-        let picture = ui
-            .sample()
-            .is_some_and(|s| PathBuf::from(s["image_path"].as_str().unwrap_or_default()).is_file());
+        let sample = ui.sample();
         let plain = !m.modified();
         let handled = match ks.key.as_str() {
             "z" if control && !m.shift && ui.can_undo() => {
@@ -519,8 +557,15 @@ impl Shell {
                 self.with_trainer(cx, Ui::redo_review);
                 true
             }
-            _ if !plain || !keys => false,
-            "enter" | "a" if ui.can_approve(picture) => {
+            _ if !plain || sample.is_none() => false,
+            "enter" | "a"
+                if ui.can_approve(sample.is_some_and(|row| {
+                    matches!(
+                        window.get_asset::<gpui::ImgResourceLoader>(&sample_image(row), cx),
+                        Some(Ok(_))
+                    )
+                })) =>
+            {
                 self.with_trainer(cx, |ui| ui.review("reviewed"));
                 true
             }
@@ -528,7 +573,7 @@ impl Shell {
                 self.with_trainer(cx, |ui| ui.review("discarded"));
                 true
             }
-            "backspace" => {
+            "backspace" if ui.request.as_deref() != Some("detector_review_sample") => {
                 self.with_trainer(cx, Ui::remove_selected_box);
                 true
             }
@@ -590,7 +635,11 @@ impl Shell {
             let reviewed = ui.count("reviewed");
             let test = self.trainer_widget(
                 "test",
-                Widget::Button(button(ui.tr("Test a model")).icon("target").enabled(!busy)),
+                Widget::Button(
+                    button(ui.tr("Test a model"))
+                        .icon("target")
+                        .enabled(!busy && ui.request.is_none()),
+                ),
                 window,
                 cx,
             );
@@ -740,6 +789,7 @@ impl Shell {
             rows.push(
                 div()
                     .id(gpui::ElementId::Name(format!("trainer-project-{i}").into()))
+                    .flex_none()
                     .w_full()
                     .p(px(11.0))
                     .flex()
@@ -936,7 +986,6 @@ impl Shell {
         let kit = self.kit.clone();
         let free = ui.request.is_none();
         let busy = state["detector_trainer"]["busy"] == true;
-        let armed = &state["detector_trainer"]["armed"];
         let (queued, reviewed) = (ui.count("queued"), ui.count("reviewed"));
         let finished = ui.train_finished();
         let running_here = ui.same_project() && ui.training_running();
@@ -1000,7 +1049,6 @@ impl Shell {
 
         let sidebar = self.trainer_sidebar(ui, state, window, cx);
         let review = self.trainer_review(ui, window, cx);
-        let _ = armed;
         div()
             .flex_1()
             .min_h_0()
@@ -1283,6 +1331,16 @@ impl Shell {
         );
 
         let shown = ui.shown();
+        let page = self.trainer.as_mut().unwrap();
+        if page.last_selection != ui.sample_id {
+            page.last_selection.clone_from(&ui.sample_id);
+            if let Some(index) = shown
+                .iter()
+                .position(|row| row["id"] == ui.sample_id.as_str())
+            {
+                page.examples_scroll.scroll_to_item(index);
+            }
+        }
         let list = if shown.is_empty() {
             div()
                 .flex_1()
@@ -1298,6 +1356,7 @@ impl Shell {
         } else {
             let mut list = div()
                 .id("trainer-examples")
+                .track_scroll(&page.examples_scroll)
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
@@ -1308,8 +1367,7 @@ impl Shell {
                 let id = row["id"].as_str().unwrap_or_default().to_owned();
                 let selected = id == ui.sample_id;
                 let hover = kit.c("hover");
-                let target = row.clone();
-                let path = PathBuf::from(row["image_path"].as_str().unwrap_or_default());
+                let path = sample_image(row);
                 list = list.child(
                     div()
                         .id(gpui::ElementId::Name(
@@ -1333,7 +1391,7 @@ impl Shell {
                                 .overflow_hidden()
                                 .bg(kit.c("canvas"))
                                 .child(
-                                    img(path)
+                                    img(gpui::ImageSource::Resource(path))
                                         .size_full()
                                         .rounded(px(3.0))
                                         .object_fit(ObjectFit::Cover),
@@ -1357,7 +1415,7 @@ impl Shell {
                                 ),
                         )
                         .on_click(cx.listener(move |shell, _, _, cx| {
-                            shell.with_trainer(cx, |ui| ui.select_sample(Some(&target)))
+                            shell.with_trainer(cx, |ui| ui.select_id(&id))
                         })),
                 );
             }
@@ -1447,7 +1505,10 @@ impl Shell {
                     .child(message.clone()),
             );
         }
-        column = column.child(self.trainer_picture(ui, sample.as_ref(), cx));
+        let picture = sample
+            .and_then(|row| window.use_asset::<gpui::ImgResourceLoader>(&sample_image(row), cx));
+        let ready = matches!(picture, Some(Ok(_)));
+        column = column.child(self.trainer_picture(ui, sample, picture, cx));
         if let Some(result) = ui.replay_result() {
             let n = |k: &str| result[k].as_array().map_or(0, Vec::len).to_string();
             column = column.child(
@@ -1484,8 +1545,6 @@ impl Shell {
                 column = column.child(flow);
             }
             let reviewing = ui.request.as_deref() == Some("detector_review_sample");
-            let picture =
-                PathBuf::from(sample["image_path"].as_str().unwrap_or_default()).is_file();
             let mut row = div().w_full().flex().items_center().gap(px(8.0)).child(
                 div()
                     .flex_1()
@@ -1531,7 +1590,7 @@ impl Shell {
                         }))
                         .icon("check")
                         .primary(true)
-                        .enabled(ui.can_approve(picture)),
+                        .enabled(ui.can_approve(ready)),
                     ),
                     window,
                     cx,
@@ -1546,6 +1605,7 @@ impl Shell {
         &mut self,
         ui: &Ui,
         sample: Option<&Value>,
+        picture: Option<Result<std::sync::Arc<gpui::RenderImage>, gpui::ImageCacheError>>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let kit = self.kit.clone();
@@ -1589,8 +1649,10 @@ impl Shell {
                 )
                 .into_any_element();
         };
-        let path = PathBuf::from(sample["image_path"].as_str().unwrap_or_default());
-        if !path.is_file() {
+        let Some(picture) = picture else {
+            return area.into_any_element();
+        };
+        let Ok(image) = picture else {
             return area
                 .flex()
                 .items_center()
@@ -1601,7 +1663,7 @@ impl Shell {
                         .child(ui.tr("The example image could not be opened.")),
                 )
                 .into_any_element();
-        }
+        };
         let Some(bounds) = bounds else {
             return area.into_any_element();
         };
@@ -1744,7 +1806,7 @@ impl Shell {
         });
         area = area
             .child(
-                img(path)
+                img(image)
                     .absolute()
                     .left(px(x as f32))
                     .top(px(y as f32))

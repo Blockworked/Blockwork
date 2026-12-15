@@ -47,6 +47,15 @@ fn danger(mut r: Row) -> Row {
     r
 }
 
+/// Menu actions that go straight to the daemon without arguments.
+pub fn menu_command(action: &str) -> Option<&str> {
+    match action {
+        "trainer" => Some("open_detector_trainer"),
+        "undo" | "redo" | "save_macro" | "clear_breakpoints" | "emergency_stop" => Some(action),
+        _ => None,
+    }
+}
+
 /// The macro actions menu, in EditorPage's order.
 pub fn macro_menu(locale: &str, state: &Value) -> Vec<Row> {
     let has_macro = !state["current_macro"].is_null();
@@ -216,6 +225,19 @@ mod tests {
         let rows = macro_menu("", &open);
         assert!(rows.iter().filter(|r| r.item.danger).count() == 2);
         assert_eq!(rows[1].item.text, "Macro settings");
+    }
+
+    #[test]
+    fn trainer_menu_opens_the_page_even_without_a_macro() {
+        for current in [json!(null), json!({"id": "a"})] {
+            let rows = macro_menu("", &json!({"current_macro": current}));
+            let trainer = rows
+                .iter()
+                .find(|row| row.item.text == "Detector trainer…")
+                .unwrap();
+            assert!(trainer.item.enabled);
+            assert_eq!(menu_command(trainer.action), Some("open_detector_trainer"));
+        }
     }
 
     #[test]

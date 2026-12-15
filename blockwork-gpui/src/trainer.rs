@@ -2,6 +2,8 @@
 //! with its undo history, box drawing and the training job, without drawing.
 //! Daemon calls go out through `outbox`; the shell sends them.
 
+use std::rc::Rc;
+
 use blockwork_client::i18n::translate;
 use serde_json::{Value, json};
 
@@ -51,7 +53,7 @@ pub const SIZES: [u32; 3] = [320, 480, 640];
 #[derive(Debug, Clone)]
 pub struct Ui {
     pub locale: String,
-    pub project: Option<Value>,
+    pub project: Option<Rc<Value>>,
     pub windows: Vec<Value>,
     pub window_index: Option<usize>,
     pub sample_id: String,
@@ -62,7 +64,9 @@ pub struct Ui {
     pub notice: String,
     pub installed_models: Option<Vec<String>>,
     pub model: String,
-    pub replay: Option<Value>,
+    /// Only a manual test can be installed through `detector_install_model`.
+    pub replay: Option<Rc<Value>>,
+    training_report: Option<Rc<Value>>,
     pub request: Option<String>,
     /// The key the current call's reply comes back under.
     pub request_key: String,
@@ -71,9 +75,8 @@ pub struct Ui {
     pub project_entries: Vec<Value>,
     pub projects_folder: String,
     pub projects_loaded: bool,
-    projects_pending: bool,
     pub menu_target: Option<Value>,
-    pub training: Option<Value>,
+    pub training: Option<Rc<Value>>,
     pub training_polling: bool,
     pub status_key: String,
     pub train_notice: String,
@@ -136,6 +139,7 @@ impl Ui {
             installed_models: None,
             model: String::new(),
             replay: None,
+            training_report: None,
             request: None,
             request_key: String::new(),
             pending_review: None,
@@ -143,7 +147,6 @@ impl Ui {
             project_entries: vec![],
             projects_folder: String::new(),
             projects_loaded: false,
-            projects_pending: false,
             menu_target: None,
             training: None,
             training_polling: false,
@@ -185,11 +188,11 @@ impl Ui {
 
     // --- Derived lists ---
 
-    pub fn all_samples(&self) -> Vec<Value> {
+    pub fn all_samples(&self) -> &[Value] {
         self.project
             .as_ref()
-            .and_then(|p| p["samples"].as_array().cloned())
-            .unwrap_or_default()
+            .and_then(|p| p["samples"].as_array())
+            .map_or(&[], Vec::as_slice)
     }
 
     pub fn labels(&self) -> Vec<String> {
@@ -208,10 +211,10 @@ impl Ui {
     }
 
     /// The examples the list shows, in the chosen order.
-    pub fn shown(&self) -> Vec<Value> {
-        let mut rows: Vec<Value> = self
+    pub fn shown(&self) -> Vec<&Value> {
+        let mut rows: Vec<_> = self
             .all_samples()
-            .into_iter()
+            .iter()
             .filter(|row| row["review"] == self.filter.as_str())
             .collect();
         if self.review_order != 0 {
@@ -227,20 +230,23 @@ impl Ui {
             .position(|row| row["id"] == self.sample_id.as_str())
     }
 
-    pub fn sample(&self) -> Option<Value> {
+    pub fn sample(&self) -> Option<&Value> {
         self.all_samples()
-            .into_iter()
+            .iter()
             .find(|row| row["id"] == self.sample_id.as_str())
     }
 
     pub fn replay_result(&self) -> Option<Value> {
-        self.replay.as_ref().and_then(|r| {
-            r["samples"]
-                .as_array()?
-                .iter()
-                .find(|row| row["id"] == self.sample_id.as_str())
-                .cloned()
-        })
+        self.replay
+            .as_ref()
+            .or(self.training_report.as_ref())
+            .and_then(|r| {
+                r["samples"]
+                    .as_array()?
+                    .iter()
+                    .find(|row| row["id"] == self.sample_id.as_str())
+                    .cloned()
+            })
     }
 
     pub fn training_running(&self) -> bool {
@@ -431,6 +437,10 @@ impl Ui {
                 &[name, shortcut],
             );
         }
+        if self.windows.is_empty() && self.request.as_deref() != Some("detector_windows") {
+            return self
+                .tr("No other windows are open. Open the app you want to capture, then refresh.");
+        }
         if shortcut.is_empty() {
             self.tr("Set a Capture example shortcut to start.")
         } else {
@@ -471,8 +481,11 @@ impl Ui {
         if self.request.is_some() {
             return;
         }
-        self.error_text.clear();
-        self.notice.clear();
+        // A revision refresh can follow the export or replay reply in the same frame.
+        if command != "detector_project" {
+            self.error_text.clear();
+            self.notice.clear();
+        }
         self.request = Some(command.to_owned());
         self.outbox.push(Out::Call(command.to_owned(), args));
     }
@@ -484,15 +497,6 @@ impl Ui {
         }
         self.loaded_revision = Some(revision);
         self.call("detector_project", json!({}));
-    }
-
-    fn load_projects(&mut self) {
-        if self.request.is_some() {
-            self.projects_pending = true;
-            return;
-        }
-        self.projects_pending = false;
-        self.call("detector_projects", json!({}));
     }
 
     pub fn poll_training(&mut self) {
@@ -512,16 +516,33 @@ impl Ui {
         if self.request.is_some() || !row["error"].is_null() {
             return;
         }
-        self.call("detector_open_project", json!({"path": row["path"]}));
+        self.open_folder(row["path"].as_str(), None);
+    }
+
+    /// The daemon creates a project when given labels, otherwise it opens the folder.
+    pub fn open_folder(&mut self, path: Option<&str>, labels: Option<Vec<String>>) {
+        if self.request.is_some() || labels.as_ref().is_some_and(Vec::is_empty) {
+            return;
+        }
+        let mut args = json!({});
+        if let Some(path) = path {
+            args["path"] = json!(path);
+        }
+        if let Some(labels) = labels {
+            args["labels"] = json!(labels);
+        } else if path.is_none() {
+            return;
+        }
+        self.dialog = None;
+        self.call("detector_open_project", args);
     }
 
     pub fn open_projects_folder(&mut self) {
-        if self.request.is_none() && !self.projects_folder.is_empty() {
-            self.call("detector_open_projects_folder", json!({}));
-        }
+        self.call("detector_open_projects_folder", json!({}));
     }
 
     pub fn select_sample(&mut self, row: Option<&Value>) {
+        self.drag = None;
         self.sample_id = row.map(|r| str_of(&r["id"])).unwrap_or_default();
         self.boxes = row
             .and_then(|r| r["boxes"].as_array().cloned())
@@ -531,7 +552,22 @@ impl Ui {
 
     pub fn set_review_order(&mut self, order: usize) {
         self.review_order = order;
-        let first = self.shown().into_iter().next();
+        self.select_first();
+    }
+
+    pub fn select_id(&mut self, id: &str) {
+        if let Some(row) = self
+            .all_samples()
+            .iter()
+            .find(|row| row["id"] == id)
+            .cloned()
+        {
+            self.select_sample(Some(&row));
+        }
+    }
+
+    pub fn select_first(&mut self) {
+        let first = self.shown().into_iter().next().cloned();
         self.select_sample(first.as_ref());
     }
 
@@ -540,18 +576,21 @@ impl Ui {
         if shown.is_empty() {
             return;
         }
-        let at = match self.shown_index() {
+        let at = match shown
+            .iter()
+            .position(|row| row["id"] == self.sample_id.as_str())
+        {
             None => 0,
             Some(i) => (i as isize + delta).clamp(0, shown.len() as isize - 1) as usize,
         };
-        self.select_sample(Some(&shown[at]));
+        let row = shown[at].clone();
+        self.select_sample(Some(&row));
     }
 
     pub fn show_filter(&mut self, review: &str) {
         self.filter = review.to_owned();
         if self.sample().is_none_or(|s| s["review"] != review) {
-            let first = self.shown().into_iter().next();
-            self.select_sample(first.as_ref());
+            self.select_first();
         }
     }
 
@@ -587,7 +626,6 @@ impl Ui {
             ),
             after: (status.to_owned(), self.boxes.clone()),
         });
-        self.redo.clear();
         self.pending_review = Some((self.sample_id.clone(), status.to_owned()));
         let args = json!({"sampleId": self.sample_id, "review": status, "boxes": self.boxes});
         self.call("detector_review_sample", args);
@@ -602,7 +640,6 @@ impl Ui {
         } else {
             entry.after.clone()
         };
-        self.filter = review.clone();
         let args = json!({"sampleId": entry.id, "review": review, "boxes": boxes});
         self.pending_restore = Some((entry, undo));
         self.call("detector_review_sample", args);
@@ -676,6 +713,21 @@ impl Ui {
         });
     }
 
+    pub fn choose_model(&mut self, model: String) {
+        self.model = model;
+        self.replay = None;
+        self.training_report = None;
+        self.model_name.clear();
+        self.notice.clear();
+        self.error_text.clear();
+    }
+
+    pub fn review_training_results(&mut self) {
+        self.choose_model(self.job()["model"].as_str().unwrap_or_default().to_owned());
+        self.training_report = Some(self.job()["report"].clone().into());
+        self.show_replay_examples();
+    }
+
     pub fn open_model_test(&mut self) {
         if self.installed_models.is_none() {
             self.call("list_models", json!({}));
@@ -694,8 +746,9 @@ impl Ui {
         let rows = self
             .replay
             .as_ref()
-            .and_then(|r| r["samples"].as_array().cloned())
-            .unwrap_or_default();
+            .or(self.training_report.as_ref())
+            .and_then(|r| r["samples"].as_array())
+            .map_or(&[][..], Vec::as_slice);
         let first = rows
             .iter()
             .find(|row| len(&row["misses"]) > 0 || len(&row["false_detections"]) > 0)
@@ -704,8 +757,9 @@ impl Ui {
         self.filter = "reviewed".into();
         let row = first.and_then(|first| {
             self.all_samples()
-                .into_iter()
+                .iter()
                 .find(|sample| sample["id"] == first["id"])
+                .cloned()
         });
         if let Some(row) = row {
             self.select_sample(Some(&row));
@@ -757,11 +811,8 @@ impl Ui {
 
     // --- The training dialog's state ---
 
-    pub fn job(&self) -> Value {
-        self.training
-            .as_ref()
-            .map(|t| t["job"].clone())
-            .unwrap_or_default()
+    pub fn job(&self) -> &Value {
+        self.training.as_ref().map_or(&Value::Null, |t| &t["job"])
     }
     pub fn train_busy(&self) -> bool {
         self.job()["running"] == true
@@ -855,7 +906,7 @@ impl Ui {
             models.push(installed.to_owned());
             models.sort();
         }
-        self.training = (!status.is_null()).then_some(status);
+        self.training = (!status.is_null()).then(|| Rc::new(status));
     }
 
     /// A `root.call` reply.
@@ -864,6 +915,13 @@ impl Ui {
             return;
         };
         if let Some(error) = error {
+            if command == "detector_replay" {
+                self.replay = None;
+            }
+            if command == "detector_windows" {
+                self.windows.clear();
+                self.window_index = None;
+            }
             if self.pending_review.take().is_some() {
                 self.undo.pop();
             }
@@ -904,7 +962,10 @@ impl Ui {
                         .collect(),
                 );
             }
-            "detector_replay" => self.replay = Some(reply),
+            "detector_replay" => {
+                self.training_report = None;
+                self.replay = Some(Rc::new(reply));
+            }
             "detector_install_model" => {
                 let name = str_of(&reply);
                 self.notice = self.trf(
@@ -916,7 +977,9 @@ impl Ui {
                 models.sort();
             }
             "detector_rename_label" => self.reveal_id = self.sample_id.clone(),
-            "detector_rename_project" | "detector_delete_project" => self.load_projects(),
+            "detector_rename_project" | "detector_delete_project" => {
+                self.call("detector_projects", json!({}))
+            }
             "detector_training_remove" => {
                 self.train_notice = match reply.as_f64().filter(|b| *b > 0.0) {
                     Some(bytes) => self.trf(
@@ -930,11 +993,6 @@ impl Ui {
             "detector_windows" => {
                 self.windows = reply.as_array().cloned().unwrap_or_default();
                 self.window_index = (!self.windows.is_empty()).then_some(0);
-                if self.windows.is_empty() {
-                    self.error_text = self.tr(
-                        "No other windows are open. Open the app you want to capture, then refresh.",
-                    );
-                }
             }
             _ => {}
         }
@@ -948,9 +1006,6 @@ impl Ui {
             self.train_error.clear();
             self.poll_training();
         }
-        if self.projects_pending {
-            self.load_projects();
-        }
     }
 
     fn project_reply(&mut self, reply: Value) {
@@ -963,11 +1018,16 @@ impl Ui {
         let changed = before != after;
         if changed {
             self.replay = None;
+            self.training_report = None;
+            self.model_name.clear();
+            self.windows.clear();
+            self.window_index = None;
+            self.reveal_id.clear();
             self.configuring = false;
             self.undo.clear();
             self.redo.clear();
         }
-        self.project = (!reply.is_null()).then_some(reply);
+        self.project = (!reply.is_null()).then(|| Rc::new(reply));
         if self.label_index >= self.labels().len() {
             self.label_index = 0;
         }
@@ -980,28 +1040,28 @@ impl Ui {
                 "discarded"
             }
             .into();
-            let first = self.shown().into_iter().next();
-            self.select_sample(first.as_ref());
+            self.select_first();
         } else if self.sample().is_none() {
-            let first = self.shown().into_iter().next();
-            if first.is_some() {
-                self.select_sample(first.as_ref());
-            }
+            self.select_first();
         }
         if !self.reveal_id.is_empty() {
             let id = std::mem::take(&mut self.reveal_id);
             if let Some(row) = self
                 .all_samples()
-                .into_iter()
+                .iter()
                 .find(|s| s["id"] == id.as_str())
+                .cloned()
             {
                 self.filter = str_of(&row["review"]);
                 self.select_sample(Some(&row));
             }
         }
-        // Qt also queues `detector_windows` here, but the project list call
-        // below is still pending when it runs, so the list waits for Refresh.
-        self.load_projects();
+        // Fetch the dashboard only when visible. Reviews must not rescan every project.
+        if self.project.is_none() {
+            self.call("detector_projects", json!({}));
+        } else if changed {
+            self.call("detector_windows", json!({}));
+        }
     }
 
     fn review_reply(&mut self) {
@@ -1022,10 +1082,11 @@ impl Ui {
         let Some((id, status)) = self.pending_review.take() else {
             return;
         };
+        self.redo.clear();
         if id == self.sample_id && status != self.filter {
             let shown = self.shown();
             let at = shown.iter().position(|row| row["id"] == id.as_str());
-            let rest: Vec<Value> = shown
+            let rest: Vec<_> = shown
                 .into_iter()
                 .filter(|row| row["id"] != id.as_str())
                 .collect();
@@ -1033,7 +1094,8 @@ impl Ui {
                 self.select_sample(None);
             } else {
                 let i = at.unwrap_or(0).min(rest.len() - 1);
-                self.select_sample(Some(&rest[i]));
+                let row = rest[i].clone();
+                self.select_sample(Some(&row));
             }
         }
     }
@@ -1120,11 +1182,147 @@ mod tests {
             Some(json!({"path": "/p", "labels": ["door", "sign"], "samples": samples})),
             None,
         );
-        // The project list follows the project.
-        assert_eq!(ui.request.as_deref(), Some("detector_projects"));
-        ui.reply(Some(json!({"folder": "/f", "projects": []})), None);
+        assert_eq!(ui.request.as_deref(), Some("detector_windows"));
+        ui.reply(Some(json!([{"id":"1","title":"Editor"}])), None);
+        ui.projects_folder = "/f".into();
         ui.outbox.clear();
         ui
+    }
+
+    #[test]
+    fn dashboard_creates_opens_and_closes_projects() {
+        let mut ui = Ui::new("");
+        ui.sync(0);
+        ui.reply(Some(Value::Null), None);
+        assert_eq!(ui.request.as_deref(), Some("detector_projects"));
+        ui.reply(Some(json!({"folder": "/projects", "projects": []})), None);
+        ui.outbox.clear();
+        ui.dialog = Some(Dialog::NewProject);
+        ui.labels_text = " , ".into();
+        ui.open_folder(None, Some(ui.new_labels()));
+        assert!(ui.outbox.is_empty());
+        assert_eq!(ui.dialog, Some(Dialog::NewProject));
+
+        ui.labels_text = " gate, sign ".into();
+        ui.open_folder(None, Some(ui.new_labels()));
+        assert_eq!(
+            ui.outbox.pop(),
+            Some(Out::Call(
+                "detector_open_project".into(),
+                json!({"labels":["gate", "sign"]})
+            ))
+        );
+        assert!(ui.dialog.is_none());
+        // The daemon can publish its new revision before acknowledging the command.
+        ui.sync(1);
+        assert!(ui.outbox.is_empty());
+        ui.reply(None, None);
+        ui.sync(1);
+        assert_eq!(ui.request.as_deref(), Some("detector_project"));
+        ui.reply(
+            Some(json!({"path":"/projects/test", "labels":["gate", "sign"], "samples":[]})),
+            None,
+        );
+        assert_eq!(ui.request.as_deref(), Some("detector_windows"));
+        ui.reply(Some(json!([{"id":"win"}])), None);
+        assert_eq!(ui.window_index, Some(0));
+
+        ui.call("detector_close_project", json!({}));
+        ui.reply(None, None);
+        ui.sync(2);
+        ui.reply(None, None);
+        assert!(ui.project.is_none() && ui.windows.is_empty());
+        assert_eq!(ui.request.as_deref(), Some("detector_projects"));
+        ui.reply(
+            Some(json!({"folder":"/projects","projects":[{"path":"/projects/test"}]})),
+            None,
+        );
+        ui.open_project(&ui.project_entries[0].clone());
+        assert_eq!(
+            ui.outbox.pop(),
+            Some(Out::Call(
+                "detector_open_project".into(),
+                json!({"path":"/projects/test"})
+            ))
+        );
+        ui.reply(None, None);
+        ui.open_folder(Some("/custom"), Some(ui.new_labels()));
+        assert_eq!(
+            ui.outbox.pop(),
+            Some(Out::Call(
+                "detector_open_project".into(),
+                json!({"path":"/custom","labels":["gate","sign"]})
+            ))
+        );
+    }
+
+    #[test]
+    fn capture_and_split_updates_keep_annotations_and_feedback() {
+        let example = sample("a", "queued", false);
+        let mut ui = page(vec![example.clone()]);
+        assert!(!ui.can_approve(false));
+        ui.label_index = 1;
+        ui.add_box((70.0, 33.0, -5.0, 4.0), (400.0, 300.0));
+        let project = json!({"path":"/p", "labels":["door","sign"],
+            "samples":[sample("b", "queued", true), example]});
+        ui.sync(2);
+        ui.reply(Some(project.clone()), None);
+        assert_eq!(ui.sample_id, "a");
+        assert_eq!(
+            ui.boxes,
+            [json!({"label":"sign","x":0,"y":8,"width":140,"height":58})]
+        );
+        assert!(ui.request.is_none());
+        assert_eq!(ui.window_index, Some(0));
+        ui.drag = Some((2., 3., 6., 8.));
+        ui.select_id("b");
+        assert!(ui.drag.is_none() && ui.boxes.is_empty());
+        ui.call("detector_export_dataset", json!({}));
+        ui.reply(
+            Some(json!({"images":[10,1,1], "folder":"/p/dataset"})),
+            None,
+        );
+        ui.sync(3);
+        ui.reply(Some(project), None);
+        assert!(ui.notice.contains("/p/dataset"));
+        assert!(ui.request.is_none());
+    }
+
+    #[test]
+    fn training_and_manual_test_reports_are_distinct() {
+        let mut ui = page(vec![
+            sample("one", "reviewed", false),
+            sample("two", "reviewed", true),
+        ]);
+        let report =
+            json!({"samples":[{"id":"one","hits":[{}]}, {"id":"two","false_detections":[{}]}]});
+        ui.status_reply(
+            Some(
+                json!({"ready":true, "job":{"project":"/p", "model":"/m.onnx",
+            "done":true, "report":report}}),
+            ),
+            None,
+        );
+        ui.review_training_results();
+        assert_eq!(ui.sample_id, "two");
+        assert_eq!(ui.replay_result().unwrap()["id"], "two");
+        assert!(ui.replay.is_none());
+        ui.open_model_test();
+        assert_eq!(ui.request.as_deref(), Some("list_models"));
+        ui.reply(
+            Some(json!([{"id":"a","installed":true},{"id":"b","installed":false}])),
+            None,
+        );
+        assert_eq!(ui.installed_models.as_ref().unwrap(), &["a"]);
+        ui.call("detector_replay", json!({"model":ui.model,"minScore":0.25}));
+        ui.reply(Some(report), None);
+        assert!(ui.replay.is_some());
+        ui.choose_model("a".into());
+        assert!(ui.replay.is_none() && ui.replay_result().is_none());
+        ui.call("detector_replay", json!({"model":"a","minScore":0.25}));
+        ui.reply(None, Some("Missing test split".into()));
+        ui.sync(2);
+        assert_eq!(ui.error_text, "Missing test split");
     }
 
     #[test]
@@ -1219,7 +1417,7 @@ mod tests {
             None,
         );
         assert_eq!(ui.sample_id, "a");
-        ui.reply(Some(json!({"folder": "/f", "projects": []})), None);
+        assert!(ui.request.is_none());
         ui.redo_review();
         ui.reply(Some(Value::Null), None);
         assert_eq!(ui.undo.len(), 1);
