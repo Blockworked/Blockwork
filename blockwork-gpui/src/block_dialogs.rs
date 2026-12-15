@@ -782,6 +782,9 @@ impl Shell {
                     })
                 };
                 let d = match event {
+                    PaletteEvent::KeyCaptureRequested => {
+                        return shell.request("start_standalone_key_capture", json!({}), cx);
+                    }
                     PaletteEvent::Action(action) => match action.as_str() {
                         "makeVariable" => data(DataKind::Variable, ""),
                         "makeList" => data(DataKind::List, ""),

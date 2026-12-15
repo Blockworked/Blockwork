@@ -127,6 +127,7 @@ pub fn palette_changed(old: &Value, new: &Value) -> bool {
     browser_shown(old) != browser_shown(new)
         || old["macro_names"] != new["macro_names"]
         || old["clock_format"] != new["clock_format"]
+        || old["sidebar_key"] != new["sidebar_key"]
         || ["variables", "block_defs", "signals", "name"]
             .iter()
             .any(|key| before[*key] != after[*key])
@@ -328,7 +329,7 @@ fn default_value(
         "firstSignal" => first(&record["signals"], None)
             .unwrap_or_else(|| "go".into())
             .into(),
-        "sidebarKey" => "a".into(),
+        "sidebarKey" => state["sidebar_key"].as_str().unwrap_or("a").into(),
         "otherMacro" => state["macro_names"]
             .as_array()
             .into_iter()
@@ -1191,6 +1192,22 @@ pub fn command(
             "recording_target" => ("set_recording_target", json!({"strandId":strand})),
             _ => return None,
         },
+        CanvasEvent::KeyCaptureRequested(blockstitch_view::value_drag::Location::Field {
+            strand_id,
+            index,
+            field_id,
+            path,
+        }) if path.is_empty()
+            && matches!(field_id.as_str(), "KeyValue" | "RemapFrom" | "RemapTo") =>
+        {
+            (
+                "start_key_capture",
+                json!({"strandId":strand_id, "path":index, "field":field_id}),
+            )
+        }
+        CanvasEvent::KeyCaptureRequested(location) => {
+            ("start_value_key_capture", json!({"location": location}))
+        }
         CanvasEvent::BreakpointClicked(id) => ("toggle_breakpoint", json!({"blockId":id})),
         _ => return None,
     })
@@ -1205,6 +1222,93 @@ mod tests {
         clock_12h: false,
         apps: &[],
     };
+
+    #[test]
+    fn captures_instruction_keys_remaps_and_reporter_arguments() {
+        use blockstitch_view::value_drag::Location;
+        for field in ["KeyValue", "RemapFrom", "RemapTo"] {
+            let location = Location::Field {
+                strand_id: "s".into(),
+                index: vec![Step {
+                    index: 2,
+                    slot: None,
+                }],
+                field_id: field.into(),
+                path: vec![],
+            };
+            assert_eq!(
+                command(
+                    &CanvasEvent::KeyCaptureRequested(location),
+                    &Value::Null,
+                    &LABELS
+                ),
+                Some((
+                    "start_key_capture",
+                    json!({"strandId":"s","path":[{"index":2}],"field":field})
+                ))
+            );
+        }
+        for location in [
+            Location::Field {
+                strand_id: "s".into(),
+                index: vec![Step {
+                    index: 2,
+                    slot: None,
+                }],
+                field_id: "KeyValue".into(),
+                path: vec![1],
+            },
+            Location::Floating {
+                floating_id: "f".into(),
+                path: vec![0],
+            },
+        ] {
+            assert_eq!(
+                command(
+                    &CanvasEvent::KeyCaptureRequested(location.clone()),
+                    &Value::Null,
+                    &LABELS
+                ),
+                Some(("start_value_key_capture", json!({"location":location})))
+            );
+        }
+    }
+
+    #[test]
+    fn palette_key_defaults_survive_daemon_ack_without_rebuilding_again() {
+        let mut before = json!({});
+        assert!(!crate::keys::sidebar_key(&Value::Null, &mut before));
+        assert_eq!(before["sidebar_key"], "a");
+        let mut captured = json!({"standalone_key":"Control+k"});
+        assert!(crate::keys::sidebar_key(&before, &mut captured));
+        assert!(palette_changed(&before, &captured));
+        let mut ack = json!({"standalone_key":null});
+        assert!(!crate::keys::sidebar_key(&captured, &mut ack));
+        assert!(!palette_changed(&captured, &ack));
+        let registry = registry("en", &[], &[], Rc::default());
+        let config = palette_config(&registry, &json!({}), &ack, &LABELS, &[]);
+        for kind in ["Key", "WhenKey", "WaitForKey"] {
+            let instruction = &config.prefabs[kind];
+            assert_eq!(
+                instruction["key"],
+                json!({"kind":"Text","value":"Control+k"})
+            );
+            assert!(
+                registry
+                    .row(kind)
+                    .unwrap()
+                    .head
+                    .iter()
+                    .any(|piece| matches!(
+                        piece,
+                        blockstitch_view::rows::Piece::Value {
+                            key_capture: true,
+                            ..
+                        }
+                    ))
+            );
+        }
+    }
 
     #[test]
     fn moves_do_not_refresh_the_palette_and_metadata_does_not_cancel_drags() {

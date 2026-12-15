@@ -152,6 +152,7 @@ struct Shell {
     kit: Rc<Kit>,
     widgets: Widgets,
     settings: settings::Ui,
+    key_capture: keys::Capture,
     /// Replies the settings page waits for, by request key.
     replies: HashMap<String, Reply>,
     /// Copy feedback must never cancel a pending auto-hide.
@@ -253,6 +254,7 @@ impl Shell {
         let activation = cx.observe_window_activation(window, |shell, window, cx| {
             if !window.is_window_active() {
                 shell.panel.stop_resize();
+                shell.key_capture = Default::default();
                 if !shell.state_json["combo_capture"].is_null() {
                     shell.request("cancel_combo_capture", json!({}), cx);
                 }
@@ -294,6 +296,7 @@ impl Shell {
             widgets: Widgets::new(kit.clone()),
             kit: kit.clone(),
             settings: settings::Ui::default(),
+            key_capture: Default::default(),
             replies: HashMap::new(),
             copy_generation: 0,
             reveal_generation: 0,
@@ -548,7 +551,14 @@ impl Shell {
             }
             self.rebuild_shell_kit(dark, cx);
         }
-        let state_json = serde_json::to_value(&state).unwrap_or_default();
+        let mut state_json = serde_json::to_value(&state).unwrap_or_default();
+        if keys::sidebar_key(&self.state_json, &mut state_json) {
+            self.request("clear_standalone_key_capture", json!({}), cx);
+        }
+        let capture_changed = state_json["key_capture"] != self.state_json["key_capture"];
+        if capture_changed {
+            self.key_capture = Default::default();
+        }
         let record = state_json["current_macro"].clone();
         let palette_changed = editor::palette_changed(&self.state_json, &state_json);
         if palette_changed {
@@ -805,6 +815,12 @@ impl Shell {
             self.apply_breakpoints(cx);
         }
         self.apply_strand_mark(cx);
+        if (capture_changed || rebuilt)
+            && self.capturing_key()
+            && let Some(canvas) = &self.canvas
+        {
+            window.focus(&canvas.focus_handle(cx), cx);
+        }
         self.sync_import_review(window, cx);
         if let Some(review) = restore_review
             && self.dialog.is_none()
@@ -2529,7 +2545,9 @@ impl Shell {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.state_json["combo_capture"].is_null() {
+        if self.capturing_key() {
+            self.capture_modifiers(&event.modifiers, cx);
+        } else if !self.state_json["combo_capture"].is_null() {
             self.settings.capture_preview = settings::capture_preview(&event.modifiers);
             cx.notify();
         }
@@ -3149,6 +3167,7 @@ impl Shell {
                             )
                         })
                         .child(editor.read(cx).overlay(show, cx))
+                        .children(self.key_capture_hint())
                         .children(self.recording_overlay(cx)),
                 )
                 .child(self.activity_panel(frame::corner(window), window, cx));
@@ -3971,6 +3990,8 @@ impl Render for Shell {
             .text_color(kit.c("text"))
             .text_size(px(13.0))
             .font_family(FONT_FAMILY)
+            .capture_key_down(cx.listener(Self::capture_down))
+            .capture_key_up(cx.listener(Self::capture_up))
             .on_key_down(cx.listener(Self::key_down))
             .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .child(content)
