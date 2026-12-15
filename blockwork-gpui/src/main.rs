@@ -171,6 +171,7 @@ struct Shell {
     completed_trace: Value,
     /// What catalog rows' `state:` conditions read.
     condition_state: Rc<RefCell<Value>>,
+    palette_variables: Vec<String>,
     /// The open macro's recording target strand, for the block menu.
     recording_target: Rc<RefCell<String>>,
     /// The field the open text menu edits.
@@ -196,6 +197,7 @@ struct Shell {
     dialog_query: String,
     /// Log rows shown last render, to follow new ones.
     activity_count: usize,
+    activity_summary: activity::Summary,
     dialog_widgets: Widgets,
     activity: activity::Ui,
     activity_scroll: ScrollHandle,
@@ -264,8 +266,11 @@ impl Shell {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let alive = shell.update(cx, |shell, cx| {
-                    let has_log = shell.state.as_ref().is_some_and(|s| !s.run_log.is_empty());
-                    if has_log && !shell.record.is_null() && !shell.settings_page_open() {
+                    if shell.activity_summary.latest.is_some()
+                        && !shell.activity.trace
+                        && !shell.record.is_null()
+                        && !shell.settings_page_open()
+                    {
                         cx.notify();
                     }
                 });
@@ -312,6 +317,7 @@ impl Shell {
                 })
                 .unwrap_or_default(),
             condition_state: Rc::default(),
+            palette_variables: Vec::new(),
             running: vec![],
             marks: Value::Null,
             sidebar: Default::default(),
@@ -324,6 +330,7 @@ impl Shell {
             pending: HashMap::new(),
             dialog_query: String::new(),
             activity_count: 0,
+            activity_summary: Default::default(),
             dialog_widgets: Widgets::new(kit.clone()),
             activity: activity::Ui::default(),
             activity_scroll: ScrollHandle::new(),
@@ -536,7 +543,11 @@ impl Shell {
         }
         let state_json = serde_json::to_value(&state).unwrap_or_default();
         let record = state_json["current_macro"].clone();
-        let conditions = editor::condition_state(&state_json);
+        let palette_changed = editor::palette_changed(&self.state_json, &state_json);
+        if palette_changed {
+            self.palette_variables = editor::user_variables(&record);
+        }
+        let conditions = editor::condition_state(&state_json, &self.palette_variables);
         let conditions_changed = *self.condition_state.borrow() != conditions;
         *self.condition_state.borrow_mut() = conditions;
         if state.page == "Settings" && self.state_json["page"] != "Settings" {
@@ -546,7 +557,6 @@ impl Shell {
         if state.combo_capture.is_none() {
             self.settings.capture_preview.clear();
         }
-        let palette_changed = editor::palette_changed(&self.state_json, &state_json);
         let clock_changed = self.state_json["clock_format"] != state_json["clock_format"];
         self.state_json = state_json;
         let locale_or_options_changed = self.state.as_ref().is_some_and(|old| {
@@ -591,6 +601,7 @@ impl Shell {
                         &record,
                         &self.state_json,
                         &self.labels(),
+                        &self.palette_variables,
                     );
                     let palette = cx.new(|cx| {
                         let mut palette =
@@ -697,8 +708,13 @@ impl Shell {
         {
             let palette = editor.read(cx).palette.clone();
             let registry = editor.read(cx).canvas.read(cx).registry();
-            let config =
-                editor::palette_config(&registry, &record, &self.state_json, &self.labels());
+            let config = editor::palette_config(
+                &registry,
+                &record,
+                &self.state_json,
+                &self.labels(),
+                &self.palette_variables,
+            );
             palette.update(cx, |palette, cx| {
                 if palette.config.app_categories != config.app_categories {
                     self.sidebar.categories_changed();
@@ -756,6 +772,8 @@ impl Shell {
             .state
             .as_ref()
             .is_none_or(|old| old.breakpoints != state.breakpoints);
+        self.activity_summary =
+            activity::summary(&state.run_log, record["id"].as_str().unwrap_or_default());
         self.record = record;
         self.dark = dark;
         self.state = Some(state);
@@ -3304,7 +3322,7 @@ impl Shell {
         let entries = self.state.as_ref().map_or(&empty, |s| &s.run_log);
         let any_entries = !entries.is_empty();
         let now = chrono::Utc::now().timestamp_millis();
-        let summary = activity::summary(entries, &macro_id);
+        let summary = &self.activity_summary;
         let has_trace = activity::has_trace(&self.completed_trace, &macro_id);
         if !has_trace {
             self.activity.trace = false;
@@ -3314,22 +3332,23 @@ impl Shell {
             (t("Completed manual run"), ("textDim", "textDim"), 0)
         } else {
             (
-                activity::status_text(&locale, &summary, now),
-                activity::tones(&summary),
+                activity::status_text(&locale, summary, now),
+                activity::tones(summary),
                 summary.recent_errors,
             )
         };
-        let shown: Vec<_> = if ui.all_macros {
-            entries.iter().collect()
+        let count = if ui.all_macros {
+            entries.len()
         } else {
-            summary.mine.clone()
+            summary.count
         };
-        let count = shown.len();
-        let offset = chrono::Local::now().offset().local_minus_utc() as i64;
-        let rows: Vec<AnyElement> = shown
-            .iter()
+        let mut offset = None;
+        let rows: Vec<AnyElement> = ui
+            .log_rows(entries, &macro_id)
             .enumerate()
             .map(|(i, entry)| {
+                let offset = *offset
+                    .get_or_insert_with(|| chrono::Local::now().offset().local_minus_utc() as i64);
                 let error = entry.level == Level::Error;
                 // ActivityPanel's `linked`: an error on a block of this macro.
                 let linked = (error && !entry.block_id.is_empty() && entry.macro_id == macro_id)
@@ -3508,7 +3527,11 @@ impl Shell {
             .child(strip);
         if ui.expanded {
             panel = panel.child(div().h(px(1.0)).flex_none().bg(kit.c("borderSoft")));
-            let failures = activity::trace_rows(&self.completed_trace);
+            let failures = if ui.trace {
+                activity::trace_rows(&self.completed_trace)
+            } else {
+                Vec::new()
+            };
             let list = if ui.trace && failures.is_empty() {
                 div()
                     .id("activity-trace")

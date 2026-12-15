@@ -91,6 +91,18 @@ impl Shell {
 
     /// EditorPage's RecordingOverlay, over the canvas and palette.
     pub(crate) fn recording_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // Keep the fade-out, then stop the overlay clock and skip hotkey lookup on drag frames.
+        if self.overlays.preview.is_none()
+            && !crate::header::recording_busy(&self.state_json)
+            && self
+                .overlays
+                .recording
+                .as_ref()
+                .is_none_or(|view| !view.read(cx).visible())
+        {
+            self.overlays.recording = None;
+            return None;
+        }
         let props = self
             .overlays
             .preview

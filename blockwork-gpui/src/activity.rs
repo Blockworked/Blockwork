@@ -89,35 +89,50 @@ pub fn trace_label(record: &Value, id: &str, locale: &str) -> String {
         .map_or(String::new(), |c| c.to_uppercase().chain(chars).collect())
 }
 
-pub struct Summary<'a> {
-    pub mine: Vec<&'a Entry>,
-    pub latest: Option<&'a Entry>,
-    /// When the run in flight started.
+/// Compute once per daemon snapshot. Drag frames only need the clock and this strip.
+#[derive(Default)]
+pub struct Summary {
+    pub count: usize,
+    pub latest: Option<Entry>,
     pub running_since: Option<i64>,
-    /// Errors since this macro last started or fired.
     pub recent_errors: usize,
 }
 
-pub fn summary<'a>(entries: &'a [Entry], macro_id: &str) -> Summary<'a> {
-    let mine: Vec<&Entry> = entries.iter().filter(|e| e.macro_id == macro_id).collect();
-    let last_run = mine
-        .iter()
-        .rev()
-        .find(|e| matches!(e.event, Some(RunEvent::Started | RunEvent::Ended)));
-    let running_since = last_run
-        .filter(|e| e.event == Some(RunEvent::Started))
-        .map(|e| e.time_ms);
-    let recent_errors = mine
-        .iter()
-        .rev()
-        .take_while(|e| !matches!(e.event, Some(RunEvent::Started | RunEvent::Fired)))
-        .filter(|e| e.level == Level::Error)
-        .count();
-    Summary {
-        latest: mine.last().copied(),
-        mine,
-        running_since,
-        recent_errors,
+pub fn summary(entries: &[Entry], macro_id: &str) -> Summary {
+    let mut summary = Summary::default();
+    let mut latest = None;
+    for entry in entries.iter().filter(|e| e.macro_id == macro_id) {
+        latest = Some(entry);
+        summary.count += 1;
+        match entry.event {
+            Some(RunEvent::Started) => summary.running_since = Some(entry.time_ms),
+            Some(RunEvent::Ended) => summary.running_since = None,
+            _ => {}
+        }
+        if matches!(entry.event, Some(RunEvent::Started | RunEvent::Fired)) {
+            summary.recent_errors = 0;
+        } else if entry.level == Level::Error {
+            summary.recent_errors += 1;
+        }
+    }
+    summary.latest = latest.cloned();
+    summary
+}
+
+impl Ui {
+    pub fn log_rows<'a>(
+        self,
+        entries: &'a [Entry],
+        macro_id: &'a str,
+    ) -> impl Iterator<Item = &'a Entry> {
+        let shown = if self.expanded && !self.trace {
+            entries
+        } else {
+            &[]
+        };
+        shown
+            .iter()
+            .filter(move |e| self.all_macros || e.macro_id == macro_id)
     }
 }
 
@@ -178,7 +193,7 @@ pub fn status_text(locale: &str, summary: &Summary, now: i64) -> String {
     if let Some(since) = summary.running_since {
         return tr(locale, "Running - %1").replace("%1", &elapsed(now, since));
     }
-    let Some(latest) = summary.latest else {
+    let Some(latest) = &summary.latest else {
         return tr(locale, "No activity yet");
     };
     let message = latest.message.split('\n').next().unwrap_or_default();
@@ -194,7 +209,10 @@ pub fn status_text(locale: &str, summary: &Summary, now: i64) -> String {
 
 /// The status dot's and text's tones: (dot, text).
 pub fn tones(summary: &Summary) -> (&'static str, &'static str) {
-    let error = summary.latest.is_some_and(|e| e.level == Level::Error);
+    let error = summary
+        .latest
+        .as_ref()
+        .is_some_and(|e| e.level == Level::Error);
     match () {
         _ if summary.running_since.is_some() => ("accent", "textDim"),
         _ if error => ("danger", "danger"),
@@ -254,6 +272,36 @@ mod tests {
             "No activity yet"
         );
         assert_eq!(plural("", "ActivityPanel", "%n error(s)", 2), "2 error(s)");
+    }
+
+    #[test]
+    fn drag_frames_skip_hidden_log_rows_and_keep_the_strip_current() {
+        let mut entries: Vec<_> = (0..300)
+            .map(|seq| entry(seq, 0, Level::Info, None, "row"))
+            .collect();
+        entries[0].macro_id = "other".into();
+        entries[297].event = Some(RunEvent::Started);
+        entries[298].event = Some(RunEvent::Fired);
+        entries[299].level = Level::Error;
+        let summary = summary(&entries, "m");
+        assert_eq!(summary.count, 299);
+        assert_eq!(summary.recent_errors, 1);
+        assert_eq!(status_text("", &summary, 1_000), "Running - 0:01");
+        let mut ui = Ui::default();
+        for _ in 0..120 {
+            assert_eq!(ui.log_rows(&entries, "m").count(), 0);
+            let all = Ui {
+                all_macros: true,
+                ..ui
+            };
+            assert_eq!(all.log_rows(&entries, "m").count(), 0);
+        }
+        ui.expanded = true;
+        assert_eq!(ui.log_rows(&entries, "m").count(), 299);
+        ui.all_macros = true;
+        assert_eq!(ui.log_rows(&entries, "m").count(), 300);
+        ui.trace = true;
+        assert_eq!(ui.log_rows(&entries, "m").count(), 0);
     }
 
     #[test]

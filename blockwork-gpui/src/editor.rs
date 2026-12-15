@@ -9,7 +9,7 @@ use blockstitch_view::{
     comments::NoteEdit,
     drag::Edit,
     menus::{HostItem, Sent},
-    palette::{Config, SectionSpec},
+    palette::{Config, DICT_OPERATORS, LIST_OPERATORS, Palette, SectionSpec},
     palette_drag::PaletteEdit,
     rows::{Registry, Resolver},
     snap::Step,
@@ -51,18 +51,19 @@ fn entries(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
-fn visible_cards<T: serde::de::DeserializeOwned>(value: &Value) -> serde_json::Result<Vec<T>> {
-    entries(value)
-        .filter(|v| v["editor_visible"] == true)
-        .map(T::deserialize)
-        .collect()
+fn visible_cards(value: &Value) -> impl Iterator<Item = &Value> {
+    entries(value).filter(|v| v["editor_visible"] == true)
 }
 
 pub fn shown_document(record: &Value, labels: &Labels) -> serde_json::Result<(Document, bool)> {
     let mut doc = document(record)?;
     // The block library's read-only preview uses the bare document.
-    doc.list_editors = visible_cards(&record["lists"])?;
-    doc.dict_editors = visible_cards(&record["dicts"])?;
+    doc.list_editors = visible_cards(&record["lists"])
+        .map(Deserialize::deserialize)
+        .collect::<Result<_, _>>()?;
+    doc.dict_editors = visible_cards(&record["dicts"])
+        .map(Deserialize::deserialize)
+        .collect::<Result<_, _>>()?;
     let mut wants_apps = false;
     for value in doc
         .strands
@@ -77,17 +78,22 @@ pub fn shown_document(record: &Value, labels: &Labels) -> serde_json::Result<(Do
 
 /// Replacing the document interrupts text entry and pending drags.
 pub fn document_changed(before: &Value, after: &Value) -> bool {
+    fn list_names(record: &Value) -> impl Iterator<Item = &str> {
+        entries(&record["lists"]).filter_map(|v| v["name"].as_str())
+    }
     [
         "strands",
         "comments",
         "floating_values",
         "variables",
-        "lists",
-        "dicts",
         "block_defs",
     ]
     .iter()
     .any(|key| before[*key] != after[*key])
+        || !list_names(before).eq(list_names(after))
+        || ["lists", "dicts"]
+            .iter()
+            .any(|key| !visible_cards(&before[*key]).eq(visible_cards(&after[*key])))
 }
 
 fn browser_shown(state: &Value) -> bool {
@@ -96,6 +102,23 @@ fn browser_shown(state: &Value) -> bool {
 
 fn collection_rows(value: &Value) -> impl Iterator<Item = (&Value, bool)> {
     entries(value).map(|v| (&v["name"], v["editor_visible"] == true))
+}
+
+fn pack_variables(record: &Value) -> impl Iterator<Item = &str> {
+    entries(&record["pack_data"])
+        .flat_map(|pack| entries(&pack["variables"]))
+        .filter_map(|var| var["name"].as_str())
+}
+
+/// Pack variables stay on the canvas, but only user variables belong in the palette.
+pub fn user_variables(record: &Value) -> Vec<String> {
+    let reserved: HashSet<_> = pack_variables(record).collect();
+    let names: Vec<_> = entries(&record["variables"])
+        .filter_map(Value::as_str)
+        .filter(|name| !reserved.contains(name))
+        .map(str::to_owned)
+        .collect();
+    blockstitch_view::palette::sorted_names(&names)
 }
 
 /// Ignore block movement and collection contents. Only the checkbox and name reach the sidebar.
@@ -107,6 +130,7 @@ pub fn palette_changed(old: &Value, new: &Value) -> bool {
         || ["variables", "block_defs", "signals", "name"]
             .iter()
             .any(|key| before[*key] != after[*key])
+        || !pack_variables(before).eq(pack_variables(after))
         || ["lists", "dicts"]
             .iter()
             .any(|key| !collection_rows(&before[*key]).eq(collection_rows(&after[*key])))
@@ -190,13 +214,17 @@ static STATE_KEYS: LazyLock<Vec<String>> = LazyLock::new(|| {
 
 /// The part of the app state catalog rows read, so a change to it can
 /// lay the canvas out again.
-pub fn condition_state(state: &Value) -> Value {
-    Value::Object(
+pub fn condition_state(state: &Value, variables: &[String]) -> Value {
+    let mut conditions = Value::Object(
         STATE_KEYS
             .iter()
             .map(|key| (key.clone(), state[key].clone()))
             .collect(),
-    )
+    );
+    if let Some(first) = variables.first() {
+        conditions["firstVariable"] = first.as_str().into();
+    }
+    conditions
 }
 
 /// The canvas resolves rows against `app`, which the shell keeps current.
@@ -222,7 +250,7 @@ pub fn registry(
             .filter_map(|(name, row)| {
                 let mut row = row.clone();
                 if dynamic.contains(name) {
-                    resolve(&mut row, &json!({}), &Value::Null, locale);
+                    resolve(&mut row, &json!({}), &app.borrow(), locale);
                 }
                 materialize(&mut row, locale, globals, secrets);
                 match serde_json::from_value(row) {
@@ -271,7 +299,12 @@ pub fn registry(
 }
 
 /// What `BlockCatalog.defaultValue` fills a prefab's `$default` slots from.
-fn default_value(source: &str, record: &Value, state: &Value) -> Option<Value> {
+fn default_value(
+    source: &str,
+    record: &Value,
+    state: &Value,
+    first_variable: &str,
+) -> Option<Value> {
     let first = |list: &Value, key: Option<&str>| {
         list.as_array()?.iter().find_map(|v| {
             match key {
@@ -282,20 +315,7 @@ fn default_value(source: &str, record: &Value, state: &Value) -> Option<Value> {
         })
     };
     Some(match source {
-        "firstVariable" => {
-            let mut names: Vec<String> = record["variables"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|v| v.as_str().or(v["name"].as_str()).map(str::to_owned))
-                .collect();
-            names.sort_by_key(|n| n.to_lowercase());
-            names
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| blockstitch_view::layout::DEFAULT_VARIABLE.into())
-                .into()
-        }
+        "firstVariable" => first_variable.into(),
         "firstList" => first(&record["lists"], Some("name"))
             .unwrap_or_default()
             .into(),
@@ -322,7 +342,7 @@ fn default_value(source: &str, record: &Value, state: &Value) -> Option<Value> {
 }
 
 /// Replaces `$default` and `$month` slots the palette's prefabs hold.
-fn fill_defaults(value: &mut Value, record: &Value, state: &Value) {
+fn fill_defaults(value: &mut Value, record: &Value, state: &Value, first_variable: &str) {
     const MONTHS: [&str; 12] = [
         "January",
         "February",
@@ -339,7 +359,7 @@ fn fill_defaults(value: &mut Value, record: &Value, state: &Value) {
     ];
     if let Some(filled) = value["$default"]
         .as_str()
-        .and_then(|source| default_value(source, record, state))
+        .and_then(|source| default_value(source, record, state, first_variable))
     {
         *value = filled;
     } else if let Some(month) = value["$month"].as_u64().filter(|m| (1..=12).contains(m)) {
@@ -347,11 +367,11 @@ fn fill_defaults(value: &mut Value, record: &Value, state: &Value) {
     } else if let Some(values) = value.as_array_mut() {
         values
             .iter_mut()
-            .for_each(|v| fill_defaults(v, record, state));
+            .for_each(|v| fill_defaults(v, record, state, first_variable));
     } else if let Some(entries) = value.as_object_mut() {
         entries
             .values_mut()
-            .for_each(|v| fill_defaults(v, record, state));
+            .for_each(|v| fill_defaults(v, record, state, first_variable));
     }
 }
 
@@ -382,6 +402,7 @@ pub fn palette_config(
     record: &Value,
     state: &Value,
     labels: &Labels,
+    variables: &[String],
 ) -> Config {
     let locale = labels.locale;
     // Browser blocks stay out until a browser paired once, unless the macro uses them.
@@ -391,6 +412,9 @@ pub fn palette_config(
             .map(|(name, visible)| json!({"name":name, "editor_visible":visible}))
             .collect()
     };
+    let first_variable = variables
+        .first()
+        .map_or(blockstitch_view::layout::DEFAULT_VARIABLE, String::as_str);
     let mut prefabs: HashMap<String, Value> = CATALOG
         .prefabs
         .iter()
@@ -400,7 +424,7 @@ pub fn palette_config(
                 return None;
             }
             let mut prefab = prefab.clone();
-            fill_defaults(&mut prefab, record, state);
+            fill_defaults(&mut prefab, record, state, first_variable);
             materialize(&mut prefab, locale, &[], &[]);
             if has_directive(&prefab) {
                 return None;
@@ -410,10 +434,22 @@ pub fn palette_config(
             Some((name.clone(), prefab))
         })
         .collect();
-    // A type with no catalog prefab starts from its plain defaults.
+    // Shared blocks use the first list and sorted variable. Avoid re-sorting every name per block.
+    let lists: Vec<Value> = collections("lists");
+    let defaults = Config {
+        variables: variables.first().cloned().into_iter().collect(),
+        lists: lists.first().cloned().into_iter().collect(),
+        ..Default::default()
+    };
+    let shared = Palette {
+        config: &defaults,
+        registry,
+    };
     for name in CATALOG.palette_sections.iter().flat_map(|s| &s.items) {
-        if !CATALOG.prefabs.contains_key(name) && registry.row(name).is_some() {
-            prefabs.insert(name.clone(), json!({"type": name}));
+        if !CATALOG.prefabs.contains_key(name)
+            && (registry.row(name).is_some() || registry.is_control_block(name))
+        {
+            prefabs.insert(name.clone(), shared.prefab(name));
         }
     }
     let sections: Vec<SectionSpec> = CATALOG
@@ -424,21 +460,41 @@ pub fn palette_config(
             let items: Vec<_> = section
                 .items
                 .iter()
-                .filter(|name| prefabs.contains_key(*name))
+                .filter(|name| {
+                    prefabs.contains_key(*name)
+                        || name.starts_with('@')
+                        || LIST_OPERATORS
+                            .iter()
+                            .chain(DICT_OPERATORS)
+                            .any(|(op, _, _)| op == name)
+                })
                 .cloned()
                 .collect();
             (!items.is_empty()).then(|| SectionSpec {
                 category: section.category.clone(),
                 title: translate(locale, "BlockCatalog", &section.title.source).to_owned(),
+                action: section
+                    .properties
+                    .get("action")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                action_text: section
+                    .properties
+                    .get("actionText")
+                    .and_then(|v| v["$tr"].as_str())
+                    .map(|s| translate(locale, "BlockCatalog", s).to_owned())
+                    .unwrap_or_default(),
                 items,
-                ..Default::default()
             })
         })
         .collect();
     Config {
         instruction_types: sections
             .iter()
-            .flat_map(|section| section.items.iter().cloned())
+            .flat_map(|section| &section.items)
+            .filter(|name| prefabs.contains_key(*name))
+            .cloned()
             .collect(),
         sections,
         sections_list_blocks: true,
@@ -449,8 +505,8 @@ pub fn palette_config(
         offer_set_variable_value: true,
         app_categories: app_categories(locale, browser),
         accordion_category: "input".into(),
-        variables: array(record, "variables").unwrap_or_default(),
-        lists: collections("lists"),
+        variables: variables.to_vec(),
+        lists,
         dicts: collections("dicts"),
         block_definitions: array(record, "block_defs").unwrap_or_default(),
         prefabs,
@@ -525,6 +581,7 @@ fn follows_instruction(value: &Value) -> bool {
                 "$textIf",
                 "$conditional",
                 "$textSource",
+                "$default",
                 "$field",
                 "decode",
             ]
@@ -558,7 +615,13 @@ fn resolve(value: &mut Value, instruction: &Value, state: &Value, locale: &str) 
             }
         }
         Value::Object(entries) => {
-            if let Some(rule) = entries.get("$textIf") {
+            if entries.get("$default").and_then(Value::as_str) == Some("firstVariable") {
+                // Optional components such as Find Image's match count are created on demand.
+                *value = state["firstVariable"]
+                    .as_str()
+                    .unwrap_or(blockstitch_view::layout::DEFAULT_VARIABLE)
+                    .into();
+            } else if let Some(rule) = entries.get("$textIf") {
                 let set = holds(&json!({"field": rule["field"], "truthy": true}));
                 *value =
                     row_text(&rule[if set { "yes" } else { "no" }], instruction, locale).into();
@@ -1161,6 +1224,137 @@ mod tests {
     }
 
     #[test]
+    fn hidden_collection_edits_leave_canvas_drags_and_sidebar_alone() {
+        let old = json!({"current_macro": {
+            "lists":[{"name":"items","editor_visible":false,"items":[]}],
+            "dicts":[{"name":"prices","editor_visible":false,"entries":[]}],
+            "pack_data":[{"variables":[{"name":"pack","value":0}]}]
+        }});
+        let mut next = old.clone();
+        for i in 1..=120 {
+            next["current_macro"]["lists"][0]["items"] = json!([i]);
+            next["current_macro"]["dicts"][0]["entries"] = json!([{"key":"tea","value":i}]);
+            next["current_macro"]["pack_data"][0]["variables"][0]["value"] = i.into();
+            assert!(!document_changed(
+                &old["current_macro"],
+                &next["current_macro"]
+            ));
+            assert!(!palette_changed(&old, &next));
+        }
+        for (path, value) in [
+            ("/lists/0/name", json!("other")),
+            ("/lists/0/editor_visible", json!(true)),
+            ("/dicts/0/editor_visible", json!(true)),
+        ] {
+            let mut updated = next.clone();
+            *updated["current_macro"].pointer_mut(path).unwrap() = value;
+            assert!(document_changed(
+                &old["current_macro"],
+                &updated["current_macro"]
+            ));
+            assert!(palette_changed(&old, &updated));
+        }
+        next["current_macro"]["pack_data"][0]["variables"][0]["name"] = "replacement".into();
+        assert!(palette_changed(&old, &next));
+    }
+
+    #[test]
+    fn palette_defaults_exclude_pack_variables_and_drop_with_typed_values() {
+        use blockstitch_view::palette_drag::Entry;
+        let app = Rc::new(RefCell::new(Value::Null));
+        let registry = registry("en", &[], &[], app.clone());
+        let mut record = json!({
+            "variables":["zebra","apple","aardvark pack"],
+            "pack_data":[{"variables":[{"name":"aardvark pack"}]}],
+            "lists":[{"name":"groceries"}]
+        });
+        for expected in ["apple", "my variable"] {
+            let config = palette_config(
+                &registry,
+                &record,
+                &Value::Null,
+                &LABELS,
+                &user_variables(&record),
+            );
+            *app.borrow_mut() = condition_state(&Value::Null, &config.variables);
+            let row = registry
+                .resolve("FindImage", &config.prefabs["FindImage"])
+                .unwrap();
+            let count = row
+                .components
+                .iter()
+                .find(|c| c.key == "count_variable")
+                .unwrap();
+            assert_eq!(count.fresh, expected);
+            let doc = document(&record).unwrap();
+            assert_eq!(doc.variables.last().unwrap(), "aardvark pack");
+            assert_eq!(config.variables.len() + 1, doc.variables.len());
+            assert_eq!(config.prefabs["ChangeVariable"]["value"]["value"], 1.0);
+            assert_eq!(config.prefabs["SetVariable"]["value"]["value"], 0.0);
+            assert_eq!(config.prefabs["Repeat"]["count"]["value"], 10.0);
+            assert_eq!(config.prefabs["AddToList"]["name"], "groceries");
+            for (ty, key) in [
+                ("SetVariable", "name"),
+                ("ChangeVariable", "name"),
+                ("HttpRequest", "variable"),
+                ("FindImage", "x_variable"),
+                ("FindImage", "y_variable"),
+                ("AskText", "name"),
+            ] {
+                let spec = json!({"kind":"instruction","instruction":config.prefabs[ty]});
+                let mut edit = Entry::of(&spec, "placed")
+                    .unwrap()
+                    .add_at(40., 60., &doc.variables);
+                edit.resolve_variable_fields(&registry, &doc.variables);
+                let (cmd, args) = command(&CanvasEvent::Palette(edit), &record, &LABELS).unwrap();
+                assert_eq!(cmd, "add_strand");
+                assert_eq!(args["instruction"]["id"], "placed");
+                assert_eq!(args["instruction"][key], expected, "{ty}.{key}");
+                assert_eq!(
+                    args["variableToCreate"].as_str(),
+                    config.variables.is_empty().then_some(expected),
+                    "{ty}"
+                );
+            }
+            record["variables"] = json!(["aardvark pack"]);
+        }
+    }
+
+    #[test]
+    fn data_sections_keep_their_actions_and_reporters_together() {
+        use blockstitch_view::palette::ItemKind;
+        let registry = registry("en", &[], &[], Rc::default());
+        let config = palette_config(&registry, &Value::Null, &Value::Null, &LABELS, &[]);
+        let sections = Palette {
+            config: &config,
+            registry: &registry,
+        }
+        .resolved_sections();
+        for (title, action, first) in [
+            ("Variables", "makeVariable", ItemKind::Variables),
+            ("Lists", "makeList", ItemKind::Lists),
+            ("Dicts", "makeDict", ItemKind::Dicts),
+        ] {
+            let mut found = sections.iter().filter(|s| s.title == title);
+            let section = found.next().unwrap();
+            assert!(found.next().is_none(), "duplicate {title}");
+            assert_eq!(section.action, action);
+            assert_eq!(section.items[0].kind, first);
+            assert!(
+                section
+                    .items
+                    .iter()
+                    .any(|i| i.kind == ItemKind::Instruction)
+            );
+            if first != ItemKind::Variables {
+                assert!(section.items.iter().any(|i| i.kind == ItemKind::Operator));
+            }
+        }
+        let globals = sections.iter().find(|s| s.action == "makeGlobal").unwrap();
+        assert_eq!(globals.action_text, "Make a Global");
+    }
+
+    #[test]
     fn nested_labels_use_the_original_conditions_and_keep_the_wire_copy() {
         let record = json!({"strands":[{"instructions":[{"type":"Repeat","body":[
             {"type":"WhenWindow","by":"App","pattern":{"kind":"Text","value":"test.exe"}},
@@ -1202,7 +1396,13 @@ mod tests {
                       "entries":[{"key":"tea","value":{"kind":"Text","value":"hot"}}]}]
         });
         let registry = registry("en", &[], &[], Rc::default());
-        let config = palette_config(&registry, &record, &Value::Null, &LABELS);
+        let config = palette_config(
+            &registry,
+            &record,
+            &Value::Null,
+            &LABELS,
+            &user_variables(&record),
+        );
         assert_eq!(
             config.lists[1],
             json!({"name":"items","editor_visible":true})
@@ -1423,7 +1623,7 @@ mod tests {
         }
         let registry = registry("en", &[], &[], Rc::default());
         let state = json!({"browser":{"unlocked":true}});
-        let config = palette_config(&registry, &json!({}), &state, &LABELS);
+        let config = palette_config(&registry, &json!({}), &state, &LABELS, &[]);
         let layout = Context {
             registry: &registry,
             measure: &Fixed,
@@ -1435,10 +1635,31 @@ mod tests {
             look: None,
             trail: Default::default(),
         };
+        for (ty, mouths) in blockstitch_view::rows::CONTROL_BLOCKS {
+            assert!(
+                config.instruction_types.iter().any(|name| name == ty),
+                "missing {ty}"
+            );
+            for key in *mouths {
+                assert_eq!(config.prefabs[*ty][*key], json!([]), "{ty}.{key}");
+            }
+        }
+        let palette = Palette {
+            config: &config,
+            registry: &registry,
+        };
         let mut code_box = false;
-        for name in config.sections.iter().flat_map(|s| &s.items) {
+        for item in palette
+            .resolved_sections()
+            .into_iter()
+            .flat_map(|section| section.items)
+        {
+            if item.kind != blockstitch_view::palette::ItemKind::Instruction {
+                continue;
+            }
+            let name = &item.name;
             let node = layout
-                .block(&config.prefabs[name])
+                .block(&palette.prefab(name))
                 .unwrap_or_else(|error| panic!("palette entry {name}: {error:?}"));
             if name == "BrowserScript" {
                 node.walk(0.0, 0.0, &mut |child, _, _| {
@@ -1479,7 +1700,7 @@ mod tests {
     #[test]
     fn wait_palette_drop_produces_a_daemon_add_strand() {
         let registry = registry("en", &[], &[], Rc::default());
-        let config = palette_config(&registry, &json!({}), &json!({}), &LABELS);
+        let config = palette_config(&registry, &json!({}), &json!({}), &LABELS, &[]);
         // Prefab-less events and `$default` slots are offered too.
         let start = &config.sections[0].items;
         assert_eq!(start[0], "WhenRan");
@@ -1606,6 +1827,7 @@ mod tests {
     fn rows_follow_the_app_state() {
         let app = Rc::new(RefCell::new(condition_state(
             &json!({"start_at_startup": false}),
+            &[],
         )));
         let registry = registry("en", &[], &[], app.clone());
         let labels = |registry: &Registry| {
@@ -1616,7 +1838,8 @@ mod tests {
                 .len()
         };
         assert_eq!(labels(&registry), 2);
-        *app.borrow_mut() = condition_state(&json!({"start_at_startup": true, "page": "Main"}));
+        *app.borrow_mut() =
+            condition_state(&json!({"start_at_startup": true, "page": "Main"}), &[]);
         assert_eq!(labels(&registry), 1);
         assert_eq!(*app.borrow(), json!({"start_at_startup": true}));
     }
