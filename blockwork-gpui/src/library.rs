@@ -161,7 +161,11 @@ impl Ui {
         };
         if let Some(i) = destination(rows, current, down, distance) {
             self.selected = rows[i].macro_id().map(str::to_owned);
-            self.scroll.scroll_to_reveal_item(i);
+            let top = self.scroll.logical_scroll_top();
+            let height = f32::from(self.scroll.viewport_bounds().size.height);
+            if let Some(offset) = reveal(rows, i, top, height) {
+                self.scroll.scroll_to(offset);
+            }
         }
     }
 
@@ -173,6 +177,31 @@ impl Ui {
             .and_then(|selected| ids().find(|id| *id == selected))
             .or_else(|| ids().next())
     }
+}
+
+// GPUI clears unmeasured height hints on first layout and resize. Walk at
+// most one viewport back from the selected row, including folder headings.
+fn reveal(rows: &[Row], index: usize, top: ListOffset, height: f32) -> Option<ListOffset> {
+    if index <= top.item_ix || height <= rows[index].height() {
+        return Some(ListOffset {
+            item_ix: index,
+            offset_in_item: px(0.),
+        });
+    }
+    let mut start = index;
+    let mut total = rows[index].height();
+    while total < height && start > top.item_ix {
+        start -= 1;
+        total += rows[start].height();
+    }
+    let offset = px(total - height);
+    if start == top.item_ix && offset <= top.offset_in_item {
+        return None;
+    }
+    Some(ListOffset {
+        item_ix: start,
+        offset_in_item: offset,
+    })
 }
 
 fn destination(rows: &[Row], current: Option<usize>, down: bool, distance: f32) -> Option<usize> {
@@ -565,6 +594,27 @@ mod tests {
         let empty = rows(&entries, &ui.query, &HashSet::new());
         ui.navigate(&empty, "down");
         assert_eq!(ui.target(&empty), None);
+    }
+
+    #[test]
+    fn reveal_uses_real_folder_heights_even_before_offscreen_rows_are_measured() {
+        let entries = [
+            entry("a", "A", ""),
+            entry("b", "B", "Work"),
+            entry("c", "C", "Work"),
+            entry("d", "D", "Work"),
+        ];
+        let rows = rows(&entries, "", &HashSet::new());
+        let top = ListOffset {
+            item_ix: 0,
+            offset_in_item: px(0.),
+        };
+        assert!(reveal(&rows, 2, top, 110.).is_none());
+        let bottom = reveal(&rows, 4, top, 130.).unwrap();
+        assert_eq!(bottom.item_ix, 1);
+        assert_eq!(bottom.offset_in_item, px(16.));
+        assert!(reveal(&rows, 3, bottom, 130.).is_none());
+        assert_eq!(reveal(&rows, 0, bottom, 130.).unwrap().item_ix, 0);
     }
 
     #[test]
