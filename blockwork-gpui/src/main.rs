@@ -153,7 +153,8 @@ struct Shell {
     settings: settings::Ui,
     /// Replies the settings page waits for, by request key.
     replies: HashMap<String, Reply>,
-    /// Bumped on each reveal or copy so an older timer leaves a newer one alone.
+    /// Copy feedback must never cancel a pending auto-hide.
+    copy_generation: u64,
     reveal_generation: u64,
     canvas: Option<Entity<StitchCanvas>>,
     editor: Option<Entity<StitchEditor>>,
@@ -288,6 +289,7 @@ impl Shell {
             kit: kit.clone(),
             settings: settings::Ui::default(),
             replies: HashMap::new(),
+            copy_generation: 0,
             reveal_generation: 0,
             canvas: None,
             editor: None,
@@ -922,14 +924,14 @@ impl Shell {
                 };
                 cx.write_to_clipboard(ClipboardItem::new_string(value));
                 self.settings.copied = Some(copied);
-                self.reveal_generation += 1;
-                let generation = self.reveal_generation;
+                self.copy_generation += 1;
+                let generation = self.copy_generation;
                 cx.spawn(async move |shell, cx| {
                     cx.background_executor()
                         .timer(Duration::from_millis(1500))
                         .await;
                     let _ = shell.update(cx, |shell, cx| {
-                        if shell.reveal_generation == generation {
+                        if shell.copy_generation == generation {
                             shell.settings.copied = None;
                             cx.notify();
                         }
