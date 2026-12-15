@@ -593,6 +593,9 @@ impl Shell {
                     let palette = cx.new(|cx| {
                         let mut palette =
                             StitchPalette::new(kit.clone(), registry.clone(), config, window, cx);
+                        palette.set_tooltip_provider(Some(editor::tooltip_provider(
+                            state.language.clone(),
+                        )));
                         palette.set_layout(&state.palette_layout, cx);
                         palette
                     });
