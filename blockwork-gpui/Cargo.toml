@@ -11,9 +11,9 @@ accesskit = "0.24.1"
 blockwork-client = { path = "../blockwork-client" }
 # blockstitch's gpui branch, pinned apart from the Qt app's blockstitch rev.
 # Move all three (and the root accesskit patch) together.
-blockstitch-gpui = { git = "https://github.com/Blockworked/blockstitch", rev = "c57cedb73c1b4cb42a7a4dfd3e201b63a22df7c4" }
-blockstitch-view = { git = "https://github.com/Blockworked/blockstitch", rev = "c57cedb73c1b4cb42a7a4dfd3e201b63a22df7c4" }
-blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "c57cedb73c1b4cb42a7a4dfd3e201b63a22df7c4" }
+blockstitch-gpui = { git = "https://github.com/Blockworked/blockstitch", rev = "83d8c0c95319bd3cf5f3d0b394ac5b8467b94ed7" }
+blockstitch-view = { git = "https://github.com/Blockworked/blockstitch", rev = "83d8c0c95319bd3cf5f3d0b394ac5b8467b94ed7" }
+blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "83d8c0c95319bd3cf5f3d0b394ac5b8467b94ed7" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9" }
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9", features = ["wayland", "x11"] }
