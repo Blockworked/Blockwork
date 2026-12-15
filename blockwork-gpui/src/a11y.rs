@@ -53,7 +53,7 @@ pub fn node(widget: &Widget, name: Option<&str>) -> Node {
             node.name = named(own);
             node.toggled = Some(*checked);
         }
-        Widget::Check { text, checked } => {
+        Widget::Check { text, checked, .. } => {
             node.role = Role::CheckBox;
             node.name = named(text);
             node.toggled = Some(*checked);

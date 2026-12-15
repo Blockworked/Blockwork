@@ -1,6 +1,6 @@
 //! MacroFiles.qml's flows: import with its review and bundles.
 
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 use blockstitch_gpui::controls::ControlEvent;
 use blockwork_client::i18n::translate;
@@ -86,6 +86,19 @@ fn count_text(text: String, n: u64) -> String {
     }
 }
 
+/// Show the new selection immediately and ignore replies for older selections.
+fn bundle_request(kind: &mut Kind, pending: &mut HashMap<String, Pending>) -> Option<Value> {
+    let Kind::Bundle {
+        selected, included, ..
+    } = kind
+    else {
+        return None;
+    };
+    pending.retain(|_, p| !matches!(p, Pending::BundleIds));
+    included.clone_from(selected);
+    (!selected.is_empty()).then(|| json!({"macroIds": selected}))
+}
+
 impl Shell {
     pub(crate) fn import_macro(&mut self, cx: &mut Context<Self>) {
         let prompt = translate(self.locale(), "MacroFiles", "Import a macro").to_owned();
@@ -146,13 +159,12 @@ impl Shell {
 
     /// `bundle_macro_ids`: the selection plus the macros it runs.
     fn ask_bundle_ids(&mut self, cx: &mut Context<Self>) {
-        let Some(Kind::Bundle { selected, .. }) = self.dialog.as_ref().map(|d| &d.kind) else {
+        let Some(dialog) = self.dialog.as_mut() else {
             return;
         };
-        if selected.is_empty() {
+        let Some(args) = bundle_request(&mut dialog.kind, &mut self.pending) else {
             return;
-        }
-        let args = json!({"macroIds": selected});
+        };
         let key = self.send("bundle_macro_ids", args, None, cx);
         self.pending.insert(key, Pending::BundleIds);
     }
@@ -394,6 +406,7 @@ impl Shell {
                             Widget::Check {
                                 text: t("MacroFiles", "allow without asking"),
                                 checked: allow.contains(&kind),
+                                enabled: true,
                             },
                             self,
                             cx,
@@ -432,6 +445,7 @@ impl Shell {
                             Widget::Check {
                                 text: setting_label(&locale, setting),
                                 checked,
+                                enabled: true,
                             },
                             self,
                             cx,
@@ -461,11 +475,14 @@ impl Shell {
                     .unwrap_or_default();
                 for entry in library {
                     let dependency = included.contains(&entry.id) && !selected.contains(&entry.id);
+                    // A control's tab stop is set when created.
+                    let key = if dependency { "dependency" } else { "bundle" };
                     let check = w(
-                        &format!("bundle:{}", entry.id),
+                        &format!("{key}:{}", entry.id),
                         Widget::Check {
-                            text: entry.name.clone(),
+                            text: entry.name,
                             checked: included.contains(&entry.id),
+                            enabled: !dependency,
                         },
                         self,
                         cx,
@@ -475,7 +492,7 @@ impl Shell {
                             .h(px(28.0))
                             .flex()
                             .items_center()
-                            .when(dependency, |d| d.opacity(0.6).occlude())
+                            .when(dependency, |d| d.opacity(0.6))
                             .child(check),
                     );
                 }
@@ -517,6 +534,40 @@ mod tests {
 
     use super::*;
     use crate::dialogs;
+
+    #[test]
+    fn changing_bundle_selection_drops_old_dependencies_and_replies() {
+        let mut dialog = Kind::Bundle {
+            name: "Work".into(),
+            selected: vec!["new".into()],
+            included: vec!["old".into(), "dependency".into()],
+        };
+        let mut pending = HashMap::from([
+            ("old".into(), Pending::BundleIds),
+            ("export".into(), Pending::BundleExported),
+        ]);
+        assert_eq!(
+            bundle_request(&mut dialog, &mut pending),
+            Some(json!({"macroIds":["new"]}))
+        );
+        assert!(!pending.contains_key("old"));
+        assert!(pending.contains_key("export"));
+        assert!(dialogs::button_enabled(&dialog, 0, ""));
+        let Kind::Bundle {
+            selected, included, ..
+        } = &mut dialog
+        else {
+            unreachable!()
+        };
+        assert_eq!(included.as_slice(), ["new"]);
+        selected.clear();
+        pending.insert("new".into(), Pending::BundleIds);
+        assert!(bundle_request(&mut dialog, &mut pending).is_none());
+        assert!(!pending.contains_key("new"));
+        assert!(matches!(&dialog, Kind::Bundle { included, .. } if included.is_empty()));
+        assert!(!dialogs::button_enabled(&dialog, 0, ""));
+        assert!(dialogs::button_enabled(&dialog, 1, ""));
+    }
 
     #[test]
     fn bundles_follow_macro_files() {

@@ -68,6 +68,7 @@ pub enum Widget {
     Check {
         text: String,
         checked: bool,
+        enabled: bool,
     },
     Combo {
         labels: Vec<String>,
@@ -140,10 +141,14 @@ impl Widget {
                 enabled,
                 ..Default::default()
             }),
-            Widget::Check { text, checked } => Control::Check(Check {
+            Widget::Check {
                 text,
                 checked,
-                enabled: true,
+                enabled,
+            } => Control::Check(Check {
+                text,
+                checked,
+                enabled,
                 ..Default::default()
             }),
             Widget::Combo {

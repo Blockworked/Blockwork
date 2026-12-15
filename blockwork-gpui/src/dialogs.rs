@@ -369,6 +369,7 @@ pub fn busy(kind: &Kind) -> bool {
 pub fn button_enabled(kind: &Kind, index: usize, text: &str) -> bool {
     match kind {
         Kind::NewMacro => index != 0 || !text.trim().is_empty(),
+        Kind::Bundle { selected, .. } => index != 0 || !selected.is_empty(),
         _ => !busy(kind),
     }
 }

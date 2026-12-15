@@ -582,6 +582,7 @@ impl Shell {
                             Widget::Check {
                                 text: t(label),
                                 checked: allowed.contains(&kind),
+                                enabled: true,
                             },
                             self,
                             cx,
