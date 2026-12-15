@@ -95,10 +95,14 @@ zbus = { version = "5.19", default-features = false, features = ["blocking-api",
 # Only blockwork-gpui pulls in accesskit. Keep the rev in step with
 # blockwork-gpui's blockstitch pins.
 [patch.crates-io]
-accesskit_atspi_common = { git = "https://github.com/Blockworked/blockstitch", rev = "bde68aeb72fd7302ddffd271c5b5189aeaf63e12" }
+accesskit_atspi_common = { git = "https://github.com/Blockworked/blockstitch", rev = "4bc1443877d27bbee06e73b103d531e7ca4a3e35" }
 
 # blockwork-gpui's rendering path is unusably slow unoptimized; this keeps
 # debug builds of the rest of the workspace unchanged.
+[profile.dev.package.blockstitch-gpui]
+opt-level = 2
+[profile.dev.package.blockstitch-view]
+opt-level = 2
 [profile.dev.package.gpui]
 opt-level = 3
 [profile.dev.package.gpui_platform_linux]
