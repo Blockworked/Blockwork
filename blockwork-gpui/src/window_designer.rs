@@ -14,6 +14,7 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
+use crate::editor::{instruction_at, instruction_body};
 use crate::form_view::{FormView, PreviewPick};
 use crate::page_controls::{button, check, combo, field};
 use crate::pages::{Page, Ui, Wait, tr};
@@ -893,32 +894,6 @@ fn preview_node(item: &Value, lists: &Value) -> Option<FormNode> {
         _ => return None,
     }
     Some(node)
-}
-
-// Follow the same slots as InstructionKind::body. A matching id elsewhere
-// in the macro is unsafe because edit_instruction replaces the block by path.
-fn instruction_body(block: &Value, slot: usize) -> Option<&Value> {
-    match (s(block, "type"), slot) {
-        ("CallBlock", slot) => block["branches"].get(slot),
-        ("IfElse", 0) => block.get("then_body"),
-        ("IfElse", 1) => block.get("else_body"),
-        ("TryCatch", 1) => block.get("catch_body"),
-        (_, 0) => block.get("body"),
-        _ => None,
-    }
-}
-
-fn instruction_at<'a>(record: &'a Value, strand: &str, path: &[Step]) -> Option<&'a Value> {
-    let (last, parents) = path.split_last()?;
-    let strand = record["strands"]
-        .as_array()?
-        .iter()
-        .find(|s| s["id"] == strand)?;
-    let mut body = &strand["instructions"];
-    for step in parents {
-        body = instruction_body(body.get(step.index)?, step.slot?)?;
-    }
-    body.get(last.index)
 }
 
 /// The first show or form window block in a macro, for captures.

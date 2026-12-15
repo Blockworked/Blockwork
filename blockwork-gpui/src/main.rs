@@ -19,6 +19,7 @@ mod form_layout;
 mod form_view;
 mod frame;
 mod header;
+mod image_file;
 mod inspector;
 mod keys;
 mod launch_options;
@@ -465,7 +466,8 @@ impl Shell {
                 }
             }
             Event::Reply(reply) => {
-                if self.recording_reply(&reply.key, reply.error.as_deref(), cx)
+                if self.image_reply(&reply, cx)
+                    || self.recording_reply(&reply.key, reply.error.as_deref(), cx)
                     || self.page_reply(&reply, cx)
                     || self.trainer_reply(&reply.key, reply.data.clone(), reply.error.clone(), cx)
                     || self.overlay_reply(&reply, cx)
@@ -1733,6 +1735,11 @@ impl Shell {
         if let dialogs::Kind::RecordingReview(review) = kind {
             return self.finish_recording_review(&review, index, cx);
         }
+        if let dialogs::Kind::ImageFile(_) = kind
+            && index == 0
+        {
+            return self.load_image(text, cx);
+        }
         if let dialogs::Kind::Block(_) = kind {
             return self.finish_block_dialog(index, cx);
         }
@@ -1780,6 +1787,13 @@ impl Shell {
                 self.text_menu(field, point(px(x as f32), px(y as f32)), window, cx);
             }
             return;
+        }
+        if self
+            .dialog
+            .as_ref()
+            .is_some_and(|open| matches!(open.kind, dialogs::Kind::ImageFile(_)))
+        {
+            return self.image_control(key, event, cx);
         }
         if let Some(control) = key.strip_prefix("review:") {
             return self.recording_control(control, event, cx);
@@ -2072,6 +2086,7 @@ impl Shell {
             dialogs::Kind::RecordingReview(review) => {
                 self.recording_review_body(body, review, window, cx)
             }
+            dialogs::Kind::ImageFile(picker) => self.image_body(body, picker, width, window, cx),
             dialogs::Kind::RecordingSettings => {
                 let state = self.state_json.clone();
                 let switch = |name: &'static str, checked: bool, enabled: bool| Widget::Switch {

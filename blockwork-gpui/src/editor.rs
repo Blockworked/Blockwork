@@ -889,6 +889,36 @@ fn dropped(instruction: &Value, labels: &Labels) -> Value {
     instruction
 }
 
+// Follow the same slots as InstructionKind::body. A matching id elsewhere
+// in the macro is unsafe because edit_instruction replaces the block by path.
+pub(crate) fn instruction_body(block: &Value, slot: usize) -> Option<&Value> {
+    match (block["type"].as_str().unwrap_or_default(), slot) {
+        ("CallBlock", slot) => block["branches"].get(slot),
+        ("IfElse", 0) => block.get("then_body"),
+        ("IfElse", 1) => block.get("else_body"),
+        ("TryCatch", 1) => block.get("catch_body"),
+        (_, 0) => block.get("body"),
+        _ => None,
+    }
+}
+
+pub(crate) fn instruction_at<'a>(
+    record: &'a Value,
+    strand: &str,
+    path: &[Step],
+) -> Option<&'a Value> {
+    let (last, parents) = path.split_last()?;
+    let strand = record["strands"]
+        .as_array()?
+        .iter()
+        .find(|s| s["id"] == strand)?;
+    let mut body = &strand["instructions"];
+    for step in parents {
+        body = instruction_body(body.get(step.index)?, step.slot?)?;
+    }
+    body.get(last.index)
+}
+
 /// Finds an instruction by id anywhere in the strands.
 pub fn find_instruction<'a>(strands: &'a Value, id: &str) -> Option<&'a Value> {
     fn walk<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {

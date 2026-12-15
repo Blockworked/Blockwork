@@ -727,6 +727,9 @@ impl Shell {
                 if let CanvasEvent::PickRequested(request) = event {
                     shell.pick_slot(request, window, cx);
                 } else if let CanvasEvent::PieceActionRequested { action, at } = event {
+                    if action == "loadImage" {
+                        return shell.open_image_file(at, window, cx);
+                    }
                     let path = serde_json::to_value(&at.path).unwrap_or_default();
                     let id = at.instruction["id"].as_str().unwrap_or_default().to_owned();
                     let current = crate::editor::find_instruction(&shell.record["strands"], &id)
