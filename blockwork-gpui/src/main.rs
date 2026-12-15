@@ -81,10 +81,10 @@ use blockwork_client::{
 };
 use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, Entity, Focusable, FontWeight,
-    KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, Pixels, Point, Render,
-    ScrollHandle, SharedString, Subscription, TitlebarOptions, WeakEntity, Window,
-    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
-    anchored, canvas, deferred, div, point, prelude::*, px, size,
+    KeyDownEvent, ModifiersChangedEvent, MouseButton, Pixels, Point, Render, ScrollHandle,
+    SharedString, Subscription, TitlebarOptions, WeakEntity, Window, WindowAppearance,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, anchored, canvas,
+    deferred, div, point, prelude::*, px, size,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
@@ -776,6 +776,13 @@ impl Shell {
             activity::summary(&state.run_log, record["id"].as_str().unwrap_or_default());
         self.record = record;
         self.dark = dark;
+        if let Some(ui) = &mut self.library {
+            let old = self
+                .state
+                .as_ref()
+                .map_or(&[][..], |s| s.library.as_slice());
+            ui.entries_changed(old, &state.library);
+        }
         self.state = Some(state);
         if rebuilt {
             self.apply_run_marks(cx);
@@ -1485,21 +1492,16 @@ impl Shell {
         .detach();
     }
 
-    fn library_rows(&self) -> Vec<library::Row> {
-        let (Some(state), Some(ui)) = (&self.state, &self.library) else {
-            return vec![];
-        };
-        library::rows(&state.library, &ui.query, &self.collapsed_folders)
-    }
-
     fn library_query_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
-        if key.modifiers.modified() || !matches!(key.key.as_str(), "up" | "down") {
+        if key.modifiers.modified()
+            || !matches!(key.key.as_str(), "up" | "down" | "pageup" | "pagedown")
+        {
             return;
         }
         let rows = self.library_rows();
         if let Some(ui) = &mut self.library {
-            ui.step(&rows, key.key == "down");
+            ui.navigate(&rows, key.key.as_str());
             cx.stop_propagation();
             cx.notify();
         }
@@ -2764,8 +2766,6 @@ impl Shell {
             ui.previous_focus = window.focused(cx);
         }
         let text = ui.query.clone();
-        let selected = ui.selected.clone();
-        let scroll = ui.scroll.clone();
         let query = self.widget(
             "library:query",
             Widget::Field {
@@ -2780,182 +2780,7 @@ impl Shell {
             let handle = field.read(cx).focus_handle(cx);
             window.defer(cx, move |window, cx| window.focus(&handle, cx));
         }
-        let rows = self.library_rows();
-        let current = self.record["id"].as_str().unwrap_or_default().to_owned();
-        let mut list = div()
-            .id("library-list")
-            .track_scroll(&scroll)
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col();
-        if rows.is_empty() {
-            let empty = self.state.as_ref().is_none_or(|s| s.library.is_empty());
-            list = list.items_center().justify_center().child(
-                div().text_color(kit.c("textDim")).child(t(if empty {
-                    "No macros yet"
-                } else {
-                    "No macros match"
-                })),
-            );
-        }
-        for (i, row) in rows.into_iter().enumerate() {
-            let group: SharedString = format!("library-row-{i}").into();
-            let element = match row {
-                library::Row::Folder { name, count, open } => {
-                    let more = self.widget(
-                        &format!("library:folder_more:{name}"),
-                        Widget::Button(button("").icon("ellipsis").flat().size(Some(28.0), 28.0)),
-                        window,
-                        cx,
-                    );
-                    let menu_folder = name.clone();
-                    div()
-                        .id(("library-row", i))
-                        .group(group.clone())
-                        .h(px(32.0))
-                        .flex_none()
-                        .px(px(6.0))
-                        .cursor(CursorStyle::PointingHand)
-                        .child(
-                            div()
-                                .size_full()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.0))
-                                .pl(px(10.0))
-                                .pr(px(6.0))
-                                .rounded(px(6.0))
-                                .hover(|s| s.bg(kit.c("panelRaised")))
-                                .child(frame::icon(
-                                    &kit,
-                                    if open {
-                                        "chevron-down"
-                                    } else {
-                                        "chevron-right"
-                                    },
-                                    14.0,
-                                    "textDim",
-                                ))
-                                .child(frame::icon(&kit, "folder", 15.0, "warning"))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .truncate()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(name.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(11.0))
-                                        .text_color(kit.c("textDim"))
-                                        .child(count.to_string()),
-                                )
-                                .child(
-                                    div()
-                                        .invisible()
-                                        .group_hover(group, |s| s.visible())
-                                        .child(more),
-                                ),
-                        )
-                        .on_click(cx.listener(move |shell, _, _, cx| {
-                            if let Some(ui) = &mut shell.library {
-                                ui.selected = None;
-                            }
-                            if !shell.collapsed_folders.remove(&name) {
-                                shell.collapsed_folders.insert(name.clone());
-                            }
-                            cx.notify();
-                        }))
-                        .on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |shell, event: &MouseDownEvent, window, cx| {
-                                shell.folder_menu(menu_folder.clone(), event.position, window, cx);
-                            }),
-                        )
-                        .into_any_element()
-                }
-                library::Row::Macro {
-                    id,
-                    name,
-                    nested,
-                    restricted,
-                    always_listening,
-                } => {
-                    let is_current = id == current;
-                    let highlighted = selected.as_ref().unwrap_or(&current) == &id;
-                    let running = self.running.iter().any(|r| *r == id);
-                    let more = self.widget(
-                        &format!("library:more:{id}"),
-                        Widget::Button(button("").icon("ellipsis").flat().size(Some(28.0), 28.0)),
-                        window,
-                        cx,
-                    );
-                    let (open_id, menu_id) = (id.clone(), id.clone());
-                    div()
-                        .id(("library-row", i))
-                        .group(group.clone())
-                        .h(px(38.0))
-                        .flex_none()
-                        .px(px(6.0))
-                        .cursor(CursorStyle::PointingHand)
-                        .child(
-                            div()
-                                .size_full()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.0))
-                                .pl(px(if nested { 28.0 } else { 10.0 }))
-                                .pr(px(6.0))
-                                .rounded(px(6.0))
-                                .when(highlighted, |d| d.bg(kit.c("selection")))
-                                .when(!highlighted, |d| d.hover(|s| s.bg(kit.c("panelRaised"))))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .when(is_current, |d| d.font_weight(FontWeight::SEMIBOLD))
-                                        .child(if name.is_empty() { t("Untitled") } else { name }),
-                                )
-                                .when(running, |d| {
-                                    d.child(
-                                        div().size(px(8.0)).rounded(px(4.0)).bg(kit.c("running")),
-                                    )
-                                })
-                                .when(restricted, |d| {
-                                    d.child(frame::icon(&kit, "lock", 14.0, "textDim"))
-                                })
-                                .when(always_listening, |d| {
-                                    d.child(
-                                        div()
-                                            .text_size(px(11.0))
-                                            .text_color(kit.c("accent"))
-                                            .child(t("Always listening")),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .invisible()
-                                        .group_hover(group, |s| s.visible())
-                                        .child(more),
-                                ),
-                        )
-                        .on_click(
-                            cx.listener(move |shell, _, _, cx| shell.open_macro(&open_id, cx)),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |shell, event: &MouseDownEvent, window, cx| {
-                                shell.row_menu(menu_id.clone(), event.position, window, cx);
-                            }),
-                        )
-                        .into_any_element()
-                }
-            };
-            list = list.child(element);
-        }
+        let list = self.macro_library_list(cx);
         let new = self.widget(
             "library:new",
             Widget::Button(button(t("New")).icon("plus").size(None, 32.0)),

@@ -92,12 +92,16 @@ impl Picker {
         };
         let [m, h, dom, mon, dow] = [0, 1, 2, 3, 4].map(|i| c.parts[i].as_str());
         let day_set = [0, 1, 2, 3, 4, 5, 6].map(|d| c.weekday.contains(&d));
-        let range = range_of(h);
+        // The time buttons include 24:00. A range ending at 23 runs through that boundary.
+        let (hour_span, span_step) = h.split_once('/').map_or((h, 1), |(span, step)| {
+            (span, step.parse::<u32>().unwrap_or(0))
+        });
+        let range = range_of(hour_span);
         if dom == "*" && mon == "*" {
             let (minute_step, hour_step) = (step_of(m), step_of(h));
             if minute_step > 0
                 && MINUTE_STEPS.contains(&minute_step)
-                && (h == "*" || range.is_some_and(|r| r.1 < 23))
+                && (h == "*" || (range.is_some() && span_step == 1))
             {
                 p.mode = Mode::Repeat;
                 p.hours = false;
@@ -114,10 +118,12 @@ impl Picker {
                 p.every = hour_step;
                 p.windowed = false;
                 p.days = day_set;
-            } else if let Some((lo, hi)) = range.filter(|r| m == "0" && r.1 < 23) {
+            } else if let Some((lo, hi)) =
+                range.filter(|_| m == "0" && HOUR_STEPS.contains(&span_step))
+            {
                 p.mode = Mode::Repeat;
                 p.hours = true;
-                p.every = 1;
+                p.every = span_step;
                 p.windowed = true;
                 p.from_hour = lo;
                 p.to_hour = hi + 1;
@@ -162,37 +168,34 @@ impl Picker {
     }
 
     pub fn expression(&self) -> String {
-        if self.mode == Mode::Custom {
-            return self.custom.trim().to_owned();
-        }
-        let Some(days) = self.days_part().filter(|_| !self.no_days()) else {
-            return String::new();
-        };
         let (m, h) = (self.minute, self.hour);
         match self.mode {
-            Mode::Monthly => format!("{m} {h} {} * *", self.month_day),
-            Mode::Daily => format!("{m} {h} * * {days}"),
-            _ => {
-                let span = if self.windowed {
-                    format!("{}-{}", self.from_hour, self.to_hour.saturating_sub(1))
-                } else {
-                    "*".into()
-                };
-                let every = |unit: &str| {
-                    if self.every == 1 {
-                        unit.to_owned()
-                    } else {
-                        format!("{unit}/{}", self.every)
-                    }
-                };
-                if !self.hours {
-                    format!("{} {span} * * {days}", every("*"))
-                } else if self.windowed {
-                    format!("0 {} * * {days}", every(&span))
-                } else {
-                    format!("0 {} * * {days}", every("*"))
-                }
+            Mode::Custom => return self.custom.trim().to_owned(),
+            Mode::Monthly => return format!("{m} {h} {} * *", self.month_day),
+            Mode::Daily | Mode::Repeat => {}
+        }
+        let Some(days) = self.days_part() else {
+            return String::new();
+        };
+        if self.mode == Mode::Daily {
+            return format!("{m} {h} * * {days}");
+        }
+        let span = if self.windowed {
+            format!("{}-{}", self.from_hour, self.to_hour.saturating_sub(1))
+        } else {
+            "*".into()
+        };
+        let every = |unit: &str| {
+            if self.every == 1 {
+                unit.to_owned()
+            } else {
+                format!("{unit}/{}", self.every)
             }
+        };
+        if self.hours {
+            format!("0 {} * * {days}", every(&span))
+        } else {
+            format!("{} {span} * * {days}", every("*"))
         }
     }
 
@@ -882,6 +885,43 @@ mod tests {
         let mut p = Picker::open_with(Value::Null, "0 9 * * mon-fri");
         p.set_mode(Mode::Custom, at(2026, 12, 11, 8, 0));
         assert_eq!(p.custom, "0 9 * * mon-fri");
+    }
+
+    #[test]
+    fn monthly_does_not_inherit_an_empty_weekday_selection() {
+        let mut picker = Picker::open_with(Value::Null, "");
+        picker.days = [false; 7];
+        let now = at(2026, 12, 11, 8, 30);
+        assert!(picker.accept(now).is_none());
+        picker.set_mode(Mode::Monthly, now);
+        assert_eq!(picker.accept(now).unwrap().1["text"], "0 9 1 * *");
+        picker.set_mode(Mode::Repeat, now);
+        assert!(picker.accept(now).is_none());
+    }
+
+    #[test]
+    fn windowed_repeat_reopens_in_the_editable_controls_through_midnight() {
+        for (hours, steps) in [(true, &HOUR_STEPS[..]), (false, &MINUTE_STEPS[..])] {
+            for &every in steps {
+                let mut picker = Picker::open_with(Value::Null, "");
+                picker.mode = Mode::Repeat;
+                picker.windowed = true;
+                picker.hours = hours;
+                picker.every = every;
+                picker.set_from(10);
+                picker.set_to(24);
+                let reopened = Picker::open_with(Value::Null, &picker.expression());
+                assert_eq!(reopened.mode, Mode::Repeat);
+                assert_eq!((reopened.from_hour, reopened.to_hour), (10, 24));
+                assert_eq!((reopened.hours, reopened.every), (hours, every));
+                assert_eq!(reopened.expression(), picker.expression());
+            }
+        }
+        for custom in ["0 9-16/5 * * *", "*/5 9-16/2 * * *", "0 7-9,14-16 * * *"] {
+            let picker = Picker::open_with(Value::Null, custom);
+            assert_eq!(picker.mode, Mode::Custom);
+            assert_eq!(picker.expression(), custom);
+        }
     }
 
     #[test]
