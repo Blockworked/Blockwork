@@ -79,6 +79,9 @@ captures both with Spectacle and compares them with blockstitch's
 and fails below `PARITY_MIN_SSIM` (0.9 by default). `PARITY_MACRO` picks
 another fixture, `PARITY_SETTLE` the seconds to wait before capture, and
 `PARITY_KEEP=1` keeps the temporary state folder.
+Set `PARITY_HOVER=1` with the fake-input driver built to check that the
+highlight follows the pointer between the first two event blocks and
+clears on exit. The runner uses `private-input.sh` to isolate devices.
 
 ## Page parity
 
@@ -123,6 +126,8 @@ welcome page and the detector trainer. Scenes are `onboarding`,
 `parity/drive.py` opens the page through the daemon before the app starts,
 so both apps begin on the same screen. The optional `onboarding-finish`
 and `trainer-review-approve` scenes check saved changes in both apps.
+`trainer-menu-approve` opens the trainer through the macro menu, opens
+the fixture project, then checks that Enter approves the queued sample.
 
 All three scripts accept `PARITY_COMPARE` as the path to Blockstitch's
 `tests/parity/compare.py`. Set it when the sibling checkout contains the

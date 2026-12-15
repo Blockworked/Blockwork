@@ -9,7 +9,7 @@ if scene == "onboarding-finish":
     settings = json.loads((Path(config) / "settings.json").read_text())
     if settings.get("onboarding_done") is not True or settings.get("record_mouse_movement") is not True:
         sys.exit("Expected Get started and Record mouse movement to persist")
-elif scene == "trainer-review-approve":
+elif scene in ("trainer-review-approve", "trainer-menu-approve"):
     samples = [
         json.loads(path.read_text())
         for path in Path(project).glob("detector-samples/*/sample.json")

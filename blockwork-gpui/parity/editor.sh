@@ -15,12 +15,19 @@ out="$(mkdir -p "$1" && cd "$1" && pwd)"
 scheme="${2:-dark}"
 settle="${PARITY_SETTLE:-6}"
 compare="$root/../blockstitch/tests/parity/compare.py"
+hover="${PARITY_HOVER:-0}"
+fake="${PARITY_FAKE_INPUT:-$here/fake-input/target/debug/fake-input}"
+if [[ $hover == 1 && ! -x $fake ]]; then
+    echo "Build the fake-input driver in $here/fake-input first" >&2
+    exit 1
+fi
 # The editor baseline macro: loops, branches, a try block and variables.
 fixture="${PARITY_MACRO:-$root/blockwork-model/tests/fixtures/editor-baseline/macro.json}"
 fixture_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture")"
-qt="$root/target/debug/blockwork"
-gpui="$root/target/debug/blockwork-gpui"
-daemon="$root/target/debug/blockwork-daemon"
+bin_dir="${PARITY_BIN_DIR:-$root/target/debug}"
+qt="$bin_dir/blockwork"
+gpui="$bin_dir/blockwork-gpui"
+daemon="$bin_dir/blockwork-daemon"
 for bin in "$qt" "$gpui" "$daemon"; do
     [[ -x $bin ]] || { echo "missing $bin: build it first" >&2; exit 1; }
 done
@@ -49,10 +56,18 @@ shoot() {
         "$fixture_id" "$scheme" > "$state/config/Blockwork/settings.json"
     cat > "$state/session" <<SESSION
 #!/usr/bin/env bash
-"$app" > "$state/app.log" 2>&1 &
+bash "$here/private-input.sh" "$app" > "$state/app.log" 2>&1 &
 app=\$!
 sleep $settle
 spectacle --background --nonotify --activewindow --output "$out/$name.png" > "$state/spectacle.log" 2>&1 || true
+if [[ "$hover" == 1 ]]; then
+    # Same rail and window size in both hosts. Capture the two hats separately.
+    for step in rest:757:461 run:333:296 tray:338:358 leave:757:461; do
+        IFS=: read -r pose x y <<< "\$step"
+        "$fake" move "\$x" "\$y" wait 350 || break
+        spectacle --background --nonotify --fullscreen --output "$state/\$pose.png" >> "$state/spectacle.log" 2>&1 || break
+    done
+fi
 kill \$app 2>/dev/null || true
 wait \$app 2>/dev/null || true
 "$here/stop_own.sh" "$state/r" "$(dirname "$app")/blockwork-daemon"
@@ -64,7 +79,8 @@ SESSION
         export XDG_CACHE_HOME="$state/cache" XDG_RUNTIME_DIR="$state/r"
         export XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6 XDG_SESSION_TYPE=wayland
         export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_QPA_PLATFORM=wayland LANG=en_US.UTF-8
-        unset DISPLAY WAYLAND_DISPLAY
+        if [[ $hover == 1 ]]; then export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1; fi
+        unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS BLOCKWORK_GPUI_OPEN
         dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
             --no-kactivities --width 1600 --height 1100 --exit-with-session "$state/session" \
             > "$state/kwin.log" 2>&1 || true
@@ -75,11 +91,25 @@ SESSION
         cleanup "$state"
         exit 1
     fi
+    if [[ $hover == 1 ]]; then
+        mkdir -p "$out/$name-hover"
+        for pose in rest run tray leave; do
+            if [[ ! -s $state/$pose.png ]]; then
+                echo "Missing $name hover capture $pose" >&2
+                cleanup "$state"
+                exit 1
+            fi
+            mv "$state/$pose.png" "$out/$name-hover/$pose.png"
+        done
+    fi
     if [[ -n ${PARITY_KEEP:-} ]]; then echo "kept $state" >&2; else cleanup "$state"; fi
 }
 
 shoot "qt-$scheme" "$qt"
 shoot "gpui-$scheme" "$gpui"
+if [[ $hover == 1 ]]; then
+    python3 "$here/check_hover.py" "$out/qt-$scheme-hover" "$out/gpui-$scheme-hover"
+fi
 metrics="$(python3 "$compare" "$out/qt-$scheme.png" "$out/gpui-$scheme.png" "$out/editor-$scheme")"
 echo "$metrics"
 python3 - "$metrics" "${PARITY_MIN_SSIM:-0.9}" <<'PY'

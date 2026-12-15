@@ -5,8 +5,8 @@
 # Usage:
 #   blockwork-gpui/parity/trainer.sh <out-dir> [dark|light] [scene...]
 # Scenes: onboarding, trainer-empty, trainer-projects, trainer-review and
-# trainer-approved (all by default). The optional onboarding-finish and
-# trainer-review-approve scenes also assert saved changes after real input.
+# trainer-approved (all by default). The optional onboarding-finish,
+# trainer-review-approve and trainer-menu-approve scenes also check saved changes.
 # Prints one JSON line per scene and fails if any is under PARITY_MIN_SSIM.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -20,10 +20,11 @@ settle="${PARITY_SETTLE:-6}"
 compare="${PARITY_COMPARE:-$root/../blockstitch/tests/parity/compare.py}"
 fixture="$root/blockwork-model/tests/fixtures/editor-baseline/macro.json"
 fixture_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture")"
-qt="$root/target/debug/blockwork"
-gpui="$root/target/debug/blockwork-gpui"
-daemon="$root/target/debug/blockwork-daemon"
-fake="$here/fake-input/target/debug/fake-input"
+bin_dir="${PARITY_BIN_DIR:-$root/target/debug}"
+qt="$bin_dir/blockwork"
+gpui="$bin_dir/blockwork-gpui"
+daemon="$bin_dir/blockwork-daemon"
+fake="${PARITY_FAKE_INPUT:-$here/fake-input/target/debug/fake-input}"
 for bin in "$qt" "$gpui" "$daemon"; do
     [[ -x $bin ]] || { echo "missing $bin: build it first" >&2; exit 1; }
 done
@@ -48,13 +49,19 @@ shoot() {
     case $scene in
         onboarding|onboarding-finish) onboarding=false ;;
         trainer-*)
-            if [[ $scene == trainer-review-approve ]]; then
+            if [[ $scene == trainer-menu-approve ]]; then
+                # Exercise the editor menu and the project's Open button, without IPC shortcuts.
+                fixture_scene=trainer-review
+                steps=(click 526 132 wait 400 click 591 177 wait 1200 click 1039 366 wait 1500 key 28)
+            elif [[ $scene == trainer-review-approve ]]; then
                 fixture_scene=trainer-review
                 steps=(key 28)
             fi
             project="$(python3 "$here/trainer_fixture.py" "$state/config" "$fixture_scene")"
-            calls=(open_detector_trainer)
-            [[ -z $project ]] || calls+=("detector_open_project={\"path\": \"$project\"}")
+            if [[ $scene != trainer-menu-approve ]]; then
+                calls=(open_detector_trainer)
+                [[ -z $project ]] || calls+=("detector_open_project={\"path\": \"$project\"}")
+            fi
             ;;
         *) echo "unknown scene $scene" >&2; exit 1 ;;
     esac
@@ -77,7 +84,7 @@ shoot() {
 #!/usr/bin/env bash
 set -e
 # A daemon of its own, so a page set up before the app connects stays.
-"$(dirname "$app")/blockwork-daemon" --background > "$state/daemon.log" 2>&1 &
+bash "$here/private-input.sh" "$(dirname "$app")/blockwork-daemon" --background > "$state/daemon.log" 2>&1 &
 daemon=\$!
 stop() {
     if [[ -n \${app:-} ]]; then
@@ -89,7 +96,7 @@ stop() {
 }
 trap stop EXIT
 ${drive:-true} > "$state/drive.log" 2>&1
-"$app" > "$state/app.log" 2>&1 &
+bash "$here/private-input.sh" "$app" > "$state/app.log" 2>&1 &
 app=\$!
 sleep $settle
 $input > "$state/fake.log" 2>&1
@@ -104,7 +111,7 @@ SESSION
         export XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6 XDG_SESSION_TYPE=wayland
         export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_QPA_PLATFORM=wayland LANG=en_US.UTF-8
         export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
-        unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET
+        unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS BLOCKWORK_GPUI_OPEN
         dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
             --no-kactivities --width 1600 --height 1100 --exit-with-session "$state/session" \
             > "$state/kwin.log" 2>&1 || true
