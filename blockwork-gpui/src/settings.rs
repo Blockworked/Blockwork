@@ -1,6 +1,7 @@
 //! The settings page as SettingsPage.qml lays it out, and the daemon
 //! commands its controls send.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use blockwork_client::i18n::{forms, languages, translate};
@@ -49,6 +50,7 @@ pub struct Ui {
     /// The webhook token or pairing key while shown.
     pub token: Option<String>,
     pub key: Option<String>,
+    show_example: Cell<bool>,
     /// Which copy button says "Copied".
     pub copied: Option<&'static str>,
     pub background: Option<Value>,
@@ -592,6 +594,32 @@ fn general(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
     ]
 }
 
+/// The macro picker shows the first entry even before the daemon has a selection.
+struct PendingShortcut<'a> {
+    index: Option<usize>,
+    combo: Option<&'a str>,
+    capturing: bool,
+}
+
+impl<'a> PendingShortcut<'a> {
+    fn new(state: &'a Value) -> Self {
+        let pending = &state["pending_macro_hotkey"];
+        let index = pending["macro_index"].as_u64().unwrap_or(0) as usize;
+        Self {
+            index: state["macro_names"]
+                .get(index)
+                .and_then(Value::as_str)
+                .map(|_| index),
+            combo: pending["combo_display"].as_str().filter(|s| !s.is_empty()),
+            capturing: state["combo_capture"]["kind"] == "Pending",
+        }
+    }
+
+    fn can_add(&self) -> bool {
+        self.index.is_some() && self.combo.is_some() && !self.capturing
+    }
+}
+
 fn hotkeys(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
     let t = |s: &str| tr(locale, s);
     let pressing = || {
@@ -686,26 +714,35 @@ fn hotkeys(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
         .flatten()
         .filter_map(|n| n.as_str().map(str::to_owned))
         .collect();
-    let pending = capturing(state, "Pending", |_| true);
+    let pending = PendingShortcut::new(state);
+    let has_macros = !names.is_empty();
     shortcuts.push(Block::Caption(t("Add a macro shortcut")));
     shortcuts.push(Block::Pieces(vec![
-        combo(
+        ctl(
             "pending_macro",
-            names,
-            state["pending_macro_hotkey"]["macro_index"]
-                .as_u64()
-                .unwrap_or(0) as usize,
-            true,
+            Widget::Choose {
+                labels: names,
+                current: pending.index,
+                placeholder: t("Macro"),
+                enabled: has_macros,
+                width: 210.0,
+            },
         ),
         ctl(
             "pending_combo",
             Widget::Button(
-                button(if pending { pressing() } else { t("Set combo") }).primary(pending),
+                button(if pending.capturing {
+                    pressing()
+                } else {
+                    pending.combo.map_or_else(|| t("Set combo"), str::to_owned)
+                })
+                .primary(pending.capturing)
+                .enabled(has_macros),
             ),
         ),
         ctl(
             "add_shortcut",
-            Widget::Button(button(t("Add")).icon("plus")),
+            Widget::Button(button(t("Add")).icon("plus").enabled(pending.can_add())),
         ),
     ]));
     vec![
@@ -770,15 +807,13 @@ fn editor(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
             }],
         });
     }
-    let typed = ui
-        .fields
-        .get("library_source")
-        .is_some_and(|text| !text.trim().is_empty());
+    let source = ui.fields.get("library_source").cloned().unwrap_or_default();
+    let typed = !source.trim().is_empty();
     library.push(Block::Pieces(vec![
         ctl(
             "library_source",
             Widget::Field {
-                text: String::new(),
+                text: source,
                 placeholder: "https://example.com/blocks/index.json".into(),
                 width: 300.0,
             },
@@ -836,14 +871,15 @@ fn access(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
         t("Lets the In window block type and click into one window while you keep using yours.")
     };
     let ready = status.is_some_and(|s| s["ready"] == true);
-    let mut pieces = vec![Piece::Status(
+    let indicator = Piece::Status(
         match status {
             None => t("Checking"),
             Some(_) if ready => t("Ready"),
             Some(_) => t("Not available"),
         },
         if ready { "running" } else { "textDim" },
-    )];
+    );
+    let mut pieces = vec![];
     let plugin_state = plugin.and_then(|p| p["state"].as_str()).unwrap_or_default();
     if cfg!(target_os = "linux") && (matches!(plugin_state, "missing" | "stale") || installed) {
         pieces.push(ctl(
@@ -875,21 +911,28 @@ fn access(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
         "background_refresh",
         Widget::Button(button(t("Check again")).icon("refresh-cw")),
     ));
-    let mut desktop = vec![
-        row(t("Background input"), detail, pieces),
-        row(
-            t("Native UI automation"),
-            t(
-                "Read and control desktop app elements through accessibility (AT-SPI on Linux, UI Automation on Windows). Imported macros still need permission.",
-            ),
-            vec![switch(
-                "ui_automation",
-                t("Native UI automation"),
-                state["ui_automation_enabled"] == true,
-                true,
-            )],
+    // Let the plugin buttons wrap below the status in narrow columns.
+    let mut desktop = if pieces.len() == 1 {
+        pieces.insert(0, indicator);
+        vec![row(t("Background input"), detail, pieces)]
+    } else {
+        vec![
+            row(t("Background input"), detail, vec![indicator]),
+            Block::Pieces(pieces),
+        ]
+    };
+    desktop.push(row(
+        t("Native UI automation"),
+        t(
+            "Read and control desktop app elements through accessibility (AT-SPI on Linux, UI Automation on Windows). Imported macros still need permission.",
         ),
-    ];
+        vec![switch(
+            "ui_automation",
+            t("Native UI automation"),
+            state["ui_automation_enabled"] == true,
+            true,
+        )],
+    ));
     if cfg!(target_os = "linux") {
         desktop.push(row(
             t("GNOME window extension"),
@@ -981,15 +1024,75 @@ fn secret_line(
     }
 }
 
-fn port_field(key: &str, port: &Value) -> Piece {
-    ctl(
-        key,
-        Widget::Field {
-            text: port.as_u64().map(|p| p.to_string()).unwrap_or_default(),
-            placeholder: String::new(),
-            width: 80.0,
-        },
-    )
+struct Service {
+    field: &'static str,
+    command: &'static str,
+    default_port: u16,
+}
+
+const WEBHOOK: Service = Service {
+    field: "webhook_port",
+    command: "set_webhook",
+    default_port: 8787,
+};
+const BROWSER: Service = Service {
+    field: "browser_port",
+    command: "set_browser_bridge",
+    default_port: 8788,
+};
+
+impl Service {
+    fn saved_port(&self, status: &Value) -> u16 {
+        status["port"]
+            .as_u64()
+            .and_then(|n| u16::try_from(n).ok())
+            .filter(|n| *n > 0)
+            .unwrap_or(self.default_port)
+    }
+
+    fn port_field(&self, status: &Value) -> Piece {
+        ctl(
+            self.field,
+            Widget::Field {
+                text: self.saved_port(status).to_string(),
+                placeholder: String::new(),
+                width: 80.0,
+            },
+        )
+    }
+
+    fn configure(&self, enabled: bool, port: u16) -> Effect {
+        Effect::Send(self.command, json!({"enabled":enabled,"port":port}))
+    }
+
+    fn finish(&self, status: &Value, text: &str) -> Vec<Effect> {
+        // EditingFinished also fires on an untouched field. Reconfiguring restarts the service.
+        match port(text) {
+            Some(p) if p != self.saved_port(status) => {
+                vec![self.configure(status["enabled"] == true, p)]
+            }
+            _ => vec![Effect::ClearField(self.field)],
+        }
+    }
+
+    fn toggle(&self, status: &Value, ui: &Ui, on: bool, hide: Effect) -> Vec<Effect> {
+        // A click can arrive before the daemon echoes the preceding port edit.
+        let draft = ui.fields.get(self.field);
+        let edited = draft.and_then(|s| port(s));
+        let mut effects = Vec::new();
+        if draft.is_some() {
+            effects.push(Effect::ClearField(self.field));
+            if on && edited.is_none() {
+                effects.push(Effect::Reset);
+                return effects;
+            }
+        }
+        if !on {
+            effects.push(hide);
+        }
+        effects.push(self.configure(on, edited.unwrap_or_else(|| self.saved_port(status))));
+        effects
+    }
 }
 
 fn integrations(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
@@ -1067,7 +1170,7 @@ fn integrations(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
                     "running"
                 },
             ),
-            port_field("webhook_port", &hook["port"]),
+            WEBHOOK.port_field(hook),
             switch("webhook", String::new(), hook_on, true),
         ],
     ));
@@ -1080,27 +1183,33 @@ fn integrations(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
             ui.copied == Some("token"),
             t("New token"),
         ));
-        servers.push(Block::Note(t("Send the token in an X-Blockwork-Token header (or ?token= in the address). For a block listening on \"hello\":")));
-        servers.push(Block::Item {
-            icon: None,
-            title: String::new(),
-            detail: webhook_example(
-                ui.token
-                    .as_deref()
-                    .unwrap_or("\u{2022}\u{2022}\u{2022}\u{2022}"),
-                hook["port"].as_u64().unwrap_or(8787),
-            ),
-            detail_tone: "textDim",
-            mono: true,
-            pieces: vec![ctl(
+        let expanded = ui.show_example.get();
+        let mut example = vec![ctl(
+            "example_toggle",
+            Widget::Button(button(t("How to call it")).flat().icon(if expanded {
+                "chevron-down"
+            } else {
+                "chevron-right"
+            })),
+        )];
+        if expanded {
+            example.push(ctl(
                 "example_copy",
                 Widget::Button(if ui.copied == Some("example") {
                     button(t("Copied")).icon("check")
                 } else {
                     button(t("Copy")).icon("copy")
                 }),
-            )],
-        });
+            ));
+        }
+        servers.push(Block::Pieces(example));
+        if expanded {
+            servers.push(Block::Note(t("Send the token in an X-Blockwork-Token header (or ?token= in the address). For a block listening on \"hello\":")));
+            servers.push(Block::Note(webhook_example(
+                ui.token.as_deref().unwrap_or("<token>"),
+                WEBHOOK.saved_port(hook).into(),
+            )));
+        }
     }
 
     let bridge = &state["browser"];
@@ -1147,7 +1256,7 @@ fn integrations(state: &Value, ui: &Ui, locale: &str) -> Vec<Section> {
                     "textDim"
                 },
             ),
-            port_field("browser_port", &bridge["port"]),
+            BROWSER.port_field(bridge),
             switch("browser", String::new(), bridge_on, true),
         ],
     )];
@@ -1356,9 +1465,23 @@ pub fn action(key: &str, input: Input, state: &Value, ui: &Ui) -> Vec<Effect> {
         ("binding_remove", Click) => index()
             .map(|i| vec![Send("remove_hotkey_binding", json!({"index":i}))])
             .unwrap_or_default(),
-        ("pending_macro", Pick(i)) => vec![Send("set_pending_macro_idx", json!({"index":i}))],
-        ("pending_combo", Click) => vec![Send("start_pending_combo_capture", json!({}))],
-        ("add_shortcut", Click) => vec![Send("add_macro_hotkey", json!({}))],
+        ("pending_macro", Pick(i)) if state["macro_names"][i].is_string() => {
+            vec![Send("set_pending_macro_idx", json!({"index":i}))]
+        }
+        ("pending_combo", Click)
+            if state["macro_names"][0].is_string() && !PendingShortcut::new(state).capturing =>
+        {
+            vec![Send("start_pending_combo_capture", json!({}))]
+        }
+        ("add_shortcut", Click) if PendingShortcut::new(state).can_add() => {
+            // add_macro_hotkey consumes the draft even when its index is missing.
+            let mut effects = Vec::new();
+            if state["pending_macro_hotkey"]["macro_index"].is_null() {
+                effects.push(Send("set_pending_macro_idx", json!({"index":0})));
+            }
+            effects.push(Send("add_macro_hotkey", json!({})));
+            effects
+        }
         ("palette_layout", Pick(i)) => pick(&LAYOUTS, i)
             .map(|layout| vec![Send("set_palette_layout", json!({"layout":layout}))])
             .unwrap_or_default(),
@@ -1418,27 +1541,19 @@ pub fn action(key: &str, input: Input, state: &Value, ui: &Ui) -> Vec<Effect> {
             json!({}),
         )],
         ("ipc_auto_start", Toggle(on)) => vec![Send("set_ipc_auto_start", json!({"enabled":on}))],
-        ("webhook", Toggle(on)) => vec![Send(
-            "set_webhook",
-            json!({"enabled":on,"port":field_port(ui, "webhook_port", &state["webhook"], 8787)}),
-        )],
-        ("webhook_port", Finished(text)) => vec![Send(
-            "set_webhook",
-            json!({"enabled":state["webhook"]["enabled"] == true,"port":port(&text).unwrap_or(8787)}),
-        )],
+        ("webhook", Toggle(on)) => WEBHOOK.toggle(&state["webhook"], ui, on, HideToken),
+        ("webhook_port", Finished(text)) => WEBHOOK.finish(&state["webhook"], &text),
+        ("example_toggle", Click) => {
+            ui.show_example.set(!ui.show_example.get());
+            vec![]
+        }
         ("token_show", Click) if ui.token.is_some() => vec![HideToken],
         ("token_show", Click) => vec![Call("webhook_token", json!({}), Reply::RevealToken)],
         ("token_copy", Click) => vec![Call("webhook_token", json!({}), Reply::CopyToken)],
         ("example_copy", Click) => vec![Call("webhook_token", json!({}), Reply::CopyExample)],
         ("token_new", Click) => vec![HideToken, Send("new_webhook_token", json!({}))],
-        ("browser", Toggle(on)) => vec![Send(
-            "set_browser_bridge",
-            json!({"enabled":on,"port":field_port(ui, "browser_port", &state["browser"], 8788)}),
-        )],
-        ("browser_port", Finished(text)) => vec![Send(
-            "set_browser_bridge",
-            json!({"enabled":state["browser"]["enabled"] == true,"port":port(&text).unwrap_or(8788)}),
-        )],
+        ("browser", Toggle(on)) => BROWSER.toggle(&state["browser"], ui, on, HideKey),
+        ("browser_port", Finished(text)) => BROWSER.finish(&state["browser"], &text),
         ("key_show", Click) if ui.key.is_some() => vec![HideKey],
         ("key_show", Click) => vec![Call("browser_key", json!({}), Reply::RevealKey)],
         ("key_copy", Click) => vec![Call("browser_key", json!({}), Reply::CopyKey)],
@@ -1452,15 +1567,6 @@ pub fn action(key: &str, input: Input, state: &Value, ui: &Ui) -> Vec<Effect> {
         })],
         _ => vec![],
     }
-}
-
-/// The port a field holds, or what the state has, or the default.
-fn field_port(ui: &Ui, key: &str, status: &Value, default: u16) -> u16 {
-    ui.fields
-        .get(key)
-        .and_then(|text| port(text))
-        .or_else(|| status["port"].as_u64().map(|p| p as u16))
-        .unwrap_or(default)
 }
 
 /// What the GNOME installer's reply means.
@@ -1748,3 +1854,6 @@ mod tests {
         assert!(choices.iter().skip(1).all(|c| language_name(c) != *c));
     }
 }
+
+#[cfg(test)]
+mod workflows;
