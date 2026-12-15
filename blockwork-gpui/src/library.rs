@@ -4,10 +4,9 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::{Shell, frame};
-use blockstitch_gpui::controls::Kit;
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, ListAlignment, ListOffset, ListState,
-    MouseButton, MouseDownEvent, Render, Role, SharedString, Window, div, list, prelude::*, px,
+    MouseButton, MouseDownEvent, Role, SharedString, div, list, prelude::*, px,
 };
 
 use blockwork_client::state::LibraryEntryDto;
@@ -277,29 +276,6 @@ pub fn rows(entries: &[LibraryEntryDto], query: &str, collapsed: &HashSet<String
     out
 }
 
-struct StatusTip {
-    kit: Rc<Kit>,
-    text: String,
-}
-
-impl Render for StatusTip {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .max_w(px(320.))
-            .px(px(8.))
-            .py(px(4.))
-            .rounded(px(6.))
-            .bg(self.kit.c("panelRaised"))
-            .border_1()
-            .border_color(self.kit.c("border"))
-            .shadow_sm()
-            .text_size(px(12.))
-            .font_family(blockstitch_gpui::FONT_FAMILY)
-            .text_color(self.kit.c("text"))
-            .child(self.text.clone())
-    }
-}
-
 impl Shell {
     pub(super) fn library_rows(&mut self) -> Rc<Vec<Row>> {
         let (Some(state), Some(ui)) = (&self.state, &mut self.library) else {
@@ -411,13 +387,13 @@ impl Shell {
         );
         let status = |id: &'static str, label| {
             let kit = kit.clone();
-            let text = t(label);
+            let text = SharedString::from(t(label));
             div()
                 .id(id)
                 .flex_none()
                 .aria_label(text.clone())
                 .tooltip(move |_, cx| {
-                    cx.new(|_| StatusTip {
+                    cx.new(|_| crate::widgets::TextTip {
                         kit: kit.clone(),
                         text: text.clone(),
                     })

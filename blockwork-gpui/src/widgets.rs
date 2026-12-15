@@ -6,7 +6,30 @@ use std::rc::Rc;
 
 use blockstitch_gpui::controls::{ControlEvent, Kit, StitchControl};
 use blockstitch_view::controls::{Button, Check, Combo, Control, Field, Slider, Switch};
-use gpui::{AnyElement, Context, Entity, Subscription, Window, prelude::*};
+use gpui::{AnyElement, Context, Entity, Render, Subscription, Window, div, prelude::*, px};
+
+pub(crate) struct TextTip {
+    pub(crate) kit: Rc<Kit>,
+    pub(crate) text: gpui::SharedString,
+}
+
+impl Render for TextTip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .max_w(px(320.))
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(6.))
+            .bg(self.kit.c("panelRaised"))
+            .border_1()
+            .border_color(self.kit.c("border"))
+            .shadow_sm()
+            .text_size(px(12.))
+            .font_family(blockstitch_gpui::FONT_FAMILY)
+            .text_color(self.kit.c("text"))
+            .child(self.text.clone())
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ButtonSpec {

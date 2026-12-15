@@ -76,13 +76,12 @@ use blockstitch_view::{
 use blockwork_client::{
     daemon::{self, Event, EventSink, Request},
     i18n::translate,
-    run_log::Level,
     state::{AppEntryDto, StateDto},
 };
 use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, CursorStyle, Entity, Focusable, FontWeight,
-    KeyDownEvent, ModifiersChangedEvent, MouseButton, Pixels, Point, Render, ScrollHandle,
-    SharedString, Subscription, TitlebarOptions, WeakEntity, Window, WindowAppearance,
+    KeyDownEvent, ModifiersChangedEvent, MouseButton, Pixels, Point, Render, SharedString,
+    Subscription, TitlebarOptions, WeakEntity, Window, WindowAppearance,
     WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, anchored, canvas,
     deferred, div, point, prelude::*, px, size,
 };
@@ -195,12 +194,10 @@ struct Shell {
     pending: HashMap<String, Pending>,
     /// The language dialog's search text.
     dialog_query: String,
-    /// Log rows shown last render, to follow new ones.
-    activity_count: usize,
+    panel: activity::Panel,
     activity_summary: activity::Summary,
     dialog_widgets: Widgets,
     activity: activity::Ui,
-    activity_scroll: ScrollHandle,
     block: block_dialogs::Ui,
     /// Where anchored buttons were last painted, by key.
     anchors: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
@@ -253,6 +250,7 @@ impl Shell {
         // Main.qml cancels a shortcut capture, and hides shown secrets, when the window loses focus.
         let activation = cx.observe_window_activation(window, |shell, window, cx| {
             if !window.is_window_active() {
+                shell.panel.stop_resize();
                 if !shell.state_json["combo_capture"].is_null() {
                     shell.request("cancel_combo_capture", json!({}), cx);
                 }
@@ -329,11 +327,10 @@ impl Shell {
             popup_closed: None,
             pending: HashMap::new(),
             dialog_query: String::new(),
-            activity_count: 0,
+            panel: Default::default(),
             activity_summary: Default::default(),
             dialog_widgets: Widgets::new(kit.clone()),
             activity: activity::Ui::default(),
-            activity_scroll: ScrollHandle::new(),
             block: Default::default(),
             anchors: Rc::default(),
             moving: Rc::default(),
@@ -573,6 +570,9 @@ impl Shell {
             .unwrap_or_default()
             .to_owned();
         let different_macro = self.record["id"] != record["id"];
+        if different_macro {
+            self.panel.reset_focus();
+        }
         let mut rebuilt = false;
         if record.is_null() {
             self.clear_editor();
@@ -662,6 +662,10 @@ impl Shell {
                         }));
                     self.canvas_events =
                         Some(cx.subscribe(&editor, |shell, _, event: &CanvasEvent, cx| {
+                            if let CanvasEvent::MarkClicked(id) = event {
+                                shell.show_block_error(id, cx);
+                                return;
+                            }
                             shell.canvas_page_event(event, cx);
                             shell.canvas_overlay_event(event, cx);
                             if let Some((command, args)) =
@@ -819,11 +823,7 @@ impl Shell {
     /// the palette overlays its left edge, as in EditorPage.qml.
     fn canvas_area(&self, window: &Window) -> (f64, f64) {
         let (width, height) = self.content_size(window);
-        let activity = if self.activity.expanded {
-            activity::PANEL
-        } else {
-            activity::STRIP
-        };
+        let activity = self.activity_height(window);
         let below = HEADER + self.bars_height() + activity;
         (width, (height - f64::from(below)).max(0.0))
     }
@@ -833,8 +833,8 @@ impl Shell {
         if self.triggers_paused() {
             height += BANNER;
         }
-        if let Some((_, strands)) = self.debug_shown() {
-            height += debug_height(!strands.is_empty());
+        if let Some((_, strand, _)) = self.debug_shown() {
+            height += debug_height(strand.is_some());
         }
         height
     }
@@ -879,24 +879,18 @@ impl Shell {
         }
     }
 
-    /// The debug bar's state: (paused, strands waiting) when it shows.
-    fn debug_shown(&self) -> Option<(bool, Vec<Value>)> {
+    /// Return the first waiting strand and the total without cloning paused variables.
+    fn debug_shown(&self) -> Option<(bool, Option<&Value>, usize)> {
         let id = self.record["id"].as_str()?;
         let paused = self.state_json["paused_macros"]
             .as_array()
             .is_some_and(|ids| ids.iter().any(|m| m == id));
-        let strands: Vec<Value> = self.state_json["paused_strands"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|s| s["macro_id"] == id)
-            .cloned()
-            .collect();
+        let (first, count) = activity::waiting(&self.state_json["paused_strands"], id);
         let running = self.marks[id]["runningIds"]
             .as_array()
             .is_some_and(|ids| !ids.is_empty())
             || self.running.iter().any(|m| m == id);
-        (paused || !strands.is_empty() || running).then_some((paused, strands))
+        (paused || first.is_some() || running).then_some((paused, first, count))
     }
 
     fn call(&mut self, command: &'static str, args: Value, reply: Reply, cx: &mut Context<Self>) {
@@ -1042,6 +1036,7 @@ impl Shell {
         }
         if let Some(action) = key.strip_prefix("activity:") {
             if *event == ControlEvent::Clicked {
+                self.panel.reset_focus();
                 match action {
                     "this" | "all" => {
                         self.activity.all_macros = action == "all";
@@ -2452,13 +2447,13 @@ impl Shell {
         let key = event.keystroke.key.as_str();
         if self.state_json["combo_capture"].is_null() || event.is_held {
             // The debugger's F8 and F10, while its bar shows.
-            if let Some((paused, strands)) = self.debug_shown().filter(|_| !event.is_held) {
+            if let Some((paused, strand, _)) = self.debug_shown().filter(|_| !event.is_held) {
                 match key {
                     "f8" => {
                         let action = if paused { "resume" } else { "pause" };
                         self.request("debug_action", json!({"action": action}), cx);
                     }
-                    "f10" if !strands.is_empty() => {
+                    "f10" if strand.is_some() => {
                         self.request("debug_action", json!({"action": "step"}), cx)
                     }
                     _ => {}
@@ -2897,17 +2892,17 @@ impl Shell {
                     .into_any_element(),
             );
         }
-        if let Some((paused, strands)) = self.debug_shown() {
+        if let Some((paused, first, count)) = self.debug_shown() {
             let label = |strand: &Value| {
                 let block = strand["block_id"].as_str().unwrap_or_default();
                 block_label(&self.record, block, self.locale())
             };
-            let text = match strands.first() {
-                Some(strand) if strands.len() > 1 => activity::plural(
+            let text = match first {
+                Some(strand) if count > 1 => activity::plural(
                     self.locale(),
                     "EditorPage",
                     "Paused before \"%1\" (%n strand(s) waiting)",
-                    strands.len(),
+                    count,
                 )
                 .replace("%1", &label(strand)),
                 Some(strand) => self
@@ -2916,6 +2911,69 @@ impl Shell {
                 None if paused => self.tr("EditorPage", "Pausing at the next block..."),
                 None => self.tr("EditorPage", "Running"),
             };
+            let paused_at = first
+                .and_then(|s| s["block_id"].as_str())
+                .map(str::to_owned);
+            let chips = first.map(|strand| {
+                let mut values: Vec<String> = strand["variables"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|v| format!("{} = {}", plain(&v[0]), plain(&v[1])))
+                    .collect();
+                values.extend(strand["lists"].as_array().into_iter().flatten().map(|l| {
+                    let items: Vec<String> =
+                        l[1].as_array().into_iter().flatten().map(plain).collect();
+                    format!("{}: [{}]", plain(&l[0]), items.join(", "))
+                }));
+                let mut row = div()
+                    .id("debug-values")
+                    .h(px(24.0))
+                    .mt(px(6.0))
+                    .mb(px(2.0))
+                    .flex()
+                    .gap(px(6.0))
+                    .overflow_x_scroll();
+                if values.is_empty() {
+                    row = row.items_center().child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(kit.c("textDim"))
+                            .child(self.tr("EditorPage", "No variables")),
+                    );
+                }
+                for (i, value) in values.into_iter().enumerate() {
+                    let tip_kit = kit.clone();
+                    let value = SharedString::from(value);
+                    let text = value.clone();
+                    row = row.child(
+                        div()
+                            .id(("debug-variable", i))
+                            .flex_none()
+                            .aria_label(value.clone())
+                            .tooltip(move |_, cx| {
+                                cx.new(|_| widgets::TextTip {
+                                    kit: tip_kit.clone(),
+                                    text: text.clone(),
+                                })
+                                .into()
+                            })
+                            .h(px(24.0))
+                            .max_w(px(320.0))
+                            .px(px(8.0))
+                            .flex()
+                            .items_center()
+                            .rounded(px(12.0))
+                            .bg(kit.c("field"))
+                            .border_1()
+                            .border_color(kit.c("border"))
+                            .text_size(px(12.0))
+                            .font_family(blockstitch_gpui::label::mono_family())
+                            .child(div().truncate().child(value)),
+                    );
+                }
+                row
+            });
             let mut buttons = vec![];
             let small = |text: String, icon: &str| button(text).icon(icon).size(None, 28.0);
             if paused {
@@ -2925,15 +2983,12 @@ impl Shell {
                     window,
                     cx,
                 ));
-                buttons.push(
-                    self.header_button(
-                        "step",
-                        small(self.tr("EditorPage", "Step"), "step-forward")
-                            .enabled(!strands.is_empty()),
-                        window,
-                        cx,
-                    ),
-                );
+                buttons.push(self.header_button(
+                    "step",
+                    small(self.tr("EditorPage", "Step"), "step-forward").enabled(chips.is_some()),
+                    window,
+                    cx,
+                ));
             } else {
                 buttons.push(self.header_button(
                     "pause",
@@ -2953,52 +3008,6 @@ impl Shell {
             } else {
                 ("successBackground", "successBorder")
             };
-            let chips = strands.first().map(|strand| {
-                let mut values: Vec<String> = strand["variables"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|v| format!("{} = {}", plain(&v[0]), plain(&v[1])))
-                    .collect();
-                values.extend(strand["lists"].as_array().into_iter().flatten().map(|l| {
-                    let items: Vec<String> =
-                        l[1].as_array().into_iter().flatten().map(plain).collect();
-                    format!("{}: [{}]", plain(&l[0]), items.join(", "))
-                }));
-                let mut row = div()
-                    .h(px(24.0))
-                    .mt(px(6.0))
-                    .mb(px(2.0))
-                    .flex()
-                    .gap(px(6.0))
-                    .overflow_hidden();
-                if values.is_empty() {
-                    row = row.items_center().child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(kit.c("textDim"))
-                            .child(self.tr("EditorPage", "No variables")),
-                    );
-                }
-                for value in values {
-                    row = row.child(
-                        div()
-                            .h(px(24.0))
-                            .max_w(px(320.0))
-                            .px(px(8.0))
-                            .flex()
-                            .items_center()
-                            .rounded(px(12.0))
-                            .bg(kit.c("field"))
-                            .border_1()
-                            .border_color(kit.c("border"))
-                            .text_size(px(12.0))
-                            .font_family(blockstitch_gpui::label::mono_family())
-                            .child(div().truncate().child(value)),
-                    );
-                }
-                row
-            });
             out.push(
                 banner(background, border)
                     .h(px(debug_height(chips.is_some())))
@@ -3018,10 +3027,6 @@ impl Shell {
                                 if paused { "warning" } else { "running" },
                             ))
                             .child({
-                                let paused_at = strands
-                                    .first()
-                                    .and_then(|s| s["block_id"].as_str())
-                                    .map(str::to_owned);
                                 div()
                                     .id("debug-text")
                                     .flex_1()
@@ -3143,9 +3148,7 @@ impl Shell {
         let locale = self.locale().to_owned();
         let t = |s| translate(&locale, "ActivityPanel", s).to_owned();
         let macro_id = self.record["id"].as_str().unwrap_or_default().to_owned();
-        let empty = vec![];
-        let entries = self.state.as_ref().map_or(&empty, |s| &s.run_log);
-        let any_entries = !entries.is_empty();
+        let any_entries = self.state.as_ref().is_some_and(|s| !s.run_log.is_empty());
         let now = chrono::Utc::now().timestamp_millis();
         let summary = &self.activity_summary;
         let has_trace = activity::has_trace(&self.completed_trace, &macro_id);
@@ -3162,78 +3165,6 @@ impl Shell {
                 summary.recent_errors,
             )
         };
-        let count = if ui.all_macros {
-            entries.len()
-        } else {
-            summary.count
-        };
-        let mut offset = None;
-        let rows: Vec<AnyElement> = ui
-            .log_rows(entries, &macro_id)
-            .enumerate()
-            .map(|(i, entry)| {
-                let offset = *offset
-                    .get_or_insert_with(|| chrono::Local::now().offset().local_minus_utc() as i64);
-                let error = entry.level == Level::Error;
-                // ActivityPanel's `linked`: an error on a block of this macro.
-                let linked = (error && !entry.block_id.is_empty() && entry.macro_id == macro_id)
-                    .then(|| entry.block_id.clone());
-                div()
-                    .id(("activity-row", i))
-                    .w_full()
-                    .px(px(8.0))
-                    .py(px(3.0))
-                    .flex()
-                    .items_start()
-                    .gap(px(10.0))
-                    .rounded(px(4.0))
-                    .when(error, |d| d.bg(gpui::rgba(0xff484826)))
-                    .child(
-                        div()
-                            .font_family(blockstitch_gpui::label::mono_family())
-                            .text_size(px(11.0))
-                            .text_color(kit.c("textDim"))
-                            .child(activity::clock(entry.time_ms, offset)),
-                    )
-                    .when(ui.all_macros, |d| {
-                        d.child(
-                            div()
-                                .w(px(110.0))
-                                .flex_none()
-                                .truncate()
-                                .text_size(px(12.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(kit.c("textDim"))
-                                .child(entry.source.clone()),
-                        )
-                    })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(12.0))
-                            .text_color(kit.c(if error {
-                                "danger"
-                            } else if entry.event.is_some() {
-                                "textDim"
-                            } else {
-                                "text"
-                            }))
-                            .child(entry.message.clone()),
-                    )
-                    .when_some(linked, |d, id| {
-                        d.cursor(CursorStyle::PointingHand)
-                            .hover(|s| s.bg(gpui::rgba(0xff484840)))
-                            .child(frame::icon(&kit, "crosshair", 14.0, "danger"))
-                            .on_click(cx.listener(move |shell, _, _, cx| shell.reveal(&id, cx)))
-                    })
-                    .into_any_element()
-            })
-            .collect();
-        if count != self.activity_count {
-            self.activity_count = count;
-            self.activity_scroll.scroll_to_bottom();
-        }
         let small = |text: String, on: bool| {
             let mut b = button(text).primary(on).size(None, 22.0);
             b.font_size = Some(11.0);
@@ -3336,11 +3267,8 @@ impl Shell {
                 "textDim",
             ));
         let mut panel = div()
-            .h(px(if ui.expanded {
-                activity::PANEL
-            } else {
-                activity::STRIP
-            }))
+            .relative()
+            .h(px(self.activity_height(window)))
             .flex_none()
             .flex()
             .flex_col()
@@ -3415,34 +3343,10 @@ impl Shell {
                     list = list.child(column);
                 }
                 list
-            } else if rows.is_empty() {
-                div()
-                    .id("activity-list")
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(12.0))
-                    .text_color(kit.c("textDim"))
-                    .child(t(if ui.all_macros {
-                        "Nothing yet. Runs, triggers, log blocks and errors show up here."
-                    } else {
-                        "Nothing yet for this macro."
-                    }))
             } else {
-                div()
-                    .id("activity-list")
-                    .flex_1()
-                    .min_h_0()
-                    .p(px(4.0))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.activity_scroll)
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.0))
-                    .children(rows)
+                self.activity_log(&macro_id, window, cx)
             };
-            panel = panel.child(list);
+            panel = panel.child(list).child(self.activity_handle(window, cx));
         }
         panel.into_any_element()
     }

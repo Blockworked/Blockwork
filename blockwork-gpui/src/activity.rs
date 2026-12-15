@@ -6,6 +6,9 @@ use blockwork_client::i18n::{forms, translate};
 use blockwork_client::run_log::{Entry, Level, RunEvent};
 use serde_json::Value;
 
+mod panel;
+pub(crate) use panel::Panel;
+
 pub const STRIP: f32 = 30.0;
 pub const PANEL: f32 = 220.0;
 
@@ -16,6 +19,17 @@ pub struct Ui {
     pub all_macros: bool,
     /// The Run trace tab is shown.
     pub trace: bool,
+}
+
+/// Only the first paused strand supplies values. Count other waiters without copying them.
+pub fn waiting<'a>(strands: &'a Value, macro_id: &str) -> (Option<&'a Value>, usize) {
+    let mut matching = strands
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["macro_id"] == macro_id);
+    let first = matching.next();
+    (first, usize::from(first.is_some()) + matching.count())
 }
 
 /// Whether a completed trace (`{documentId, failures}`) is this macro's.
@@ -92,7 +106,6 @@ pub fn trace_label(record: &Value, id: &str, locale: &str) -> String {
 /// Compute once per daemon snapshot. Drag frames only need the clock and this strip.
 #[derive(Default)]
 pub struct Summary {
-    pub count: usize,
     pub latest: Option<Entry>,
     pub running_since: Option<i64>,
     pub recent_errors: usize,
@@ -103,7 +116,6 @@ pub fn summary(entries: &[Entry], macro_id: &str) -> Summary {
     let mut latest = None;
     for entry in entries.iter().filter(|e| e.macro_id == macro_id) {
         latest = Some(entry);
-        summary.count += 1;
         match entry.event {
             Some(RunEvent::Started) => summary.running_since = Some(entry.time_ms),
             Some(RunEvent::Ended) => summary.running_since = None,
@@ -124,7 +136,7 @@ impl Ui {
         self,
         entries: &'a [Entry],
         macro_id: &'a str,
-    ) -> impl Iterator<Item = &'a Entry> {
+    ) -> impl Iterator<Item = (usize, &'a Entry)> {
         let shown = if self.expanded && !self.trace {
             entries
         } else {
@@ -132,7 +144,8 @@ impl Ui {
         };
         shown
             .iter()
-            .filter(move |e| self.all_macros || e.macro_id == macro_id)
+            .enumerate()
+            .filter(move |(_, e)| self.all_macros || e.macro_id == macro_id)
     }
 }
 
@@ -244,6 +257,20 @@ mod tests {
     }
 
     #[test]
+    fn debugger_borrows_the_first_waiter_of_the_current_macro_only() {
+        let paused = serde_json::json!([
+            {"macro_id": "other", "block_id": "wrong"},
+            {"macro_id": "m", "block_id": "first", "variables": [["lives", 3]]},
+            {"macro_id": "m", "block_id": "second"}
+        ]);
+        let (first, count) = waiting(&paused, "m");
+        assert_eq!(count, 2);
+        assert!(std::ptr::eq(first.unwrap(), &paused[1]));
+        assert_eq!(waiting(&paused, "missing"), (None, 0));
+        assert_eq!(waiting(&Value::Null, "m"), (None, 0));
+    }
+
+    #[test]
     fn strip_follows_the_latest_run() {
         let mut log = vec![
             entry(1, 0, Level::Info, Some(RunEvent::Started), "Started"),
@@ -284,7 +311,7 @@ mod tests {
         entries[298].event = Some(RunEvent::Fired);
         entries[299].level = Level::Error;
         let summary = summary(&entries, "m");
-        assert_eq!(summary.count, 299);
+        assert_eq!(summary.latest.as_ref().unwrap().seq, 299);
         assert_eq!(summary.recent_errors, 1);
         assert_eq!(status_text("", &summary, 1_000), "Running - 0:01");
         let mut ui = Ui::default();
