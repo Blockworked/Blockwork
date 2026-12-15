@@ -24,6 +24,11 @@ edge to restore its default width. Hover over a clipped block to see it
 immediately over the canvas. Its + and × buttons work across the edge.
 The rest of the preview leaves the canvas clickable.
 
+Choose **Edit paths** on a touch sequence to preview the gesture and edit
+its frames. Set the time and each finger's position in pixels or percentages.
+Each frame lists the fingers still touching the screen. Remove a finger to
+release it. The final frame releases every finger.
+
 Click a block's error marker to open Activity at the matching failure.
 Click the log entry to jump back to the block. Drag the panel's top edge
 to resize it, or double-click the edge to restore the default height.
