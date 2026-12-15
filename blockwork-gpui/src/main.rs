@@ -34,6 +34,7 @@ mod prompt;
 mod prompt_box;
 mod prompt_form;
 mod recording_overlay;
+mod recording_review;
 mod schedule;
 mod screen_overlay;
 mod screen_picker;
@@ -464,7 +465,8 @@ impl Shell {
                 }
             }
             Event::Reply(reply) => {
-                if self.page_reply(&reply, cx)
+                if self.recording_reply(&reply.key, reply.error.as_deref(), cx)
+                    || self.page_reply(&reply, cx)
                     || self.trainer_reply(&reply.key, reply.data.clone(), reply.error.clone(), cx)
                     || self.overlay_reply(&reply, cx)
                 {
@@ -535,7 +537,13 @@ impl Shell {
 
     fn apply_state(&mut self, state: StateDto, window: &mut Window, cx: &mut Context<Self>) {
         let dark = dark_appearance(&state.color_scheme, window);
+        let mut restore_review = None;
         if dark != self.dark {
+            if let Some(dialogs::Kind::RecordingReview(review)) =
+                self.dialog.as_ref().map(|d| &d.kind)
+            {
+                restore_review = Some(review.clone());
+            }
             self.rebuild_shell_kit(dark, cx);
         }
         let state_json = serde_json::to_value(&state).unwrap_or_default();
@@ -796,6 +804,13 @@ impl Shell {
         }
         self.apply_strand_mark(cx);
         self.sync_import_review(window, cx);
+        if let Some(review) = restore_review
+            && self.dialog.is_none()
+            && self.state_json["recording_review"].is_object()
+        {
+            self.open_dialog(dialogs::Kind::RecordingReview(review), window, cx);
+        }
+        self.sync_recording_review(window, cx);
         if rebuilt && let Some(action) = self.startup_action.take() {
             self.startup(&action, window, cx);
         }
@@ -1715,6 +1730,9 @@ impl Shell {
             return;
         };
         let kind = open.kind.clone();
+        if let dialogs::Kind::RecordingReview(review) = kind {
+            return self.finish_recording_review(&review, index, cx);
+        }
         if let dialogs::Kind::Block(_) = kind {
             return self.finish_block_dialog(index, cx);
         }
@@ -1762,6 +1780,9 @@ impl Shell {
                 self.text_menu(field, point(px(x as f32), px(y as f32)), window, cx);
             }
             return;
+        }
+        if let Some(control) = key.strip_prefix("review:") {
+            return self.recording_control(control, event, cx);
         }
         if let Some(control) = key.strip_prefix("files:") {
             return self.files_control(control, event, cx);
@@ -2047,6 +2068,9 @@ impl Shell {
             | dialogs::Kind::Diagnostics { .. }
             | dialogs::Kind::KwinPlugin { .. } => {
                 self.settings_dialog_body(kind, width, window, cx)
+            }
+            dialogs::Kind::RecordingReview(review) => {
+                self.recording_review_body(body, review, window, cx)
             }
             dialogs::Kind::RecordingSettings => {
                 let state = self.state_json.clone();
@@ -3844,6 +3868,10 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A stopped recording can arrive while another modal is still open.
+        if self.dialog.is_none() {
+            self.sync_recording_review(window, cx);
+        }
         self.sync_dialog(window, cx);
         self.sync_trainer(window, cx);
         self.sync_overlays(window, cx);

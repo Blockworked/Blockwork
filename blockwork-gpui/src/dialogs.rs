@@ -21,6 +21,7 @@ pub enum Kind {
     },
     Template,
     RecordingSettings,
+    RecordingReview(crate::recording_review::Review),
     /// An import waiting for review (`import_review` in the state).
     ImportReview {
         /// Settings the user unticked or ticked, by key.
@@ -158,6 +159,15 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
                 vec![(app("Cancel"), false)],
             )
         }
+        Kind::RecordingReview(_) => (
+            tr(locale, "RecordingReviewDialog", "Review recording"),
+            544.0,
+            (wh - 164.0).clamp(0., 480.),
+            vec![
+                (tr(locale, "RecordingReviewDialog", "Insert blocks"), true),
+                (tr(locale, "RecordingReviewDialog", "Discard"), false),
+            ],
+        ),
         Kind::RecordingSettings => (
             tr(locale, "RecordingSettingsDialog", "Recording settings"),
             444.0,
@@ -228,7 +238,7 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
     };
     Dialog {
         title,
-        show_close: true,
+        show_close: !matches!(kind, Kind::RecordingReview(_)),
         width: width(preferred, ww),
         content_height,
         buttons,
@@ -331,6 +341,7 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
         Kind::Template
         | Kind::Secret { .. }
         | Kind::RecordingSettings
+        | Kind::RecordingReview(_)
         | Kind::MacroSettings { .. }
         | Kind::Bundle { .. }
         | Kind::Message { .. }
@@ -359,6 +370,8 @@ pub fn danger_buttons(kind: &Kind) -> Vec<usize> {
 /// outside does nothing (`closePolicy: busy ? NoAutoClose : CloseOnEscape`).
 pub fn busy(kind: &Kind) -> bool {
     match kind {
+        // Only an explicit insert or discard can resolve a staged recording.
+        Kind::RecordingReview(_) => true,
         Kind::KwinPlugin { busy, .. } => *busy,
         _ => false,
     }
@@ -369,6 +382,7 @@ pub fn busy(kind: &Kind) -> bool {
 pub fn button_enabled(kind: &Kind, index: usize, text: &str) -> bool {
     match kind {
         Kind::NewMacro => index != 0 || !text.trim().is_empty(),
+        Kind::RecordingReview(review) => review.enabled(index),
         Kind::Bundle { selected, .. } => index != 0 || !selected.is_empty(),
         _ => !busy(kind),
     }
@@ -388,7 +402,8 @@ pub fn focus_field(kind: &Kind) -> Option<(&'static str, bool)> {
 
 /// Whether footer button `index` closes the dialog. A new macro needs a title.
 pub fn closes(kind: &Kind, index: usize, text: &str) -> bool {
-    !(index == 0 && *kind == Kind::NewMacro && text.trim().is_empty())
+    !matches!(kind, Kind::RecordingReview(_))
+        && !(index == 0 && *kind == Kind::NewMacro && text.trim().is_empty())
 }
 
 /// What a footer button or the close button sends besides `accept`: an
