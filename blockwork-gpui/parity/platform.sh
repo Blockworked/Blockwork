@@ -11,6 +11,7 @@
 #   PLATFORM_SIZE     each output's mode in device pixels (default 1600x1100)
 #   PLATFORM_LAYOUT   xkb layout, e.g. de or fr (default us)
 #   PLATFORM_OPEN     BLOCKWORK_GPUI_OPEN for the shell
+#   PLATFORM_PROMPT   open a prompt JSON file instead of the editor
 #   PLATFORM_STEPS    fake-input steps (screen pixels) before the second shot
 #   PLATFORM_A11Y=1   write <name>-a11y.txt with the app's accessibility tree
 #   PLATFORM_A11Y_PRESS  control names to activate through AT-SPI (quoted)
@@ -37,9 +38,14 @@ case "${PLATFORM_APP:-gpui}" in
     *) app="$PLATFORM_APP" ;;
 esac
 daemon="$(dirname "$app")/blockwork-daemon"
+launch="\"$app\" > \"$out/$name-app.log\" 2>&1"
+if [[ -n ${PLATFORM_PROMPT:-} ]]; then
+    python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' "$PLATFORM_PROMPT" > "$out/$name-request.json"
+    launch="\"$app\" --prompt < \"$out/$name-request.json\" > \"$out/$name-replies.jsonl\" 2> \"$out/$name-app.log\""
+fi
 fake="${PARITY_FAKE:-$here/fake-input/target/debug/fake-input}"
 [[ -x $app ]] || { echo "missing $app: build it first" >&2; exit 1; }
-[[ -x $daemon ]] || { echo "missing $daemon: copy the debug daemon next to the app" >&2; exit 1; }
+[[ -n ${PLATFORM_PROMPT:-} || -x $daemon ]] || { echo "missing $daemon: copy the debug daemon next to the app" >&2; exit 1; }
 if [[ -n ${PLATFORM_STEPS:-} && ! -x $fake ]]; then
     echo "missing $fake: cargo build in parity/fake-input" >&2
     exit 1
@@ -88,7 +94,7 @@ $([[ -n $a11y ]] && printf '%s\n' \
     "/usr/lib/at-spi-bus-launcher --launch-immediately > /dev/null 2>&1 &" \
     "sleep 1; /usr/lib/at-spi2-registryd > /dev/null 2>&1 &" \
     "sleep 1; busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true || true")
-BLOCKWORK_GPUI_OPEN='${PLATFORM_OPEN:-}' "$app" > "$out/$name-app.log" 2>&1 &
+BLOCKWORK_GPUI_OPEN='${PLATFORM_OPEN:-}' $launch &
 app=\$!
 sleep $settle
 spectacle --background --nonotify --fullscreen --output "$out/$name-before.png" > /dev/null 2>&1 || true
@@ -96,7 +102,7 @@ $a11y
 $steps
 kill \$app 2>/dev/null || true
 wait \$app 2>/dev/null || true
-"$here/stop_own.sh" "$state/r" "$daemon"
+[[ -n '${PLATFORM_PROMPT:+yes}' ]] || "$here/stop_own.sh" "$state/r" "$daemon"
 SESSION
 chmod 700 "$state/session"
 (
@@ -106,7 +112,7 @@ chmod 700 "$state/session"
     export XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6 XDG_SESSION_TYPE=wayland
     export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
     export QT_QPA_PLATFORM=wayland LANG=en_US.UTF-8
-    unset DISPLAY WAYLAND_DISPLAY AT_SPI_BUS_ADDRESS FLATPAK_ID
+        unset DISPLAY WAYLAND_DISPLAY AT_SPI_BUS_ADDRESS FLATPAK_ID BLOCKWORK_PROMPT_SCRIPT
     bash "$here/private-input.sh" dbus-run-session -- kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
         --no-kactivities --socket "bwg-$name-$$" --width "${size%x*}" --height "${size#*x}" \
         --output-count "$outputs" --exit-with-session "$state/session" \

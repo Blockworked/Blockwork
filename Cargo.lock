@@ -1120,6 +1120,7 @@ dependencies = [
 name = "blockwork-gpui"
 version = "0.6.5"
 dependencies = [
+ "accesskit",
  "anyhow",
  "async-channel",
  "blockstitch-core 0.1.0 (git+https://github.com/Blockworked/blockstitch?rev=e28090adfd56f188c4b1bc3665684db6aa6329e6)",

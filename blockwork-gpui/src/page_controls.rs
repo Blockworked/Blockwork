@@ -82,6 +82,17 @@ impl Controls {
         }
     }
 
+    pub fn label(&self, key: &str, name: &str, cx: &mut App) {
+        if let Some(entry) = self.entries.get(key) {
+            let name = (!name.is_empty()).then_some(name);
+            if entry.control.read(cx).accessible_name.as_deref() != name {
+                entry.control.update(cx, |c, cx| {
+                    c.set_accessible_name(name.map(str::to_owned), cx)
+                });
+            }
+        }
+    }
+
     pub fn begin(&mut self) {
         self.used.clear();
     }

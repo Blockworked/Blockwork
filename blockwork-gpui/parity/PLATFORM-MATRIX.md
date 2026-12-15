@@ -17,7 +17,29 @@ backend inside KWin.
 | Macro form and message | `prompts_daemon.sh` drove actual Qt and GPUI prompts from the same macro. Both replied with the same values and closed cleanly. The second prompt displayed `Ann Lee\|true\|HTML\|72`. | The same macro showed the form and summary on the GPUI X11 backend and both prompts sent final replies. |
 | Tooltip | The target button received the click under the centered tooltip. The tooltip expired and exited successfully. | The original X11 tooltip intercepted the click. With the empty X11 input shape, the target received clicks through the tooltip and beside it. |
 | Keyboard and scale | At 125%, German physical keys appended `zü` to `report`. At 150%, French circumflex, E and É keys returned `reportêé` in both GPUI and Qt. IME preedit still needs coverage. | Non-US layout and mixed DPI pending. |
-| Accessibility | AT-SPI exposed canvas slots and headings. It opened Settings, selected `Games` from a choice prompt and selected `Paste as plain text` from a menu prompt. Screen-reader speech, slider actions and canvas move announcements still need an end-to-end check. | AT-SPI exposed shell controls and activated Record. Screen-reader speech remains pending. |
+| Accessibility | AT-SPI exposed canvas slots and headings. It opened Settings, selected `Games` from a choice prompt and selected `Paste as plain text` from a menu prompt. The slider retest below covers numeric value changes. Screen-reader speech and canvas move announcements still need an end-to-end check. | AT-SPI exposed shell controls and activated Record. Screen-reader speech remains pending. |
+
+### Macro form slider retest
+
+In a private KDE Wayland session, AT-SPI reported the Name field, Format
+combo box and Detail slider. Setting Detail from 40 to 72 updated both
+the accessibility tree and the live prompt reply. Tab reached the slider,
+Right increased it to 73, and Tab followed by Shift+Tab returned to the
+slider. Left, End and Home sent 72, 100 and 0. The Qt and GPUI daemon
+prompt replay also produced matching mouse-driven replies.
+
+Run from the Blockwork root with the GPUI app and fake-input built.
+Check `slider-a11y.txt` for 40 and 72 and `slider-replies.jsonl` for the
+five changes. Set `PARITY_FAKE` if the driver is outside its default folder.
+
+```sh
+PLATFORM_PROMPT=blockwork-gpui/parity/prompts/form.json \
+PLATFORM_A11Y=1 PLATFORM_A11Y_PRESS="'set-value:Detail=72'" \
+PLATFORM_STEPS='key 15 wait 200 key 15 wait 200 key 15 wait 200 key 15 wait 200 key 106 wait 300 key 15 wait 250 press 42 key 15 release 42 wait 250 key 105 wait 300 key 107 wait 200 key 102 wait 300' \
+    blockwork-gpui/parity/platform.sh "$(mktemp -d)" slider
+```
+
+### Other retests
 
 The keyboard retest used the same `cdc993b` GPUI binary with both drivers.
 With the French layout and the `text` prompt, send `key 26 key 18 key 3 key 28`

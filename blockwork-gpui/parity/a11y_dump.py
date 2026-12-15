@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prints an app's AT-SPI tree: role, name, states and value, one node a line.
 Usage: a11y_dump.py <application name or substring> [control to activate...]
-Each named control is activated through AT-SPI, then the tree is printed again."""
+Each named control is activated through AT-SPI, then the tree is printed again.
+Use 'set-value:Detail=72' to set a slider and check its reported value."""
 import sys
 import time
 
@@ -45,20 +46,33 @@ def walk(node, depth=0, limit=12):
             walk(child, depth + 1, limit)
 
 
-def find(node, name, depth=0):
-    if node.get_name() == name and node.get_action_iface():
+def find(node, name, depth=0, numeric=False):
+    if node.get_name() == name and (node.get_value_iface() if numeric else node.get_action_iface()):
         return node
     if depth > 12:
         return None
     for i in range(node.get_child_count()):
         child = node.get_child_at_index(i)
-        hit = child and find(child, name, depth + 1)
+        hit = child and find(child, name, depth + 1, numeric)
         if hit:
             return hit
     return None
 
 
 def press(app, name):
+    if name.startswith("set-value:"):
+        label, target = name.removeprefix("set-value:").rsplit("=", 1)
+        node = find(app, label, numeric=True)
+        if node is None:
+            sys.exit(f"no numeric control named {label!r}")
+        value = node.get_value_iface()
+        print(f"-- setting {label!r} to {target}")
+        Atspi.Value.set_current_value(value, float(target))
+        for _ in range(30):
+            time.sleep(0.1)
+            if Atspi.Value.get_current_value(value) == float(target):
+                return
+        sys.exit(f"{label!r} did not report {target}")
     node = find(app, name)
     if node is None:
         sys.exit(f"no actionable control named {name!r}")

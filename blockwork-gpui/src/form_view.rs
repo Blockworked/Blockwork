@@ -6,14 +6,15 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use accesskit::ActionData;
 use blockstitch_gpui::controls::{Bare, ControlEvent, Kit, StitchControl};
 use blockstitch_gpui::progress::{Look, StitchProgress};
 use blockstitch_view::controls::{Button, Check, Combo, Control, Field};
 use blockstitch_view::measure::TextMeasure;
 use gpui::{
-    AnyElement, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Image, ImageFormat,
-    MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, PathPromptOptions, ScrollHandle,
-    Stateful, Window, canvas, div, img, point, prelude::*, px,
+    AccessibleAction, AnyElement, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Image,
+    ImageFormat, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, PathPromptOptions,
+    ScrollHandle, Stateful, Window, canvas, div, img, point, prelude::*, px,
 };
 use serde_json::{Value, json};
 
@@ -156,6 +157,62 @@ fn key(path: &[usize]) -> String {
 
 fn parse_key(key: &str) -> Vec<usize> {
     key.split('.').filter_map(|p| p.parse().ok()).collect()
+}
+
+#[derive(Clone, Copy)]
+enum SliderEdit {
+    Step(f64),
+    Set(f64),
+}
+
+impl SliderEdit {
+    fn key(key: &str) -> Option<Self> {
+        match key {
+            "left" | "down" => Some(Self::Step(-1.0)),
+            "right" | "up" => Some(Self::Step(1.0)),
+            "home" => Some(Self::Set(0.0)),
+            "end" => Some(Self::Set(100.0)),
+            _ => None,
+        }
+    }
+
+    fn action(action: AccessibleAction, data: Option<&ActionData>) -> Option<Self> {
+        match (action, data) {
+            (AccessibleAction::Increment, _) => Some(Self::Step(1.0)),
+            (AccessibleAction::Decrement, _) => Some(Self::Step(-1.0)),
+            (AccessibleAction::SetValue, Some(ActionData::NumericValue(value)))
+                if value.is_finite() =>
+            {
+                Some(Self::Set(*value))
+            }
+            _ => None,
+        }
+    }
+
+    fn apply(self, form: &mut Form, path: &[usize]) -> Option<String> {
+        // A live patch can disable a parent between drawing and receiving input.
+        let (first, rest) = path.split_first()?;
+        let mut node = form.request.controls.get(*first)?;
+        for &index in rest {
+            if !form.enabled(node) || !form.visible(node) {
+                return None;
+            }
+            node = node.children.get(index)?;
+        }
+        if node.kind != "slider" || !form.enabled(node) || !form.visible(node) {
+            return None;
+        }
+        let next = match self {
+            Self::Step(delta) => slider_value(&form.value(node)) + delta,
+            Self::Set(value) => value,
+        };
+        form.set_value(&node.clone(), model::number(next.round().clamp(0.0, 100.0)))
+    }
+}
+
+fn slider_value(value: &Value) -> f64 {
+    let v = model::value_number(value);
+    if v.is_nan() { 0.0 } else { v.clamp(0.0, 100.0) }
 }
 
 impl FormView {
@@ -607,16 +664,12 @@ impl FormView {
         let Some((left, width)) = self.slider_bounds.borrow().get(k).copied() else {
             return;
         };
-        let Some(node) = self.node(&parse_key(k)) else {
-            return;
-        };
         let travel = (width - 12.0 - 28.0).max(1.0);
         let at = ((x - left - 6.0 - 14.0) / travel).clamp(0.0, 1.0);
-        self.set(&node, model::number((at * 100.0).round()), cx);
+        let line = SliderEdit::Set(at * 100.0).apply(&mut self.form, &parse_key(k));
+        self.emit(line, cx);
     }
 
-    /// Qt Quick Basic's Slider: a 6 px groove and a 28 px round handle.
-    #[allow(clippy::too_many_arguments)]
     /// The progress part's StitchProgress at `value` (0 to 1), named by its caption.
     fn bar(
         &mut self,
@@ -644,9 +697,12 @@ impl FormView {
         bar
     }
 
+    /// Qt Quick Basic's Slider: a 6 px groove and a 28 px round handle.
+    #[allow(clippy::too_many_arguments)]
     fn slider(
         &mut self,
         k: &str,
+        caption: &str,
         w: f64,
         h: f64,
         value: f64,
@@ -663,6 +719,14 @@ impl FormView {
         // Qt's fallback `midlight`, the same in both themes.
         let groove = gpui::rgb(0x2c2c2c);
         div()
+            .id(gpui::SharedString::from(format!("form-slider-{k}")))
+            .role(gpui::Role::Slider)
+            .aria_label(caption.to_owned())
+            .aria_orientation(gpui::Orientation::Horizontal)
+            .aria_numeric_value(value)
+            .aria_min_numeric_value(0.0)
+            .aria_max_numeric_value(100.0)
+            .aria_numeric_value_step(1.0)
             .relative()
             .w(px(w as f32))
             .h(px(h as f32))
@@ -707,6 +771,36 @@ impl FormView {
                     .bg(kit.c(if pressed { "panelRaised" } else { "panel" })),
             )
             .when(enabled, |d| {
+                let path = parse_key(k);
+                let mut d = d
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|s| s.rounded(px(6.0)).border_1().border_color(kit.c("accent")))
+                    .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+                        if !event.keystroke.modifiers.modified()
+                            && let Some(edit) = SliderEdit::key(&event.keystroke.key)
+                        {
+                            let line = edit.apply(&mut this.form, &path);
+                            this.emit(line, cx);
+                            cx.stop_propagation();
+                        }
+                    }));
+                for action in [
+                    AccessibleAction::Increment,
+                    AccessibleAction::Decrement,
+                    AccessibleAction::SetValue,
+                ] {
+                    let view = cx.entity().downgrade();
+                    let path = parse_key(k);
+                    d = d.on_a11y_action(action, move |data, _, cx| {
+                        if let Some(edit) = SliderEdit::action(action, data) {
+                            let _ = view.update(cx, |this, cx| {
+                                let line = edit.apply(&mut this.form, &path);
+                                this.emit(line, cx);
+                            });
+                        }
+                    });
+                }
                 let k = k.to_owned();
                 d.on_mouse_down(
                     MouseButton::Left,
@@ -1002,11 +1096,7 @@ impl FormView {
                     cx,
                 )
             }
-            "slider" => {
-                let v = model::value_number(&value);
-                let v = if v.is_nan() { 0.0 } else { v.clamp(0.0, 100.0) };
-                self.slider(&k, w, ch, v, enabled, cx)
-            }
+            "slider" => self.slider(&k, &caption, w, ch, slider_value(&value), enabled, cx),
             "progress" => {
                 let v = model::value_number(&value);
                 let v = if v.is_nan() { 0.0 } else { v.clamp(0.0, 100.0) };
@@ -1089,6 +1179,17 @@ impl FormView {
             },
             _ => div().into_any_element(),
         };
+        match node.kind.as_str() {
+            "choice" | "text" | "file" | "folder" => self.controls.label(&k, &caption, cx),
+            "multiline" => {
+                if let Some((area, _)) = self.areas.get(&k) {
+                    area.update(cx, |control, cx| {
+                        control.set_accessible_name(Some(caption.clone()), cx)
+                    });
+                }
+            }
+            _ => {}
+        }
         let mut el = div().relative().size_full();
         if head > 0.0 {
             el = el.child(at(
@@ -1569,4 +1670,69 @@ fn chart(kit: &Kit, numbers: &[f64], h: f64) -> AnyElement {
         );
     }
     el.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slider_form() -> Form {
+        Form::new(model::Request::parse(
+            r#"{
+            "kind":"window", "live":true,
+            "controls":[{"id":"parent","kind":"group","children":[
+                {"id":"slider","kind":"slider","name":"level","value":40}
+            ]}]
+        }"#,
+        ))
+    }
+
+    #[test]
+    fn slider_actions_and_keys_read_the_latest_value_and_report_whole_steps() {
+        let mut form = slider_form();
+        let path = [0, 0];
+        let set = |n| {
+            SliderEdit::action(
+                AccessibleAction::SetValue,
+                Some(&ActionData::NumericValue(n)),
+            )
+        };
+        assert!(set(f64::NAN).is_none());
+        assert!(SliderEdit::action(AccessibleAction::SetValue, None).is_none());
+        assert!(SliderEdit::key("tab").is_none());
+        for (i, (edit, expected)) in [
+            (set(71.8), 72),
+            (SliderEdit::key("right"), 73),
+            (SliderEdit::action(AccessibleAction::Decrement, None), 72),
+            (SliderEdit::key("home"), 0),
+            (SliderEdit::action(AccessibleAction::Increment, None), 1),
+            (SliderEdit::key("end"), 100),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let line = edit.unwrap().apply(&mut form, &path).unwrap();
+            let reply: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(
+                reply,
+                json!({"answer":"change","text":(i + 1).to_string(),"values":{"level":expected}})
+            );
+        }
+        assert_eq!(set(500.0).unwrap().apply(&mut form, &path), None);
+        assert_eq!(SliderEdit::key("up").unwrap().apply(&mut form, &path), None);
+    }
+
+    #[test]
+    fn a_slider_cannot_change_after_a_patch_hides_or_disables_its_branch() {
+        let mut form = slider_form();
+        let change = SliderEdit::key("left").unwrap();
+        form.apply(&[json!({"controls":{"parent":{"enabled":false}}})]);
+        assert_eq!(change.apply(&mut form, &[0, 0]), None);
+        form.apply(&[json!({"controls":{"parent":{"enabled":true},"slider":{"visible":false}}})]);
+        assert_eq!(change.apply(&mut form, &[0, 0]), None);
+        assert_eq!(change.apply(&mut form, &[0]), None);
+        assert_eq!(change.apply(&mut form, &[0, 1]), None);
+        form.apply(&[json!({"controls":{"slider":{"visible":true}}})]);
+        assert!(change.apply(&mut form, &[0, 0]).is_some());
+    }
 }

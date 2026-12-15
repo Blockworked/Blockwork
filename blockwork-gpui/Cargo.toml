@@ -7,6 +7,7 @@ rust-version = "1.100"
 publish = false
 
 [dependencies]
+accesskit = "0.24.1"
 blockwork-client = { path = "../blockwork-client" }
 # blockstitch's gpui branch, pinned apart from the Qt app's blockstitch rev.
 # Move all three (and the root accesskit patch) together.

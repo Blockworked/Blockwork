@@ -623,7 +623,16 @@ impl PromptView {
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let kind = self.request.kind().to_owned();
         let count = self.request.options.len();
+        let modifiers = event.keystroke.modifiers;
         match event.keystroke.key.as_str() {
+            "tab" if !modifiers.control && !modifiers.alt && !modifiers.platform => {
+                if modifiers.shift {
+                    window.focus_prev(cx);
+                } else {
+                    window.focus_next(cx);
+                }
+                cx.stop_propagation();
+            }
             "escape" => self.close(cx),
             "enter" if kind != "window" => self.accept(window, cx),
             "up" if matches!(kind.as_str(), "choice" | "menu") => {
