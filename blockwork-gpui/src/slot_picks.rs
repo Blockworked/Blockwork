@@ -55,6 +55,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if request.action == "touchPathsValue"
+            && let Some(at) = &request.instruction
+        {
+            return self.open_touch_paths(at, window, cx);
+        }
         if let Some(pick) = screen_request(request) {
             return self.queue_pick(pick, cx);
         }

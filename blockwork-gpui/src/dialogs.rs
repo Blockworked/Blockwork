@@ -22,6 +22,7 @@ pub enum Kind {
     Template,
     RecordingSettings,
     ImageFile(crate::image_file::Picker),
+    TouchPaths(std::rc::Rc<crate::touch_paths::Editor>),
     RecordingReview(crate::recording_review::Review),
     /// An import waiting for review (`import_review` in the state).
     ImportReview {
@@ -168,6 +169,12 @@ pub fn spec(kind: &Kind, locale: &str, state: &Value, window: (f64, f64)) -> Dia
                 (tr(locale, "RecordingReviewDialog", "Insert blocks"), true),
                 (tr(locale, "RecordingReviewDialog", "Discard"), false),
             ],
+        ),
+        Kind::TouchPaths(_) => (
+            tr(locale, "TouchPathsDialog", "Touch paths"),
+            800.,
+            (wh - 164.).clamp(0., 518.),
+            ok_cancel(tr(locale, "TouchPathsDialog", "Apply")),
         ),
         Kind::ImageFile(_) => (
             tr(locale, "EditorPage", "Use an image file"),
@@ -348,6 +355,7 @@ pub fn accept(kind: &Kind, index: usize, text: &str) -> Option<(&'static str, Va
         Kind::Template
         | Kind::Secret { .. }
         | Kind::RecordingSettings
+        | Kind::TouchPaths(_)
         | Kind::ImageFile(_)
         | Kind::RecordingReview(_)
         | Kind::MacroSettings { .. }
@@ -380,6 +388,7 @@ pub fn busy(kind: &Kind) -> bool {
     match kind {
         // Only an explicit insert or discard can resolve a staged recording.
         Kind::RecordingReview(_) => true,
+        Kind::TouchPaths(paths) => paths.busy(),
         Kind::ImageFile(picker) => picker.busy(),
         Kind::KwinPlugin { busy, .. } => *busy,
         _ => false,
@@ -392,6 +401,7 @@ pub fn button_enabled(kind: &Kind, index: usize, text: &str) -> bool {
     match kind {
         Kind::NewMacro => index != 0 || !text.trim().is_empty(),
         Kind::RecordingReview(review) => review.enabled(index),
+        Kind::TouchPaths(paths) => !paths.busy() && (index != 0 || paths.valid()),
         Kind::ImageFile(picker) => !picker.busy() && (index != 0 || !text.trim().is_empty()),
         Kind::Bundle { selected, .. } => index != 0 || !selected.is_empty(),
         _ => !busy(kind),
@@ -413,7 +423,7 @@ pub fn focus_field(kind: &Kind) -> Option<(&'static str, bool)> {
 /// Whether footer button `index` closes the dialog. A new macro needs a title.
 pub fn closes(kind: &Kind, index: usize, text: &str) -> bool {
     !matches!(kind, Kind::RecordingReview(_))
-        && !(matches!(kind, Kind::ImageFile(_)) && (busy(kind) || index == 0))
+        && !(matches!(kind, Kind::ImageFile(_) | Kind::TouchPaths(_)) && (busy(kind) || index == 0))
         && !(index == 0 && *kind == Kind::NewMacro && text.trim().is_empty())
 }
 

@@ -727,6 +727,9 @@ impl Shell {
                 if let CanvasEvent::PickRequested(request) = event {
                     shell.pick_slot(request, window, cx);
                 } else if let CanvasEvent::PieceActionRequested { action, at } = event {
+                    if action == "touchPaths" {
+                        return shell.open_touch_paths(at, window, cx);
+                    }
                     if action == "loadImage" {
                         return shell.open_image_file(at, window, cx);
                     }

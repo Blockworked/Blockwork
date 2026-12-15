@@ -42,6 +42,7 @@ mod screen_picker;
 mod settings;
 mod slot_picks;
 mod time_picker;
+mod touch_paths;
 mod trainer;
 mod trainer_dialogs;
 mod trainer_page;
@@ -469,7 +470,8 @@ impl Shell {
                 }
             }
             Event::Reply(reply) => {
-                if self.image_reply(&reply, cx)
+                if self.touch_reply(&reply, cx)
+                    || self.image_reply(&reply, cx)
                     || self.recording_reply(&reply.key, reply.error.as_deref(), cx)
                     || self.page_reply(&reply, cx)
                     || self.trainer_reply(&reply.key, reply.data.clone(), reply.error.clone(), cx)
@@ -1751,6 +1753,9 @@ impl Shell {
         if let dialogs::Kind::RecordingReview(review) = kind {
             return self.finish_recording_review(&review, index, cx);
         }
+        if matches!(kind, dialogs::Kind::TouchPaths(_)) && index == 0 {
+            return self.apply_touch(cx);
+        }
         if let dialogs::Kind::ImageFile(_) = kind
             && index == 0
         {
@@ -1810,6 +1815,9 @@ impl Shell {
             .is_some_and(|open| matches!(open.kind, dialogs::Kind::ImageFile(_)))
         {
             return self.image_control(key, event, cx);
+        }
+        if let Some(control) = key.strip_prefix("touch:") {
+            return self.touch_control(control, event, cx);
         }
         if let Some(control) = key.strip_prefix("review:") {
             return self.recording_control(control, event, cx);
@@ -2102,6 +2110,7 @@ impl Shell {
             dialogs::Kind::RecordingReview(review) => {
                 self.recording_review_body(body, review, window, cx)
             }
+            dialogs::Kind::TouchPaths(paths) => self.touch_body(body, paths, width, window, cx),
             dialogs::Kind::ImageFile(picker) => self.image_body(body, picker, width, window, cx),
             dialogs::Kind::RecordingSettings => {
                 let state = self.state_json.clone();
