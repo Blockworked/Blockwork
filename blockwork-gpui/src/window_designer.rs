@@ -288,7 +288,9 @@ pub fn component_name(locale: &str, block: &Value) -> String {
 
 /// Every component under `body`, depth first, skipping collapsed bodies.
 pub fn outline(body: &Value, path: &[usize], collapsed: &HashSet<String>) -> Vec<Row> {
-    let items = body.as_array().cloned().unwrap_or_default();
+    let Some(items) = body.as_array() else {
+        return Vec::new();
+    };
     let mut out = vec![];
     for (i, block) in items.iter().enumerate() {
         let mut next = path.to_vec();
@@ -356,17 +358,20 @@ pub fn destinations(
 pub struct Designer {
     pub strand: String,
     pub path: Vec<Step>,
-    pub block_id: String,
     pub original: Value,
     pub draft: Value,
     pub macro_id: String,
     pub selected: String,
+    // The active field may disappear with the inspector before blur fires.
+    pending_field: Option<(String, String)>,
     pub error: String,
     pub saving: bool,
     pub collapsed: HashSet<String>,
     /// The component picker, when open: true picks a destination.
     pub picker: Option<bool>,
     pub search: String,
+    choice: usize,
+    choice_scroll: gpui::ScrollHandle,
     /// The picker's search takes the keyboard on its next render.
     pub focus_search: bool,
     /// BlockIconPopup, when open: the selection's icon and the search.
@@ -397,13 +402,76 @@ impl Designer {
         outline(&self.draft["body"], &[], &HashSet::new())
     }
 
-    pub fn selected_row(&self) -> Option<Row> {
-        if self.selected.is_empty() {
+    // Looking up the active component should not clone the entire outline.
+    fn component(&self, id: &str) -> Option<Row> {
+        fn find(body: &Value, id: &str, path: &mut Vec<usize>) -> Option<Row> {
+            let items = body.as_array()?;
+            for (i, block) in items.iter().enumerate() {
+                path.push(i);
+                if block["id"] == id {
+                    return Some(Row {
+                        block: block.clone(),
+                        path: path.clone(),
+                        siblings: items.len(),
+                    });
+                }
+                if is_container(block)
+                    && let Some(row) = find(&block["body"], id, path)
+                {
+                    return Some(row);
+                }
+                path.pop();
+            }
+            None
+        }
+        if id.is_empty() {
             return None;
         }
-        self.rows()
-            .into_iter()
-            .find(|r| r.block["id"] == self.selected.as_str())
+        find(&self.draft["body"], id, &mut vec![])
+    }
+
+    pub fn selected_row(&self) -> Option<Row> {
+        self.component(&self.selected)
+    }
+
+    fn reveal_selection(&mut self) {
+        if let Some(row) = self.selected_row() {
+            for depth in 1..row.path.len() {
+                let parent = at(&self.draft, &row.path[..depth]);
+                self.collapsed.remove(s(parent, "id"));
+            }
+        }
+        self.revealed = None;
+    }
+
+    fn toggle_picker(&mut self, moving: bool) {
+        self.picker = (self.picker != Some(moving)).then_some(moving);
+        self.focus_search = self.picker.is_some();
+        self.search.clear();
+        self.reset_choice();
+    }
+
+    fn close_picker(&mut self, window: &mut Window, cx: &mut gpui::App) {
+        self.picker = None;
+        self.search.clear();
+        if let Some(focus) = &self.tree_focus {
+            window.focus(focus, cx);
+        }
+    }
+
+    fn reset_choice(&mut self) {
+        self.choice = 0;
+        self.choice_scroll.scroll_to_top_of_item(0);
+    }
+
+    fn step_choice(&mut self, step: isize, count: usize) {
+        self.choice = self
+            .choice
+            .saturating_add_signed(step)
+            .min(count.saturating_sub(1));
+        if count > 0 {
+            self.choice_scroll.scroll_to_item(self.choice);
+        }
     }
 
     /// The outline's rows: the window, then the shown components.
@@ -444,11 +512,7 @@ impl Designer {
             return;
         }
         self.collapsed.insert(id.to_owned());
-        let rows = self.rows();
-        let folded = rows
-            .iter()
-            .find(|r| r.block["id"] == id)
-            .map(|r| r.path.clone());
+        let folded = self.component(id).map(|r| r.path);
         if let (Some(folded), Some(sel)) = (folded, self.selected_row())
             && sel.path.len() > folded.len()
             && sel.path[..folded.len()] == folded[..]
@@ -463,7 +527,7 @@ impl Designer {
         let Some(index) = self.selected_index(&entries) else {
             return false;
         };
-        let row = entries[index].clone();
+        let row = &entries[index];
         let container = !row.path.is_empty() && is_container(&row.block);
         let id = s(&row.block, "id").to_owned();
         match key {
@@ -532,19 +596,42 @@ impl Designer {
         }
     }
 
-    /// `setLiteral`: typed text into a field, kept a number where one is wanted.
-    pub fn set_literal(&mut self, key: &str, text: &str) {
-        let current = self.block()[key].clone();
-        if current.is_string() {
-            self.set_field(key, text.into());
-        } else if ["width", "height", "columns"].contains(&key) {
-            if let Ok(n) = text.trim().parse::<f64>()
-                && n.is_finite()
-            {
-                self.set_field(key, json!({"kind": "Number", "value": n}));
-            }
+    fn flush_field(&mut self) {
+        if let Some((key, text)) = self.pending_field.take() {
+            self.finish_field(&key, &text);
+        }
+    }
+
+    fn field_owner(key: &str) -> Option<(&str, &str)> {
+        key.strip_prefix("field:")?.rsplit_once(':')
+    }
+
+    // A blur may arrive after selection changed, or after binding a variable.
+    fn finish_field(&mut self, key: &str, text: &str) {
+        let Some((id, name)) = Self::field_owner(key) else {
+            return;
+        };
+        let target = if id.is_empty() {
+            &mut self.draft
         } else {
-            self.set_field(key, text_value(text));
+            let Some(row) = self.component(id) else {
+                return;
+            };
+            at_mut(&mut self.draft, &row.path)
+        };
+        let value = &target[name];
+        if value.is_string() {
+            target[name] = text.into();
+        } else if value["kind"] == "Text" || value["kind"] == "Number" {
+            if ["width", "height", "columns"].contains(&name) {
+                if let Ok(n) = text.trim().parse::<f64>()
+                    && n.is_finite()
+                {
+                    target[name] = json!({"kind": "Number", "value": n});
+                }
+            } else {
+                target[name] = text_value(text);
+            }
         }
     }
 
@@ -584,6 +671,7 @@ impl Designer {
         let body = parent["body"].as_array_mut().unwrap();
         body.insert(index.min(body.len()), child);
         self.selected = id;
+        self.reveal_selection();
     }
 
     /// `reposition`: up (-1), down (1), or out of the window (0).
@@ -602,6 +690,7 @@ impl Designer {
         let item = body.remove(index as usize);
         if offset != 0 {
             body.insert(target as usize, item);
+            self.revealed = None;
         } else {
             self.selected.clear();
         }
@@ -623,7 +712,7 @@ impl Designer {
         let dest = if id.is_empty() {
             vec![]
         } else {
-            match self.rows().into_iter().find(|r| r.block["id"] == id) {
+            match self.component(id) {
                 Some(r) => r.path,
                 None => return,
             }
@@ -633,6 +722,7 @@ impl Designer {
             parent["body"] = json!([]);
         }
         parent["body"].as_array_mut().unwrap().push(item);
+        self.reveal_selection();
     }
 }
 
@@ -805,6 +895,32 @@ fn preview_node(item: &Value, lists: &Value) -> Option<FormNode> {
     Some(node)
 }
 
+// Follow the same slots as InstructionKind::body. A matching id elsewhere
+// in the macro is unsafe because edit_instruction replaces the block by path.
+fn instruction_body(block: &Value, slot: usize) -> Option<&Value> {
+    match (s(block, "type"), slot) {
+        ("CallBlock", slot) => block["branches"].get(slot),
+        ("IfElse", 0) => block.get("then_body"),
+        ("IfElse", 1) => block.get("else_body"),
+        ("TryCatch", 1) => block.get("catch_body"),
+        (_, 0) => block.get("body"),
+        _ => None,
+    }
+}
+
+fn instruction_at<'a>(record: &'a Value, strand: &str, path: &[Step]) -> Option<&'a Value> {
+    let (last, parents) = path.split_last()?;
+    let strand = record["strands"]
+        .as_array()?
+        .iter()
+        .find(|s| s["id"] == strand)?;
+    let mut body = &strand["instructions"];
+    for step in parents {
+        body = instruction_body(body.get(step.index)?, step.slot?)?;
+    }
+    body.get(last.index)
+}
+
 /// The first show or form window block in a macro, for captures.
 pub fn first_window_block(record: &Value) -> Option<InstructionAt> {
     fn find(blocks: &Value, base: &[Step], strand: &str) -> Option<InstructionAt> {
@@ -821,14 +937,15 @@ pub fn first_window_block(record: &Value) -> Option<InstructionAt> {
                     instruction: block.clone(),
                 });
             }
-            for (slot, key) in ["body", "else_body"].iter().enumerate() {
-                if block[*key].is_array() {
+            let slots = block["branches"].as_array().map_or(2, Vec::len);
+            for slot in 0..slots {
+                if let Some(body) = instruction_body(block, slot) {
                     let mut inner = base.to_vec();
                     inner.push(Step {
                         index: i,
                         slot: Some(slot),
                     });
-                    if let Some(found) = find(&block[*key], &inner, strand) {
+                    if let Some(found) = find(body, &inner, strand) {
                         return Some(found);
                     }
                 }
@@ -863,7 +980,6 @@ impl Shell {
         self.pages.designer = Some(Designer {
             strand: at.strand,
             path: at.path,
-            block_id: id,
             draft: original.clone(),
             original,
             macro_id: self.record["id"].as_str().unwrap_or_default().to_owned(),
@@ -891,20 +1007,16 @@ impl Shell {
         let locale = self.locale().to_owned();
         let busy = crate::header::recording_busy(&self.state_json);
         let record_id = self.record["id"].as_str().unwrap_or_default().to_owned();
-        let current = crate::editor::find_instruction(&self.record["strands"], {
-            let Some(d) = &self.pages.designer else {
-                return;
-            };
-            &d.block_id
-        })
-        .cloned();
         let Some(d) = self.pages.designer.as_mut() else {
             return;
         };
         if d.saving {
             return;
         }
-        if record_id != d.macro_id || busy || current.as_ref() != Some(&d.original) {
+        if record_id != d.macro_id
+            || busy
+            || instruction_at(&self.record, &d.strand, &d.path) != Some(&d.original)
+        {
             d.error = tr(
                 &locale,
                 "WindowDesigner",
@@ -912,6 +1024,7 @@ impl Shell {
             );
             return;
         }
+        d.flush_field();
         if d.draft == d.original {
             self.pages.designer = None;
             self.close_page(&Page::Designer, cx);
@@ -929,36 +1042,38 @@ impl Shell {
             .unwrap_or_else(|| json!({"type": ty, "body": []}))
     }
 
-    fn designer_pick(&mut self, index: usize, cx: &mut Context<Self>) {
+    fn designer_pick(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let locale = self.locale().to_owned();
-        let Some(d) = self.pages.designer.as_ref() else {
+        let Some(moving) = self.pages.designer.as_ref().and_then(|d| d.picker) else {
             return;
         };
-        let Some(moving) = d.picker else { return };
         if moving {
             let choices = self.designer_move_choices(&locale);
-            if let Some(choice) = choices.get(index) {
-                let id = choice.0.clone();
-                self.pages
-                    .designer
-                    .as_mut()
-                    .unwrap()
-                    .move_into(&id, &locale);
-            }
+            let Some(choice) = choices.get(index) else {
+                return;
+            };
+            self.pages
+                .designer
+                .as_mut()
+                .unwrap()
+                .move_into(&choice.0, &locale);
         } else {
             let choices = self.designer_add_choices(&locale);
-            if let Some(part) = choices.get(index).cloned() {
-                let prefab = self.designer_prefab(part.ty, cx);
-                self.pages
-                    .designer
-                    .as_mut()
-                    .unwrap()
-                    .add(&part, prefab, &locale);
-            }
+            let Some(part) = choices.get(index) else {
+                return;
+            };
+            let prefab = self.designer_prefab(part.ty, cx);
+            self.pages
+                .designer
+                .as_mut()
+                .unwrap()
+                .add(part, prefab, &locale);
         }
-        let d = self.pages.designer.as_mut().unwrap();
-        d.picker = None;
-        d.search.clear();
+        self.pages
+            .designer
+            .as_mut()
+            .unwrap()
+            .close_picker(window, cx);
     }
 
     fn designer_move_choices(&self, locale: &str) -> Vec<(String, String, String, usize)> {
@@ -990,17 +1105,15 @@ impl Shell {
             .collect()
     }
 
-    /// The component actions menu: move up, move down, remove.
+    /// Component actions from the outline or its overflow button.
     fn designer_actions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let locale = self.locale().to_owned();
-        let Some(row) = self
-            .pages
-            .designer
-            .as_ref()
-            .and_then(Designer::selected_row)
-        else {
+        let Some(d) = self.pages.designer.as_mut() else {
             return;
         };
+        let Some(row) = d.selected_row() else { return };
+        d.picker = None;
+        let can_move = !destinations(&locale, &d.rows(), &row).is_empty();
         let index = row.path[row.path.len() - 1];
         let item = |icon: &str, text: &str, enabled: bool, danger: bool| MenuItem {
             text: tr(&locale, "WindowDesignerOutline", text),
@@ -1017,6 +1130,10 @@ impl Shell {
             (
                 "designer:down".to_owned(),
                 item("chevron-down", "Move down", index + 1 < row.siblings, false),
+            ),
+            (
+                "designer:move".to_owned(),
+                item("folder-tree", "Move to another container", can_move, false),
             ),
             (String::new(), MenuItem::separator()),
             (
@@ -1039,6 +1156,7 @@ impl Shell {
             match action {
                 "up" => d.reposition(-1),
                 "down" => d.reposition(1),
+                "move" => d.toggle_picker(true),
                 "remove" => d.reposition(0),
                 _ => {}
             }
@@ -1067,37 +1185,27 @@ impl Shell {
             ("search", ControlEvent::Edited(text)) => {
                 if let Some(d) = self.pages.designer.as_mut() {
                     d.search = text.clone();
+                    d.reset_choice();
                 }
                 return;
             }
-            ("search", ControlEvent::Accepted) => return self.designer_pick(0, cx),
+            ("search", ControlEvent::Accepted) => {
+                if let Some(d) = self.pages.designer.as_ref() {
+                    self.designer_pick(d.choice, window, cx);
+                }
+                return;
+            }
             _ => {}
         }
         let Some(d) = self.pages.designer.as_mut() else {
             return;
         };
         match (key, event) {
-            ("add", ControlEvent::Clicked) => {
-                d.picker = if d.picker == Some(false) {
-                    None
-                } else {
-                    Some(false)
-                };
-                d.search.clear();
-                d.focus_search = true;
-            }
-            ("move", ControlEvent::Clicked) => {
-                d.picker = if d.picker == Some(true) {
-                    None
-                } else {
-                    Some(true)
-                };
-                d.search.clear();
-                d.focus_search = true;
-            }
+            ("add" | "move", ControlEvent::Clicked) => d.toggle_picker(key == "move"),
             ("close", ControlEvent::Toggled(on)) => d.set_field("close", (*on).into()),
             ("pick_icon", ControlEvent::Clicked) => {
                 let block = d.block();
+                d.picker = None;
                 d.icon_picker = Some(display_value(&block[icon_key(&block)], Some("")));
                 d.icon_search.clear();
                 d.focus_search = true;
@@ -1124,13 +1232,18 @@ impl Shell {
             ("frame", ControlEvent::Selected(i)) => {
                 d.set_field("style", ["", "card", "panel"][(*i).min(2)].into())
             }
+            (_, ControlEvent::Edited(text)) if key.starts_with("field:") => {
+                if d.pending_field.as_ref().is_some_and(|(old, _)| old != key) {
+                    d.flush_field();
+                }
+                d.pending_field = Some((key.to_owned(), text.clone()));
+            }
             (_, ControlEvent::EditingFinished | ControlEvent::Accepted)
                 if key.starts_with("field:") =>
             {
-                let name = key.rsplit(':').next().unwrap_or_default().to_owned();
-                let text = self.page_text(id, key, cx);
-                let d = self.pages.designer.as_mut().unwrap();
-                d.set_literal(&name, &text);
+                if d.pending_field.as_ref().is_some_and(|(old, _)| old == key) {
+                    d.flush_field();
+                }
             }
             (_, ControlEvent::Selected(i)) if key.starts_with("bind:") => {
                 let name = key.rsplit(':').next().unwrap_or_default();
@@ -1144,7 +1257,7 @@ impl Shell {
             }
             (_, ControlEvent::Clicked) if key.starts_with("fixed:") => {
                 let name = key.rsplit(':').next().unwrap_or_default().to_owned();
-                d.set_literal(&name, "");
+                d.set_field(&name, text_value(""));
             }
             _ => {}
         }
@@ -1175,13 +1288,21 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(d) = self.pages.designer.as_ref() else {
+        let Some(d) = self.pages.designer.as_mut() else {
             return div().into_any_element();
         };
+        if d.pending_field
+            .as_ref()
+            .and_then(|(key, _)| Designer::field_owner(key))
+            .is_some_and(|(owner, _)| owner != d.selected)
+        {
+            d.flush_field();
+        }
+        let error = d.error.clone();
+        let saving = d.saving;
         let kit = self.kit.clone();
         let locale = self.locale().to_owned();
         let t = |s: &str| tr(&locale, "WindowDesigner", s);
-        let (error, saving) = (d.error.clone(), d.saving);
         let footer = 12.0 + 38.0 + if error.is_empty() { 0.0 } else { 18.0 + 12.0 };
         let row_h = (ui.height - footer).max(0.0);
         let outline = self.designer_outline(ui, row_h, window, cx);
@@ -1248,7 +1369,12 @@ impl Shell {
         let focus = {
             let d = self.pages.designer.as_mut().unwrap();
             d.tree_focus
-                .get_or_insert_with(|| cx.focus_handle())
+                .get_or_insert_with(|| {
+                    let focus = cx.focus_handle();
+                    let tree = focus.clone();
+                    window.defer(cx, move |window, cx| window.focus(&tree, cx));
+                    focus
+                })
                 .clone()
         };
         let d = self.pages.designer.as_ref().unwrap();
@@ -1542,6 +1668,8 @@ impl Shell {
             }
         };
         let search = d.search.clone();
+        let choice = d.choice;
+        let scroll = d.choice_scroll.clone();
         let rows: Vec<(String, String, Option<String>, usize)> = if moving {
             self.designer_move_choices(&locale)
                 .into_iter()
@@ -1577,11 +1705,22 @@ impl Shell {
         {
             ui.controls.focus(&format!("{}:search", ui.id), window, cx);
         }
-        let mut list = div().flex().flex_col().gap(px(2.0));
+        let count = rows.len();
+        let mut list = div()
+            .id("designer-choices")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .overflow_y_scroll()
+            .track_scroll(&scroll);
         let mut last_group = None;
         for (i, (name, icon, group, depth)) in rows.iter().enumerate() {
+            // Keep a single scroll target per choice, including its group heading.
+            let mut row = div().flex_none().flex().flex_col().gap(px(2.0));
             if group.is_some() && *group != last_group {
-                list = list.child(
+                row = row.child(
                     div()
                         .pl(px(6.0))
                         .text_size(px(12.0))
@@ -1591,22 +1730,24 @@ impl Shell {
                 last_group = group.clone();
             }
             list = list.child(
-                div()
-                    .id(("designer-choice", i))
-                    .h(px(30.0))
-                    .pl(px(7.0 + 12.0 * (*depth).min(5) as f32))
-                    .flex()
-                    .items_center()
-                    .gap(px(7.0))
-                    .rounded(px(6.0))
-                    .when(i == 0, |d| d.bg(kit.c("selection")))
-                    .hover(|s| s.bg(kit.c("selection")))
-                    .child(frame::icon(&kit, icon, 14.0, "textDim"))
-                    .child(div().text_size(px(13.0)).truncate().child(name.clone()))
-                    .on_click(cx.listener(move |shell, _, _, cx| {
-                        shell.designer_pick(i, cx);
-                        cx.notify();
-                    })),
+                row.child(
+                    div()
+                        .id(("designer-choice", i))
+                        .h(px(30.0))
+                        .pl(px(7.0 + 12.0 * (*depth).min(5) as f32))
+                        .flex()
+                        .items_center()
+                        .gap(px(7.0))
+                        .rounded(px(6.0))
+                        .when(i == choice, |d| d.bg(kit.c("selection")))
+                        .hover(|s| s.bg(kit.c("selection")))
+                        .child(frame::icon(&kit, icon, 14.0, "textDim"))
+                        .child(div().text_size(px(13.0)).truncate().child(name.clone()))
+                        .on_click(cx.listener(move |shell, _, window, cx| {
+                            shell.designer_pick(i, window, cx);
+                            cx.notify();
+                        })),
+                ),
             );
         }
         if rows.is_empty() {
@@ -1637,6 +1778,21 @@ impl Shell {
             .border_color(kit.c("border"))
             .bg(kit.c("panelRaised"))
             .occlude()
+            .capture_key_down(
+                cx.listener(move |shell, event: &gpui::KeyDownEvent, window, cx| {
+                    let Some(d) = shell.pages.designer.as_mut() else {
+                        return;
+                    };
+                    match event.keystroke.key.as_str() {
+                        "up" => d.step_choice(-1, count),
+                        "down" => d.step_choice(1, count),
+                        "escape" => d.close_picker(window, cx),
+                        _ => return,
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
             .child(field)
             .child(
                 div()
@@ -1645,14 +1801,7 @@ impl Shell {
                     .text_color(kit.c("textDim"))
                     .child(label),
             )
-            .child(
-                div()
-                    .id("designer-choices")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .child(list),
-            );
+            .child(list);
         gpui::deferred(popup).with_priority(2).into_any_element()
     }
 
@@ -1687,6 +1836,7 @@ impl Shell {
                 let pick = cx.subscribe(&view, |shell, _, PreviewPick(id), cx| {
                     if let Some(d) = shell.pages.designer.as_mut() {
                         d.selected = id.clone();
+                        d.reveal_selection();
                         d.picker = None;
                     }
                     cx.notify();
@@ -2117,6 +2267,117 @@ mod tests {
     }
 
     #[test]
+    fn a_window_that_moved_is_not_the_original_edit_target() {
+        let mut record = json!({"strands": [{"id": "code", "instructions": [
+            {"type": "TryCatch", "body": [], "catch_body": [
+                {"type": "IfElse", "then_body": [
+                    {"type": "CallBlock", "branches": [[], [], [sample(), {"type":"Wait", "id":"other"}]]}
+                ], "else_body": []}
+            ]}
+        ]}]});
+        let at = first_window_block(&record).unwrap();
+        assert_eq!(
+            at.path.iter().map(|s| s.slot).collect::<Vec<_>>(),
+            [Some(1), Some(0), Some(2), None]
+        );
+        assert_eq!(
+            instruction_at(&record, &at.strand, &at.path),
+            Some(&at.instruction)
+        );
+        assert_eq!(instruction_at(&record, "different", &at.path), None);
+        assert_eq!(instruction_at(&record, "code", &[]), None);
+        record["strands"][0]["instructions"][0]["catch_body"][0]["then_body"][0]["branches"][2]
+            .as_array_mut()
+            .unwrap()
+            .swap(0, 1);
+        assert_eq!(
+            crate::editor::find_instruction(&record["strands"], "win"),
+            Some(&at.instruction)
+        );
+        assert_ne!(
+            instruction_at(&record, &at.strand, &at.path),
+            Some(&at.instruction)
+        );
+    }
+
+    #[test]
+    fn finishing_an_edit_never_retargets_or_overwrites_a_binding() {
+        let mut d = Designer {
+            draft: sample(),
+            selected: "row".into(),
+            pending_field: Some(("field:save:label".into(), "Apply".into())),
+            ..Default::default()
+        };
+        d.flush_field();
+        assert_eq!(d.draft["body"][1]["body"][0]["label"], text_value("Apply"));
+        assert_eq!(d.block()["label"], text_value(""));
+        d.finish_field("field::title", "New title");
+        assert_eq!(d.draft["title"], text_value("New title"));
+        let bound = json!({"kind":"Var","name":"title"});
+        d.set_field("label", bound.clone());
+        d.finish_field("field:row:label", "stale");
+        assert_eq!(d.block()["label"], bound);
+        d.reposition(0);
+        let after_delete = d.draft.clone();
+        d.finish_field("field:row:label", "stale");
+        d.finish_field("field:save:label", "stale");
+        assert_eq!(d.draft, after_delete);
+    }
+
+    #[test]
+    fn picker_navigation_stops_at_the_edges_and_resets_on_filter_and_mode_change() {
+        let mut d = Designer::default();
+        d.toggle_picker(false);
+        assert_eq!(d.picker, Some(false));
+        d.step_choice(-1, 3);
+        assert_eq!(d.choice, 0);
+        d.step_choice(1, 3);
+        d.step_choice(1, 3);
+        d.step_choice(1, 3);
+        assert_eq!(d.choice, 2);
+        d.step_choice(-1, 3);
+        assert_eq!(d.choice, 1);
+        d.reset_choice();
+        assert_eq!(d.choice, 0);
+        d.step_choice(1, 0);
+        assert_eq!(d.choice, 0);
+        d.search = "row".into();
+        d.step_choice(1, 2);
+        d.toggle_picker(true);
+        assert!(d.search.is_empty());
+        assert_eq!(d.choice, 0);
+        assert_eq!(d.picker, Some(true));
+    }
+
+    #[test]
+    fn add_move_and_preview_reveal_only_the_selected_branch() {
+        let mut d = Designer {
+            draft: sample(),
+            selected: "row".into(),
+            collapsed: HashSet::from(["row".into(), "other".into()]),
+            ..Default::default()
+        };
+        let note = PARTS.iter().find(|p| p.ty == "WindowNote").unwrap();
+        d.add(note, json!({"text": text_value("new")}), "");
+        assert!(d.selected_index(&d.entries()).is_some());
+        d.toggle("row");
+        d.selected = "note".into();
+        d.revealed = Some(d.selected.clone());
+        d.move_into("row", "");
+        assert_eq!(d.selected_row().unwrap().path, [0, 2]);
+        assert!(d.revealed.is_none());
+        assert!(d.selected_index(&d.entries()).is_some());
+        d.toggle("row");
+        d.selected = "save".into();
+        d.reveal_selection();
+        assert_eq!(d.collapsed, HashSet::from(["other".into()]));
+        assert!(d.selected_index(&d.entries()).is_some());
+        d.revealed = Some(d.selected.clone());
+        d.reposition(1);
+        assert!(d.revealed.is_none());
+    }
+
+    #[test]
     fn selection_scrolls_into_view() {
         assert_eq!(scroll_into_view(0.0, 100.0, 50.0, 29.0), 0.0);
         assert_eq!(scroll_into_view(0.0, 100.0, 90.0, 29.0), 19.0);
@@ -2229,12 +2490,12 @@ mod tests {
             draft: sample(),
             ..Default::default()
         };
-        d.set_literal("title", "Report");
+        d.finish_field("field::title", "Report");
         assert_eq!(d.draft["title"], text_value("Report"));
         d.selected = "row".into();
-        d.set_literal("columns", "x");
+        d.finish_field("field:row:columns", "x");
         assert_eq!(d.draft["body"][1]["columns"]["value"], 2);
-        d.set_literal("columns", "3");
+        d.finish_field("field:row:columns", "3");
         assert_eq!(d.draft["body"][1]["columns"]["value"], 3.0);
         let keys: Vec<_> = fields(&d.block()).into_iter().map(|f| f.0).collect();
         assert_eq!(keys, ["label", "key"]);
