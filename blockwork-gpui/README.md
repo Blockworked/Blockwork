@@ -24,6 +24,12 @@ edge to restore its default width. Hover over a clipped block to see it
 immediately over the canvas. Its + and × buttons work across the edge.
 The rest of the preview leaves the canvas clickable.
 
+Click a block's error marker to open Activity at the matching failure.
+Click the log entry to jump back to the block. Drag the panel's top edge
+to resize it, or double-click the edge to restore the default height.
+Scroll up to read earlier entries and return to the bottom to follow the log.
+While paused, scroll across the debugger values and hover to see clipped text.
+
 The shell opens macros from the library popup, edits them on the canvas with
 the palette laid over it, runs and records them, shows run marks,
 breakpoints, the debugger bar and the activity panel, and sends edits, undo,
