@@ -42,6 +42,20 @@ pub struct Entry {
     pub after: (String, Vec<Value>),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BoxAction {
+    Draw,
+    Move,
+    Resize { right: bool, bottom: bool },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BoxDrag {
+    pub action: BoxAction,
+    pub start: (f64, f64),
+    pub at: (f64, f64),
+}
+
 /// The base models and image sizes the training dialog offers.
 pub const BASES: [(&str, &str); 3] = [
     ("Nano (fastest)", "yolov8n.pt"),
@@ -103,7 +117,7 @@ pub struct Ui {
     pub label_from: String,
     pub label_text: String,
     /// A box being dragged on the picture: start and end in painted pixels.
-    pub drag: Option<(f64, f64, f64, f64)>,
+    pub drag: Option<BoxDrag>,
     pub outbox: Vec<Out>,
 }
 
@@ -556,6 +570,9 @@ impl Ui {
     }
 
     pub fn select_id(&mut self, id: &str) {
+        if id == self.sample_id {
+            return;
+        }
         if let Some(row) = self
             .all_samples()
             .iter()
@@ -583,8 +600,10 @@ impl Ui {
             None => 0,
             Some(i) => (i as isize + delta).clamp(0, shown.len() as isize - 1) as usize,
         };
-        let row = shown[at].clone();
-        self.select_sample(Some(&row));
+        if shown[at]["id"] != self.sample_id.as_str() {
+            let row = shown[at].clone();
+            self.select_sample(Some(&row));
+        }
     }
 
     pub fn show_filter(&mut self, review: &str) {
@@ -595,7 +614,7 @@ impl Ui {
     }
 
     pub fn can_approve(&self, picture_ready: bool) -> bool {
-        self.request.is_none() && self.sample().is_some() && picture_ready
+        self.request.is_none() && self.drag.is_none() && self.sample().is_some() && picture_ready
     }
 
     pub fn can_undo(&self) -> bool {
@@ -607,7 +626,7 @@ impl Ui {
     }
 
     pub fn review(&mut self, status: &str) {
-        if self.request.is_some() {
+        if self.request.is_some() || self.drag.is_some() {
             return;
         }
         let Some(sample) = self.sample() else {
@@ -660,11 +679,85 @@ impl Ui {
     }
 
     pub fn remove_selected_box(&mut self) {
+        self.drag = None;
         if let Some(i) = self.selected_box.take()
             && i < self.boxes.len()
         {
             self.boxes.remove(i);
         }
+    }
+
+    pub fn begin_drag(&mut self, action: BoxAction, start: (f64, f64)) {
+        self.drag = Some(BoxDrag {
+            action,
+            start,
+            at: start,
+        });
+    }
+
+    // Keep the original annotation intact until release, even when the picture is scaled.
+    pub fn box_preview(&self, painted: (f64, f64)) -> Option<Value> {
+        let BoxDrag { action, start, at } = self.drag?;
+        if action == BoxAction::Draw || painted.0 <= 0. || painted.1 <= 0. {
+            return None;
+        }
+        let sample = self.sample()?;
+        let mut value = self.boxes.get(self.selected_box?)?.clone();
+        for (pos, size, pixels, delta, end) in [
+            (
+                "x",
+                "width",
+                painted.0,
+                at.0 - start.0,
+                matches!(action, BoxAction::Resize { right: true, .. }),
+            ),
+            (
+                "y",
+                "height",
+                painted.1,
+                at.1 - start.1,
+                matches!(action, BoxAction::Resize { bottom: true, .. }),
+            ),
+        ] {
+            let max = sample[size].as_i64()?;
+            let origin = value[pos].as_i64()?;
+            let length = value[size].as_i64()?;
+            if length <= 0 || length > max || origin < 0 || origin > max - length {
+                return None;
+            }
+            let offset = (delta * max as f64 / pixels).round() as i64;
+            if action == BoxAction::Move {
+                value[pos] = json!((origin + offset).clamp(0, max - length));
+            } else if end {
+                value[size] = json!((length + offset).clamp(1, max - origin));
+            } else {
+                let next = (origin + offset).clamp(0, origin + length - 1);
+                value[pos] = json!(next);
+                value[size] = json!(origin + length - next);
+            }
+        }
+        Some(value)
+    }
+
+    pub fn finish_drag(&mut self, at: (f64, f64), painted: (f64, f64)) {
+        let Some(drag) = &mut self.drag else { return };
+        drag.at = at;
+        let (x, y) = drag.start;
+        let (dx, dy) = ((at.0 - x).abs(), (at.1 - y).abs());
+        if drag.action == BoxAction::Draw {
+            if dx >= 3. && dy >= 3. {
+                self.add_box((x, y, at.0, at.1), painted);
+            } else {
+                self.pick_box(at, painted);
+            }
+        } else if drag.action == BoxAction::Move && dx < 1. && dy < 1. {
+            self.pick_box(at, painted);
+        } else if let Some(value) = self.box_preview(painted)
+            && let Some(i) = self.selected_box
+        {
+            self.boxes[i] = value;
+        }
+        self.drag = None;
     }
 
     /// Adds a box dragged from (x1, y1) to (x2, y2) on a picture painted
@@ -1274,7 +1367,7 @@ mod tests {
         );
         assert!(ui.request.is_none());
         assert_eq!(ui.window_index, Some(0));
-        ui.drag = Some((2., 3., 6., 8.));
+        ui.begin_drag(BoxAction::Draw, (2., 3.));
         ui.select_id("b");
         assert!(ui.drag.is_none() && ui.boxes.is_empty());
         ui.call("detector_export_dataset", json!({}));
@@ -1465,6 +1558,76 @@ mod tests {
         // Too small to be a box.
         ui.add_box((5.0, 5.0, 5.0, 40.0), (400.0, 300.0));
         assert_eq!(ui.boxes.len(), 1);
+    }
+
+    #[test]
+    fn annotations_preview_move_cancel_and_save_in_source_pixels() {
+        let mut ui = page(vec![sample("a", "queued", false)]);
+        let size = (400., 300.);
+        ui.begin_drag(BoxAction::Draw, (20., 12.));
+        ui.finish_drag((60., 32.), size);
+        let original = ui.boxes.clone();
+        ui.begin_drag(BoxAction::Move, (38., 22.));
+        ui.drag.as_mut().unwrap().at = (50., 22.);
+        assert!(!ui.can_approve(true));
+        assert_eq!(ui.box_preview(size).unwrap()["x"], 64);
+        assert_eq!(ui.boxes, original);
+        ui.drag = None;
+        ui.finish_drag((50., 22.), size);
+        assert_eq!(ui.boxes, original);
+        ui.begin_drag(BoxAction::Move, (38., 22.));
+        ui.finish_drag((490., -80.), size);
+        let expected = json!({"label":"door", "x":720, "y":0, "width":80, "height":40});
+        assert_eq!(ui.boxes, [expected.clone()]);
+        ui.step(1);
+        ui.select_id("a");
+        assert_eq!(ui.selected_box, Some(0));
+        ui.review("reviewed");
+        assert_eq!(
+            ui.outbox,
+            [Out::Call(
+                "detector_review_sample".into(),
+                json!({"sampleId":"a","review":"reviewed","boxes":[expected]})
+            )]
+        );
+    }
+
+    #[test]
+    fn resizing_stops_at_the_picture_and_cannot_invert_an_annotation() {
+        let mut ui = page(vec![
+            sample("a", "queued", false),
+            sample("b", "queued", false),
+        ]);
+        let size = (400., 300.);
+        ui.add_box((10., 15., 90., 100.), size);
+        ui.begin_drag(
+            BoxAction::Resize {
+                right: true,
+                bottom: false,
+            },
+            (90., 15.),
+        );
+        ui.finish_drag((501., -40.), size);
+        assert_eq!(
+            ui.boxes,
+            [json!({"label":"door","x":20,"y":0,"width":780,"height":200})]
+        );
+        ui.begin_drag(
+            BoxAction::Resize {
+                right: false,
+                bottom: true,
+            },
+            (10., 100.),
+        );
+        ui.finish_drag((421., -10.), size);
+        assert_eq!(
+            ui.boxes,
+            [json!({"label":"door","x":799,"y":0,"width":1,"height":1})]
+        );
+        ui.begin_drag(BoxAction::Move, (399., 0.));
+        ui.step(1);
+        ui.finish_drag((25., 30.), size);
+        assert!(ui.drag.is_none() && ui.boxes.is_empty());
     }
 
     #[test]

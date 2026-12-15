@@ -21,7 +21,7 @@ use gpui::{
 use serde_json::{Value, json};
 
 use crate::Shell;
-use crate::trainer::{Dialog, Out, Ui};
+use crate::trainer::{BoxAction, Dialog, Out, Ui};
 use crate::trainer_dialogs::OpenDialog;
 use crate::widgets::{Widget, Widgets, button};
 
@@ -545,6 +545,15 @@ impl Shell {
         let sample = ui.sample();
         let plain = !m.modified();
         let handled = match ks.key.as_str() {
+            "escape" if plain && (ui.drag.is_some() || ui.selected_box.is_some()) => {
+                self.with_trainer(cx, |ui| {
+                    if ui.drag.take().is_none() {
+                        ui.selected_box = None;
+                    }
+                });
+                true
+            }
+            _ if ui.drag.is_some() => false,
             "z" if control && !m.shift && ui.can_undo() => {
                 self.with_trainer(cx, Ui::undo_review);
                 true
@@ -607,6 +616,9 @@ impl Shell {
         let Some(page) = &mut self.trainer else {
             return div();
         };
+        if !window.is_window_active() {
+            page.ui.drag = None;
+        }
         page.widgets.begin();
         let ui = page.ui.clone();
         let focus = page.focus.clone();
@@ -1675,6 +1687,20 @@ impl Shell {
         let painted = (w, h);
         let to = |v: f64, scale: f64| px((v * scale) as f32);
         let (kx, ky) = (w / sw.max(1.0), h / sh.max(1.0));
+        let origin = bounds.origin + point(px(x as f32), px(y as f32));
+        let local =
+            move |p: gpui::Point<Pixels>| (f64::from(p.x - origin.x), f64::from(p.y - origin.y));
+        let drawing = ui.request.as_deref() != Some("detector_review_sample");
+        let begin = |action| {
+            cx.listener(move |shell, e: &MouseDownEvent, window, cx| {
+                if let Some(page) = &shell.trainer {
+                    window.focus(&page.focus, cx);
+                }
+                shell.with_trainer(cx, |ui| ui.begin_drag(action, local(e.position)));
+                cx.stop_propagation();
+            })
+        };
+        let preview = ui.box_preview(painted);
         let mut layer = div()
             .absolute()
             .left(px(x as f32))
@@ -1683,6 +1709,11 @@ impl Shell {
             .h(px(h as f32));
         for (i, b) in ui.boxes.iter().enumerate() {
             let selected = ui.selected_box == Some(i);
+            let b = if selected {
+                preview.as_ref().unwrap_or(b)
+            } else {
+                b
+            };
             let accent = kit.c("accent");
             layer = layer.child(
                 div()
@@ -1694,11 +1725,23 @@ impl Shell {
                     .border_2()
                     .border_color(if selected { accent } else { gpui::white() })
                     .when(selected, |d| d.bg(accent.opacity(0.15)))
+                    .when(selected && drawing, |d| {
+                        d.cursor(if preview.is_some() {
+                            CursorStyle::ClosedHand
+                        } else {
+                            CursorStyle::OpenHand
+                        })
+                        .on_mouse_down(MouseButton::Left, begin(BoxAction::Move))
+                    })
                     .child(
                         div()
                             .absolute()
                             .left(px(-2.0))
-                            .top(px(-2.0 - 17.0))
+                            .top(if f(b, "y") * ky < 19. {
+                                px(0.)
+                            } else {
+                                px(-19.)
+                            })
                             .h(px(17.0))
                             .px(px(4.0))
                             .flex()
@@ -1735,7 +1778,39 @@ impl Shell {
                 }
             }
         }
-        if let Some((x1, y1, x2, y2)) = ui.drag {
+        if drawing && let Some(selected) = ui.selected_box.and_then(|i| ui.boxes.get(i)) {
+            let b = preview.as_ref().unwrap_or(selected);
+            let width = f(b, "width") * kx;
+            let height = f(b, "height") * ky;
+            // Keep a draggable centre on small annotations.
+            let side = 9_f64.min(width * 0.6).min(height * 0.6).max(4.);
+            for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
+                let left = f(b, "x") * kx + if right { width } else { 0. };
+                let top = f(b, "y") * ky + if bottom { height } else { 0. };
+                layer = layer.child(
+                    div()
+                        .absolute()
+                        .left(px((left - side / 2.) as f32))
+                        .top(px((top - side / 2.) as f32))
+                        .size(px(side as f32))
+                        .rounded(px(2.))
+                        .border_1()
+                        .border_color(gpui::white())
+                        .bg(kit.c("accent"))
+                        .cursor(if right == bottom {
+                            CursorStyle::ResizeUpLeftDownRight
+                        } else {
+                            CursorStyle::ResizeUpRightDownLeft
+                        })
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            begin(BoxAction::Resize { right, bottom }),
+                        ),
+                );
+            }
+        }
+        if let Some(drag) = ui.drag.filter(|drag| drag.action == BoxAction::Draw) {
+            let ((x1, y1), (x2, y2)) = (drag.start, drag.at);
             let (left, top) = (x1.min(x2).max(0.0), y1.min(y2).max(0.0));
             let (right, bottom) = (x1.max(x2).min(w), y1.max(y2).min(h));
             layer = layer.child(
@@ -1749,60 +1824,38 @@ impl Shell {
                     .border_color(kit.c("accent")),
             );
         }
-        let origin = bounds.origin + point(px(x as f32), px(y as f32));
-        let local =
-            move |p: gpui::Point<Pixels>| (f64::from(p.x - origin.x), f64::from(p.y - origin.y));
-        let drawing = ui.request.as_deref() != Some("detector_review_sample");
         let finish = move |shell: &mut Shell, at: (f64, f64), cx: &mut Context<Shell>| {
-            shell.with_trainer(cx, |ui| {
-                let Some((x1, y1, ..)) = ui.drag.take() else {
-                    return;
-                };
-                if (at.0 - x1).abs() >= 3.0 && (at.1 - y1).abs() >= 3.0 {
-                    ui.add_box((x1, y1, at.0, at.1), painted);
-                } else {
-                    ui.pick_box(at, painted);
-                }
-            })
+            if shell.trainer.as_ref().is_some_and(|p| p.ui.drag.is_some()) {
+                shell.with_trainer(cx, |ui| ui.finish_drag(at, painted));
+            }
         };
-        layer = layer.cursor(CursorStyle::Crosshair).when(drawing, |d| {
-            d.on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |shell, e: &MouseDownEvent, window, cx| {
-                    if let Some(page) = &shell.trainer {
-                        let focus = page.focus.clone();
-                        window.focus(&focus, cx);
+        layer = layer.when(drawing, |d| {
+            d.cursor(CursorStyle::Crosshair)
+                .on_mouse_down(MouseButton::Left, begin(BoxAction::Draw))
+                .on_mouse_move(cx.listener(move |shell, e: &MouseMoveEvent, _, cx| {
+                    if e.pressed_button != Some(MouseButton::Left) {
+                        return;
                     }
-                    let (px_, py_) = local(e.position);
-                    shell.with_trainer(cx, |ui| ui.drag = Some((px_, py_, px_, py_)));
-                    cx.stop_propagation();
-                }),
-            )
-            .on_mouse_move(cx.listener(move |shell, e: &MouseMoveEvent, _, cx| {
-                if e.pressed_button != Some(MouseButton::Left) {
-                    return;
-                }
-                let at = local(e.position);
-                if let Some(page) = &mut shell.trainer
-                    && let Some(drag) = &mut page.ui.drag
-                {
-                    drag.2 = at.0;
-                    drag.3 = at.1;
-                    cx.notify();
-                }
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(move |shell, e: &MouseUpEvent, _, cx| {
-                    finish(shell, local(e.position), cx)
-                }),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(move |shell, e: &MouseUpEvent, _, cx| {
-                    finish(shell, local(e.position), cx)
-                }),
-            )
+                    let at = local(e.position);
+                    if let Some(page) = &mut shell.trainer
+                        && let Some(drag) = &mut page.ui.drag
+                    {
+                        drag.at = at;
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(move |shell, e: &MouseUpEvent, _, cx| {
+                        finish(shell, local(e.position), cx)
+                    }),
+                )
+                .on_mouse_up_out(
+                    MouseButton::Left,
+                    cx.listener(move |shell, e: &MouseUpEvent, _, cx| {
+                        finish(shell, local(e.position), cx)
+                    }),
+                )
         });
         area = area
             .child(
