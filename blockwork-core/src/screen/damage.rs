@@ -84,11 +84,6 @@ impl Damage {
         self.areas.iter().any(|a| a.intersects(area))
     }
 
-    /// Changed pixels, counting each block once.
-    pub fn pixels(&self) -> u64 {
-        self.areas.iter().map(Area::pixels).sum()
-    }
-
     /// Every place a `width`x`height` image could sit and touch the damage,
     /// as the areas to search, merged where they overlap. `None` when they
     /// cover so much of the frame that one full search is cheaper.
