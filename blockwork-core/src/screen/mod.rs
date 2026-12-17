@@ -7,6 +7,7 @@
 //! Captures can be denser than that (physical pixels), so a [`Shot`] keeps
 //! its origin and scale to map between the two.
 
+mod damage;
 mod find;
 pub mod image;
 pub mod latest;
@@ -407,6 +408,47 @@ pub(crate) fn find_scaled_image_in(
         }),
         age,
     ))
+}
+
+/// [`find_scaled_image_in`] polled by one wait: keeps the frame and answer of
+/// its last poll and searches only where the screen changed since. Damage is
+/// per wait, since other blocks capture between its polls.
+#[derive(Default)]
+pub(crate) struct ImageWait {
+    last: Option<(Arc<Shot>, Option<find::ScaledMatch>)>,
+}
+
+impl ImageWait {
+    /// Same answer as [`find_scaled_image_in`]. Pass the same needle,
+    /// tolerance and region on every poll.
+    pub(crate) fn find(
+        &mut self,
+        needle: &Image,
+        tolerance: f64,
+        region: Option<Rect>,
+    ) -> Result<(Option<(f64, f64)>, Duration), String> {
+        let shot = search_area(region)?;
+        let age = shot.age();
+        let hit = match self.last.take() {
+            Some((previous, last))
+                if previous.origin == shot.origin && previous.scale == shot.scale =>
+            {
+                let damage = if Arc::ptr_eq(&previous, &shot) {
+                    damage::Damage::none(shot.image.width, shot.image.height)
+                } else {
+                    damage::diff(&previous.image, &shot.image)
+                };
+                find::find_scaled_in_damage(&shot.image, needle, tolerance, &damage, last)
+            }
+            _ => find::find_scaled(&shot.image, needle, tolerance),
+        };
+        let at = hit.as_ref().map(|m| {
+            let (x, y) = m.center();
+            shot.to_screen(x, y)
+        });
+        self.last = Some((shot, hit));
+        Ok((at, age))
+    }
 }
 
 /// All image block matches at the original or a different display scale, and

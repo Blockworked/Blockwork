@@ -5,6 +5,7 @@
 use std::cell::OnceCell;
 
 use super::Image;
+use super::damage::{Area, Damage};
 
 /// Candidates the coarse pass hands to the full-size check.
 const CANDIDATES: usize = 12;
@@ -285,6 +286,7 @@ fn coarse_limit(max_diff: f64, area: u64) -> u64 {
     ((max_diff + 2.0) * 1.1 * 3.0 * area as f64) as u64 + 1
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct ScaledMatch {
     pub hit: Match,
     pub width: u32,
@@ -333,6 +335,61 @@ pub(super) fn find_scaled(hay: &Image, needle: &Image, tolerance: f64) -> Option
             if hit.diff == 0.0 {
                 break;
             }
+        }
+    }
+    best
+}
+
+/// [`find_scaled`] for the next frame of a wait, given what changed since
+/// the frame that gave `last`. Searches only positions that touch the damage,
+/// since every other position holds the same pixels and the same answer.
+pub(super) fn find_scaled_in_damage(
+    hay: &Image,
+    needle: &Image,
+    tolerance: f64,
+    damage: &Damage,
+    last: Option<ScaledMatch>,
+) -> Option<ScaledMatch> {
+    if damage.is_empty() {
+        return last;
+    }
+    if let Some(m) = &last
+        && damage.intersects(&Area {
+            x: m.hit.x,
+            y: m.hit.y,
+            width: m.width,
+            height: m.height,
+        })
+    {
+        // The old match changed, and a second copy elsewhere may not have.
+        return find_scaled(hay, needle, tolerance);
+    }
+    // The largest display scale bounds every variant's size.
+    let largest = DISPLAY_SCALES.into_iter().fold(1.0, f64::max);
+    let (width, height) = (
+        ((needle.width as f64 * largest).ceil() as u32).min(hay.width),
+        ((needle.height as f64 * largest).ceil() as u32).min(hay.height),
+    );
+    let Some(areas) = damage.search_areas(width, height) else {
+        return find_scaled(hay, needle, tolerance);
+    };
+    let mut best = last;
+    for area in areas {
+        let crop = hay.crop(area.x, area.y, area.width, area.height);
+        let Some(mut m) = find_scaled(&crop, needle, tolerance) else {
+            continue;
+        };
+        m.hit.x += area.x;
+        m.hit.y += area.y;
+        let better = best.as_ref().is_none_or(|b| {
+            m.hit
+                .diff
+                .total_cmp(&b.hit.diff)
+                .then((m.hit.y, m.hit.x).cmp(&(b.hit.y, b.hit.x)))
+                .is_lt()
+        });
+        if better {
+            best = Some(m);
         }
     }
     best
@@ -872,6 +929,49 @@ mod tests {
             spots(&all),
             (0..5).map(|i| (20 + i * 12, 30)).collect::<Vec<_>>()
         );
+    }
+
+    /// A still desktop with a noisy video patch, a blinking cursor and a needle
+    /// that comes and goes: every frame, the damage-limited search must give
+    /// the full search's answer.
+    #[test]
+    fn damage_limited_search_matches_a_full_search() {
+        let mut desktop = Image::new(240, 140);
+        desktop
+            .rgba
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+            .for_each(|(i, p)| p[..3].copy_from_slice(&[(i % 240) as u8, 90, 140]));
+        let needle = button(0);
+        let at = [(170, 100), (40, 30)];
+        for (case, &(nx, ny)) in at.iter().enumerate() {
+            let mut previous: Option<Image> = None;
+            let mut last = None;
+            for frame in 0..10u32 {
+                let mut hay = desktop.clone();
+                paste(&mut hay, &noise(60, 40, frame + 1), 20, 20, 0);
+                if frame % 4 < 2 {
+                    paste(&mut hay, &noise(2, 12, 9), 150, 90, 0);
+                }
+                if (4..7).contains(&frame) {
+                    // A slightly changed copy, so the tolerant passes decide.
+                    paste(&mut hay, &needle, nx, ny, (frame % 3) as i16);
+                }
+                let full = find_scaled(&hay, &needle, 10.0);
+                let damage = match &previous {
+                    Some(p) => super::super::damage::diff(p, &hay),
+                    None => Damage::full(hay.width, hay.height),
+                };
+                let limited = find_scaled_in_damage(&hay, &needle, 10.0, &damage, last);
+                let spot = |m: &Option<ScaledMatch>| m.as_ref().map(|m| (m.hit.x, m.hit.y));
+                assert_eq!(spot(&limited), spot(&full), "case {case} frame {frame}");
+                assert_eq!(full.is_some(), (4..7).contains(&frame), "frame {frame}");
+                last = limited;
+                previous = Some(hay);
+            }
+        }
     }
 
     /// A flat button: a gray face, a dark border and a small white arrow.
