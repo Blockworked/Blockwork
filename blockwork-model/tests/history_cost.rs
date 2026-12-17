@@ -229,6 +229,7 @@ struct Samples {
     redo: Vec<Duration>,
     on_copy: Vec<Duration>,
     retained: Vec<usize>,
+    edits_retained: Vec<usize>,
 }
 
 const GESTURES: usize = 200;
@@ -273,6 +274,15 @@ fn run(mut digest: Option<&mut Digest>, samples: &mut Samples) {
                 dispatch(doc, "redo", &json!({})).unwrap().unwrap();
             });
         }
+        // The 50 snapshots the edits left, measured apart from the copies below.
+        let before = LIVE.load(Ordering::Relaxed);
+        drop(std::mem::replace(
+            &mut doc.history,
+            History::new(UNDO_LIMIT),
+        ));
+        samples
+            .edits_retained
+            .push(before.saturating_sub(LIVE.load(Ordering::Relaxed)));
         for _ in 0..STEPS {
             // What editing.rs does for a reporter body: copy, checkpoint, swap in.
             step(&mut doc, &mut samples.on_copy, &mut |doc| {
@@ -328,15 +338,18 @@ fn history_cost() {
     for _ in 0..5 {
         run(None, &mut samples);
     }
-    let mut retained = samples.retained.clone();
-    retained.sort();
+    let mb = |mut v: Vec<usize>| {
+        v.sort();
+        v[v.len() / 2] as f64 / (1024.0 * 1024.0)
+    };
     println!("3,000-block macro (5 runs)");
     report("gesture", samples.gesture);
     report("undo", samples.undo);
     report("redo", samples.redo);
     report("edit on copy", samples.on_copy);
     println!(
-        "  history retained {:.1} MB",
-        retained[retained.len() / 2] as f64 / (1024.0 * 1024.0)
+        "  history after the edits {:.1} MB, after the copies {:.1} MB",
+        mb(samples.edits_retained),
+        mb(samples.retained)
     );
 }
