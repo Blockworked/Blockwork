@@ -109,7 +109,8 @@ fn document(detector: &str, case: Case) -> Macro {
         list(vec![K::RunWithin {
             duration: Value::number(1600.0),
             body,
-        }]),
+        }])
+        .into(),
     );
     doc.variables = [OBSERVATION, QUALIFIED, COMPLETED]
         .into_iter()

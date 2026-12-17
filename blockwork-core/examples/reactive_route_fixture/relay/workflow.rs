@@ -52,7 +52,7 @@ fn set(name: &str, value: f64) -> K {
 fn when(condition: Value, body: Vec<K>) -> K {
     K::If {
         condition,
-        body: instructions(body),
+        body: instructions(body).into(),
     }
 }
 
@@ -132,17 +132,19 @@ fn document(detector: &str, schedule: Option<Schedule>) -> Macro {
                     observation_field("frameId"),
                     observation_field("frameAgeMs"),
                 ],
-            )]),
+            )])
+            .into(),
             else_body: instructions(vec![
                 log_fields(OBSERVE_FAILURE_LOG, vec![observation_field("status")]),
                 K::ContinueLoop,
-            ]),
+            ])
+            .into(),
         });
     }
     route.push(K::IfElse {
         condition: op(Op::Gt, vec![length, number(0.0)]),
-        then_body: instructions(vec![K::SetVariable(LABEL.into(), field(first, "label"))]),
-        else_body: instructions(vec![K::SetVariable(LABEL.into(), Value::text(""))]),
+        then_body: instructions(vec![K::SetVariable(LABEL.into(), field(first, "label"))]).into(),
+        else_body: instructions(vec![K::SetVariable(LABEL.into(), Value::text(""))]).into(),
     });
     let dock = if sustained {
         vec![
@@ -226,8 +228,9 @@ fn document(detector: &str, schedule: Option<Schedule>) -> Macro {
             duration: number(schedule.map_or(8000.0, |run| run.limit().as_secs_f64() * 1000.0)),
             body: instructions(vec![K::Repeat {
                 count: number(schedule.map_or(85.0, |run| run.limit().as_secs_f64() * 10.0)),
-                body: instructions(route),
-            }]),
+                body: instructions(route).into(),
+            }])
+            .into(),
         }]),
     );
     doc.variables = [

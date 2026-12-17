@@ -51,7 +51,7 @@ pub(crate) struct Target {
 impl Target {
     /// `strand`'s body (everything under its header) in `mac`.
     pub(crate) fn new(mac: &Macro, strand: &Strand) -> Self {
-        Self::with_body(mac, strand, strand.instructions[1..].to_vec())
+        Self::with_body(mac, strand, strand.instructions.range(1..).to_vec())
     }
 
     /// Like [`Target::new`], with a body the watcher built (text expansion

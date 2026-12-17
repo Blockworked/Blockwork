@@ -58,7 +58,7 @@ fn templates() -> [Template; 7] {
                                 Direction::Click,
                             ))),
                             wait(100.0),
-                        ],
+                        ].into(),
                     }),
                 ]
             },
@@ -121,7 +121,7 @@ fn templates() -> [Template; 7] {
                                     ],
                                 ),
                             }),
-                        ],
+                        ].into(),
                     }),
                 ]
             },
@@ -150,15 +150,15 @@ fn templates() -> [Template; 7] {
                                         body: Value::text(""),
                                         headers: Value::text(""),
                                         variable: String::new(),
-                                    })],
-                                })],
+                                    })].into(),
+                                })].into(),
                                 catch_body: vec![ins(InstructionKind::Notify {
                                     title: Value::text("Website is down"),
                                     message: Value::op(Op::from_name("LastError"), vec![]),
-                                })],
+                                })].into(),
                             }),
                             wait(5.0 * 60.0 * 1000.0),
-                        ],
+                        ].into(),
                     }),
                 ]
             },
@@ -244,11 +244,11 @@ pub(crate) fn build(id: &str) -> Result<Macro, String> {
         template.info.description.into(),
         vec![],
     );
-    mac.graph.strands[0].instructions = (template.build)();
+    std::sync::Arc::make_mut(&mut mac.graph.strands[0]).instructions = (template.build)().into();
     for (index, instructions) in (template.more)().into_iter().enumerate() {
         let mut strand = blockwork_core::macros::Strand::new(0, 160 * (index as i32 + 1));
-        strand.instructions = instructions;
-        mac.graph.strands.push(strand);
+        strand.instructions = instructions.into();
+        mac.graph.push_strand(strand);
     }
     mac.settings.always_listen = template.always_listen;
     Ok(mac)

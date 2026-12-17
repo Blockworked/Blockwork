@@ -158,7 +158,7 @@ mod tests {
             branches: vec![],
             saved: Box::new(Value::number(0.0)),
         };
-        graph.strands.push(Strand {
+        graph.push_strand(Strand {
             id: "source".into(),
             x: 0,
             y: 0,
@@ -171,14 +171,17 @@ mod tests {
                     id: "owner".into(),
                     kind: InstructionKind::Wait(value),
                 },
-            ],
+            ]
+            .into(),
         });
         let location = json!({ "kind": "Field", "strand_id": "source", "index": [{"index": 1}], "field_id": "WaitDuration", "path": [] });
         let id = format!("{PREFIX}{}", json!({ "location": location, "slot": 0 }));
         let branches = graph
             .open_reporter_branches(std::slice::from_ref(&id), &read_body)
             .unwrap();
-        graph.strands[0].instructions.remove(0);
+        std::sync::Arc::make_mut(&mut graph.strands[0])
+            .instructions
+            .remove(0);
         graph.strand_mut(&id).unwrap().instructions.push(
             crate::frontend::dto_to_instruction(&serde_json::from_value(wait("nested")).unwrap())
                 .unwrap(),

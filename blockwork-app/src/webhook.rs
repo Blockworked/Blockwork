@@ -325,7 +325,7 @@ fn fire(path: &str, body: &str, state: &SharedState, app: &AppHandle) -> usize {
                 fires.push((
                     mac.id.clone(),
                     fired_message(strand.instructions.first().map(|i| &i.kind)),
-                    strand.instructions[1..].to_vec(),
+                    strand.instructions.range(1..).to_vec(),
                     variables,
                     mac.lists.clone(),
                     input,

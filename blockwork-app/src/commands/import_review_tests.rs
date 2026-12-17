@@ -10,7 +10,8 @@ fn lists_what_a_macro_can_do_including_nested_blocks_and_reporters() {
         body: vec![Instruction::new(InstructionKind::Log(Value::op(
             Op::from_name("ShellOutput"),
             vec![Value::text("ls")],
-        )))],
+        )))]
+        .into(),
     });
     let mac = Macro {
         id: "m".into(),
@@ -27,8 +28,12 @@ fn lists_what_a_macro_can_do_including_nested_blocks_and_reporters() {
                     Instruction::new(InstructionKind::Token(InputToken::Text(
                         Value::text("hi").into(),
                     ))),
-                ],
-            }],
+                ]
+                .into(),
+            }]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             ..MacroGraph::new()
         },
         signals: Vec::new(),
@@ -61,8 +66,11 @@ fn macro_of(instructions: Vec<Instruction>) -> Macro {
                 id: "s1".into(),
                 x: 0,
                 y: 0,
-                instructions,
-            }],
+                instructions: instructions.into(),
+            }]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             ..MacroGraph::new()
         },
         signals: Vec::new(),
@@ -85,7 +93,7 @@ fn spots_browser_blocks_and_reporters_anywhere() {
     assert!(uses_browser(&macro_of(vec![open])));
     let nested = Instruction::new(InstructionKind::If {
         condition: Value::op(Op::from_name("BrowserConnected"), vec![]),
-        body: vec![],
+        body: vec![].into(),
     });
     assert!(uses_browser(&macro_of(vec![nested])));
 }

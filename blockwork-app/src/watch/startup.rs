@@ -162,19 +162,21 @@ mod tests {
 
     fn startup_macro(name: &str, listen: bool) -> Macro {
         let mut mac = Macro::new(name.into(), "".into(), vec![]);
-        mac.graph.strands[0].instructions = vec![
+        std::sync::Arc::make_mut(&mut mac.graph.strands[0]).instructions = vec![
             Instruction::new(InstructionKind::WhenSystemStarts),
             Instruction::new(InstructionKind::Log(
                 blockwork_core::input::value::Value::text("hi"),
             )),
-        ];
+        ]
+        .into();
         // A startup header further down a strand isn't a trigger.
         let mut loose = Strand::new(0, 200);
         loose.instructions = vec![
             Instruction::new(InstructionKind::WhenRan),
             Instruction::new(InstructionKind::WhenSystemStarts),
-        ];
-        mac.graph.strands.push(loose);
+        ]
+        .into();
+        mac.graph.push_strand(loose);
         mac.settings.always_listen = listen;
         mac
     }

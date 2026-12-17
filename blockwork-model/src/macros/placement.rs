@@ -2,6 +2,7 @@
 //! insert by every host that edits a macro (the app and the website).
 
 use super::{Instruction, InstructionKind, Macro, Strand};
+use crate::macros::Body;
 use blockstitch_core::editor::PathStep;
 
 /// A `Return` block only makes sense inside a value-returning custom
@@ -37,7 +38,7 @@ pub fn check_loop_control(
     ) {
         return Ok(());
     }
-    let mut list: &[Instruction] = &strand.instructions;
+    let mut list: &Body = &strand.instructions;
     for step in path {
         let Some(slot) = step.slot else { break };
         let Some(ancestor) = list.get(step.index) else {
@@ -73,7 +74,7 @@ mod tests {
             id: "s1".into(),
             x: 0,
             y: 0,
-            instructions,
+            instructions: instructions.into(),
         }
     }
 
@@ -116,7 +117,7 @@ mod tests {
             Instruction::new(InstructionKind::WhenRan),
             Instruction::new(InstructionKind::Repeat {
                 count: Value::number(3.0),
-                body: vec![],
+                body: vec![].into(),
             }),
         ]);
         // Path: strand[1] (Repeat) -> slot 0 (its body) -> insertion index 0.
@@ -148,8 +149,9 @@ mod tests {
                 condition: Value::Bool,
                 body: vec![Instruction::new(InstructionKind::If {
                     condition: Value::Bool,
-                    body: vec![],
-                })],
+                    body: vec![].into(),
+                })]
+                .into(),
             }),
         ]);
         // strand[1] (While) -> slot 0 -> [0] (If) -> slot 0 -> insertion index 0.
@@ -183,7 +185,7 @@ mod tests {
             Instruction::new(InstructionKind::WhenRan),
             Instruction::new(InstructionKind::If {
                 condition: Value::Bool,
-                body: vec![],
+                body: vec![].into(),
             }),
         ]);
         let path = vec![
