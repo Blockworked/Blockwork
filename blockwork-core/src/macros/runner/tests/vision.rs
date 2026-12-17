@@ -324,7 +324,8 @@ fn live_image_picks() {
                     pick,
                     region: None,
                 }),
-            ],
+            ]
+            .into(),
             Arc::new(Mutex::new(Moves(Arc::clone(&moves)))),
             None,
             1.0,
@@ -356,7 +357,8 @@ fn image_blocks_without_an_image_fail_softly() {
                 count_variable: None,
             }),
             set("after", Value::number(1.0)),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -398,7 +400,8 @@ fn observation_failure_replaces_an_older_result_with_a_readable_status() {
                         ],
                     ),
                 ),
-            ],
+            ]
+            .into(),
             noop_emulator(),
             None,
             1.0,

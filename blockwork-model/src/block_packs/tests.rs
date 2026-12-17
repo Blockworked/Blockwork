@@ -291,7 +291,7 @@ fn packs_carry_every_output_variable_of_nested_blocks() {
     };
     let repeat = InstructionKind::Repeat {
         count: Value::number(2.0),
-        body: vec![Instruction::new(find), Instruction::new(detect)],
+        body: vec![Instruction::new(find), Instruction::new(detect)].into(),
     };
     let id = make_block(&mut author, "look", vec![repeat]);
     let pack = pack_from_macro(
@@ -352,7 +352,7 @@ fn removing_packs_scrubs_nested_calls_and_preserves_shared_blocks() {
             Instruction::new(call(&outer)),
             Instruction::new(InstructionKind::Repeat {
                 count: Value::number(2.0),
-                body: vec![Instruction::new(call(&outer))],
+                body: vec![Instruction::new(call(&outer))].into(),
             }),
             Instruction::new(InstructionKind::Log(Value::Call {
                 block_id: outer.clone(),

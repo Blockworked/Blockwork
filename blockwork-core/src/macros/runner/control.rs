@@ -703,7 +703,7 @@ fn run_each(
     ctx: &mut ExecCtx,
     depth: u32,
     variable: &str,
-    body: &[Instruction],
+    body: &Body,
     values: Vec<Evaluated>,
 ) -> Result<Next, String> {
     let mut iterations = 0;
@@ -853,7 +853,7 @@ fn in_window(
 impl WindowScope {
     /// Runs `body` aimed at the window, then puts the strand's input,
     /// origin and screen source back, whatever way the body ended.
-    fn run(self, body: &[Instruction], ctx: &mut ExecCtx, depth: u32) -> Result<Flow, String> {
+    fn run(self, body: &Body, ctx: &mut ExecCtx, depth: u32) -> Result<Flow, String> {
         match self {
             WindowScope::Front { pattern, by } => {
                 let saved = crate::screen::swap_origin(Some((pattern, by)));

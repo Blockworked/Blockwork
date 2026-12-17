@@ -56,7 +56,8 @@ fn when_ran_strand(id: &str, wait_ms: f64) -> Strand {
         instructions: vec![
             Instruction::new(InstructionKind::WhenRan),
             Instruction::new(InstructionKind::Wait(Value::number(wait_ms))),
-        ],
+        ]
+        .into(),
     }
 }
 
@@ -85,7 +86,7 @@ fn macro_with_double_block(caller_instructions: Vec<Instruction>) -> Macro {
                     instructions: {
                         let mut ins = vec![Instruction::new(InstructionKind::WhenRan)];
                         ins.extend(caller_instructions);
-                        ins
+                        ins.into()
                     },
                 },
                 Strand {
@@ -99,7 +100,8 @@ fn macro_with_double_block(caller_instructions: Vec<Instruction>) -> Macro {
                             args: vec![Value::Param { name: "n".into() }, Value::number(2.0)],
                             saved: Box::new(Value::number(0.0)),
                         })),
-                    ],
+                    ]
+                    .into(),
                 },
             ]
             .into_iter()
@@ -294,7 +296,7 @@ fn run_instructions_with_lists(
 ) {
     run_fired_strand(
         crate::run_log::Source::default(),
-        instructions,
+        instructions.into(),
         emulator,
         stop_flag,
         speed_multiplier,

@@ -22,7 +22,8 @@ fn run_executes_all_when_ran_strands_concurrently() {
                     y: 0,
                     instructions: vec![Instruction::new(InstructionKind::Wait(Value::number(
                         150.0,
-                    )))],
+                    )))]
+                    .into(),
                 },
             ]
             .into_iter()
@@ -168,7 +169,8 @@ fn run_macro_waits_for_the_other_run_to_end() {
                 wait: true,
             }),
             set("after", Value::number(1.0)),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -350,7 +352,11 @@ fn lock_blocks_run_their_body_and_give_up_when_stopped() {
     };
     let vars = empty_vars();
     run_instructions(
-        vec![lock("runner-free", vec![set("ran", Value::number(1.0))])],
+        vec![lock(
+            "runner-free",
+            vec![set("ran", Value::number(1.0))].into(),
+        )]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -370,13 +376,13 @@ fn lock_blocks_run_their_body_and_give_up_when_stopped() {
     let worker_stop = Arc::clone(&stop);
     let vars = empty_vars();
     let worker_vars = Arc::clone(&vars);
-    let instruction = lock("runner-busy", vec![set("ran", Value::number(1.0))]);
+    let instruction = lock("runner-busy", vec![set("ran", Value::number(1.0))].into());
     let block_id = instruction.id.clone();
     let (finished, completion) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
         run_fired_strand(
             crate::run_log::Source::for_macro("runner-lock-cancellation", "Lock cancellation"),
-            vec![instruction],
+            vec![instruction].into(),
             noop_emulator(),
             Some(worker_stop),
             1.0,
@@ -445,7 +451,8 @@ fn file_blocks_copy_move_and_delete() {
                     vec![Value::text("size"), p("c.txt")],
                 ),
             ),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -477,7 +484,8 @@ fn wait_for_app_and_read_typing_give_up_after_their_limits() {
                 count: None,
                 timeout: Some(Value::number(100.0)),
             }),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,

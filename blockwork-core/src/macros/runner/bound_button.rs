@@ -6,7 +6,7 @@ pub(super) fn run(
     ins: &Instruction,
     selector: &Value,
     duration: &Value,
-    body: &[Instruction],
+    body: &Body,
     ctx: &mut ExecCtx,
     depth: u32,
 ) -> Result<Next, String> {
@@ -87,7 +87,7 @@ pub(super) fn run(
     ins: &Instruction,
     _selector: &Value,
     _duration: &Value,
-    _body: &[Instruction],
+    _body: &Body,
     ctx: &mut ExecCtx,
     _depth: u32,
 ) -> Result<Next, String> {

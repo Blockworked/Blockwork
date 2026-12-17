@@ -11,8 +11,10 @@ fn if_runs_body_when_condition_true() {
             body: vec![Instruction::new(InstructionKind::SetVariable(
                 "x".to_string(),
                 Value::number(1.0),
-            ))],
-        })],
+            ))]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -30,8 +32,10 @@ fn if_skips_body_when_condition_false() {
             body: vec![Instruction::new(InstructionKind::SetVariable(
                 "x".to_string(),
                 Value::number(1.0),
-            ))],
-        })],
+            ))]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -49,12 +53,15 @@ fn if_else_runs_the_matching_branch() {
             then_body: vec![Instruction::new(InstructionKind::SetVariable(
                 "x".to_string(),
                 Value::number(1.0),
-            ))],
+            ))]
+            .into(),
             else_body: vec![Instruction::new(InstructionKind::SetVariable(
                 "x".to_string(),
                 Value::number(2.0),
-            ))],
-        })],
+            ))]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -69,12 +76,15 @@ fn if_else_runs_the_matching_branch() {
             then_body: vec![Instruction::new(InstructionKind::SetVariable(
                 "x".to_string(),
                 Value::number(1.0),
-            ))],
+            ))]
+            .into(),
             else_body: vec![Instruction::new(InstructionKind::SetVariable(
                 "x".to_string(),
                 Value::number(2.0),
-            ))],
-        })],
+            ))]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -97,9 +107,12 @@ fn nested_if_inside_if_runs_only_when_both_true() {
                 body: vec![Instruction::new(InstructionKind::SetVariable(
                     "x".to_string(),
                     Value::number(1.0),
-                ))],
-            })],
-        })],
+                ))]
+                .into(),
+            })]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -116,9 +129,12 @@ fn nested_if_inside_if_runs_only_when_both_true() {
                 body: vec![Instruction::new(InstructionKind::SetVariable(
                     "x".to_string(),
                     Value::number(1.0),
-                ))],
-            })],
-        })],
+                ))]
+                .into(),
+            })]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -156,7 +172,8 @@ fn return_inside_if_branch_bubbles_up_through_reporter_block() {
                                 saved: Box::new(Value::number(0.0)),
                             },
                         )),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "body".into(),
@@ -168,11 +185,13 @@ fn return_inside_if_branch_bubbles_up_through_reporter_block() {
                             condition: true_cond(),
                             body: vec![Instruction::new(InstructionKind::Return(Value::number(
                                 42.0,
-                            )))],
+                            )))]
+                            .into(),
                         }),
                         // Never reached if the branch's Return correctly halted the body.
                         Instruction::new(InstructionKind::Return(Value::number(0.0))),
-                    ],
+                    ]
+                    .into(),
                 },
             ]
             .into_iter()
@@ -214,8 +233,10 @@ fn repeat_runs_body_n_times() {
             body: vec![Instruction::new(InstructionKind::ChangeVariable(
                 "x".to_string(),
                 Value::number(1.0),
-            ))],
-        })],
+            ))]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -233,8 +254,10 @@ fn repeat_with_zero_or_negative_count_never_runs_body() {
             body: vec![Instruction::new(InstructionKind::SetVariable(
                 "x".to_string(),
                 Value::number(1.0),
-            ))],
-        })],
+            ))]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -256,10 +279,12 @@ fn escape_loop_stops_repeat_early() {
                 )),
                 Instruction::new(InstructionKind::If {
                     condition: true_cond(),
-                    body: vec![Instruction::new(InstructionKind::EscapeLoop)],
+                    body: vec![Instruction::new(InstructionKind::EscapeLoop)].into(),
                 }),
-            ],
-        })],
+            ]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -285,8 +310,10 @@ fn continue_loop_skips_rest_of_iteration_but_keeps_looping() {
                     "x".to_string(),
                     Value::number(100.0),
                 )),
-            ],
-        })],
+            ]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -316,8 +343,10 @@ fn while_loop_runs_until_condition_goes_false() {
             body: vec![Instruction::new(InstructionKind::ChangeVariable(
                 "x".to_string(),
                 Value::number(1.0),
-            ))],
-        })],
+            ))]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -335,8 +364,10 @@ fn while_loop_with_false_condition_never_runs_body() {
             body: vec![Instruction::new(InstructionKind::SetVariable(
                 "x".to_string(),
                 Value::number(1.0),
-            ))],
-        })],
+            ))]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -369,11 +400,13 @@ fn forever_loop_runs_until_escape_loop() {
                         ],
                         saved: Box::new(Value::Bool),
                     },
-                    then_body: vec![Instruction::new(InstructionKind::EscapeLoop)],
-                    else_body: vec![],
+                    then_body: vec![Instruction::new(InstructionKind::EscapeLoop)].into(),
+                    else_body: vec![].into(),
                 }),
-            ],
-        })],
+            ]
+            .into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -394,7 +427,10 @@ fn forever_loop_is_interrupted_by_stop_flag() {
     });
     let start = Instant::now();
     run_instructions(
-        vec![Instruction::new(InstructionKind::Forever { body: vec![] })],
+        vec![Instruction::new(InstructionKind::Forever {
+            body: vec![].into(),
+        })]
+        .into(),
         noop_emulator(),
         Some(stop_flag),
         1.0,
@@ -434,7 +470,8 @@ fn return_inside_repeat_bubbles_up_through_reporter_block() {
                                 saved: Box::new(Value::number(0.0)),
                             },
                         )),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "body".into(),
@@ -446,11 +483,13 @@ fn return_inside_repeat_bubbles_up_through_reporter_block() {
                             count: Value::number(10.0),
                             body: vec![Instruction::new(InstructionKind::Return(Value::number(
                                 7.0,
-                            )))],
+                            )))]
+                            .into(),
                         }),
                         // Never reached if Return correctly halted the loop and the body.
                         Instruction::new(InstructionKind::Return(Value::number(0.0))),
-                    ],
+                    ]
+                    .into(),
                 },
             ]
             .into_iter()
@@ -494,7 +533,8 @@ fn escape_loop_with_no_enclosing_loop_is_a_harmless_no_op() {
                 "x".to_string(),
                 Value::number(1.0),
             )),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,

@@ -88,7 +88,8 @@ mod tests {
         std::sync::Arc::make_mut(&mut mac.graph.strands[0]).instructions = vec![
             Instruction::new(InstructionKind::WhenTrayItem(Value::text(label))),
             Instruction::new(InstructionKind::Log(Value::text("hi"))),
-        ];
+        ]
+        .into();
         mac.settings.always_listen = listen;
         mac
     }

@@ -27,6 +27,8 @@ pub use fields::FieldId;
 /// One instruction on the canvas: Blockwork's [`InstructionKind`] plus the
 /// stable id blockstitch tracks it by.
 pub type Instruction = blockstitch_core::graph::Instruction<InstructionKind>;
+/// A list of instructions: a strand or a nested body. Copies share what an edit leaves alone.
+pub type Body = blockstitch_core::graph::Body<InstructionKind>;
 /// One draggable stack of Blockwork instructions.
 pub type Strand = blockstitch_core::graph::Strand<InstructionKind>;
 
@@ -476,8 +478,9 @@ impl Macro {
     /// near its old strand. Idempotent - a save with no legacy `Comment`
     /// instructions left is a no-op.
     fn migrate_legacy_comments(&mut self) {
-        fn extract(list: &mut Vec<Instruction>, out: &mut Vec<String>) {
-            list.retain_mut(|ins| {
+        fn extract(list: &mut Body, out: &mut Vec<String>) {
+            let mut kept = Body::new();
+            for mut ins in std::mem::take(list) {
                 for slot in 0..2u8 {
                     if let Some(body) = ins.body_mut(slot) {
                         extract(body, out);
@@ -485,11 +488,11 @@ impl Macro {
                 }
                 if let InstructionKind::Comment(text) = &ins.kind {
                     out.push(text.clone());
-                    false
                 } else {
-                    true
+                    kept.push(ins);
                 }
-            });
+            }
+            *list = kept;
         }
         for strand in self.graph.strands.iter_mut().map(Arc::make_mut) {
             let mut texts = Vec::new();

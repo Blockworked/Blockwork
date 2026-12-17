@@ -35,7 +35,8 @@ fn reporter(id: &str, inputs: &[&str], value: Value) -> (Strand, BlockDef) {
         instructions: vec![
             Instruction::new(InstructionKind::BlockHeader(id.into())),
             Instruction::new(InstructionKind::Return(value)),
-        ],
+        ]
+        .into(),
     };
     let pieces = inputs
         .iter()
@@ -116,7 +117,8 @@ fn run_calls(macro_id: &str, values: Vec<Value>) -> (Vec<Option<Evaluated>>, Vec
                     condition: op(Op::Lte, vec![param("n"), Value::number(1.0)]),
                     body: vec![Instruction::new(InstructionKind::Return(Value::number(
                         1.0,
-                    )))],
+                    )))]
+                    .into(),
                 }),
             );
         }
@@ -281,7 +283,8 @@ fn command_call_is_skipped_after_a_failed_middle_argument() {
                 "x1".into(),
                 Value::text("after"),
             )),
-        ],
+        ]
+        .into(),
     };
 
     let (values, errors) = run_call_fixture("command-calls-middle", vec![caller, body], vec![def]);

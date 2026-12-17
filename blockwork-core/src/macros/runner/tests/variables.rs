@@ -161,7 +161,8 @@ fn set_variable_writes_evaluated_value() {
         vec![Instruction::new(InstructionKind::SetVariable(
             "x".to_string(),
             Value::number(5.0),
-        ))],
+        ))]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -180,7 +181,8 @@ fn change_variable_adds_to_existing_numeric_value() {
         vec![Instruction::new(InstructionKind::ChangeVariable(
             "x".to_string(),
             Value::number(5.0),
-        ))],
+        ))]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -202,7 +204,8 @@ fn change_variable_coerces_non_numeric_current_value_to_zero() {
         vec![Instruction::new(InstructionKind::ChangeVariable(
             "x".to_string(),
             Value::number(5.0),
-        ))],
+        ))]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -223,7 +226,8 @@ fn change_variable_with_text_delta_is_a_no_op() {
             Value::Text {
                 value: "abc".to_string(),
             },
-        ))],
+        ))]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -247,7 +251,8 @@ fn set_variable_value_can_read_other_variables() {
             Value::Var {
                 name: "y".to_string(),
             },
-        ))],
+        ))]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -338,16 +343,17 @@ fn for_each_loops_and_dict_blocks() {
                 body: vec![
                     Instruction::new(InstructionKind::If {
                         condition: Value::op(Op::Eq, vec![var("item"), text("stop")]),
-                        body: vec![Instruction::new(InstructionKind::EscapeLoop)],
+                        body: vec![Instruction::new(InstructionKind::EscapeLoop)].into(),
                     }),
                     append("seen", var("item")),
-                ],
+                ]
+                .into(),
             }),
             Instruction::new(InstructionKind::ForEachPart {
                 text: text("x;y;z"),
                 separator: text(";"),
                 variable: "part".into(),
-                body: vec![append("parts", var("part"))],
+                body: vec![append("parts", var("part"))].into(),
             }),
             Instruction::new(InstructionKind::SetDictKey {
                 name: "prices".into(),
@@ -368,7 +374,8 @@ fn for_each_loops_and_dict_blocks() {
                         var("key"),
                         Value::op(Op::from_name("DictValue"), vec![var("key"), text("prices")]),
                     ),
-                )],
+                )]
+                .into(),
             }),
             Instruction::new(InstructionKind::DeleteDictKey {
                 name: "prices".into(),
@@ -378,7 +385,8 @@ fn for_each_loops_and_dict_blocks() {
                 "size",
                 Value::op(Op::from_name("DictSize"), vec![text("prices")]),
             ),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -412,7 +420,8 @@ fn for_each_loops_and_dict_blocks() {
                     vec![text("name"), text("prices")],
                 ),
             ),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -430,7 +439,8 @@ fn for_each_loops_and_dict_blocks() {
         crate::run_log::Source::default(),
         vec![Instruction::new(InstructionKind::ClearDict {
             name: "prices".into(),
-        })],
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -458,8 +468,9 @@ fn for_each_file_walks_a_folder_in_name_order() {
         vec![Instruction::new(InstructionKind::ForEachFile {
             folder: Value::text(dir.to_str().unwrap()),
             variable: "path".into(),
-            body: vec![bump("found")],
-        })],
+            body: vec![bump("found")].into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,

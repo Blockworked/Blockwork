@@ -7,8 +7,8 @@ use crate::macros::priority::raise_current_thread_priority;
 #[cfg(blockwork_run_trace)]
 use crate::macros::trace::RunHistory;
 use crate::macros::{
-    BlockKind, ImageMatch, ImagePick, Instruction, InstructionKind, LaunchOptions, Macro, Role,
-    StopScope, Strand,
+    BlockKind, Body, ImageMatch, ImagePick, Instruction, InstructionKind, LaunchOptions, Macro,
+    Role, StopScope, Strand,
 };
 use blockstitch_core::execution::Deadline;
 use blockstitch_core::graph::{
@@ -35,7 +35,7 @@ pub type VariableStore = Arc<Mutex<HashMap<String, Evaluated>>>;
 pub struct BlockRuntime {
     pub input_names: Vec<String>,
     pub branch_names: Vec<String>,
-    pub body: Vec<Instruction>,
+    pub body: Body,
     pub variable_defaults: Vec<(String, Evaluated)>,
 }
 
@@ -94,7 +94,7 @@ struct ExecCtx<'a> {
     /// leaves the button physically stuck down for the rest of the session.
     pressed_buttons: &'a mut Vec<MacroButton>,
     param_env: HashMap<String, Evaluated>,
-    branch_env: HashMap<String, Vec<Instruction>>,
+    branch_env: HashMap<String, Body>,
     /// Names this run in the run log.
     source: Arc<crate::run_log::Source>,
     /// Block behind the error currently unwinding, for the run log.
@@ -239,7 +239,7 @@ fn resolve_calls_and_params(value: &Value, ctx: &mut ExecCtx, depth: u32) -> Res
             }
             let branch_values = branches
                 .iter()
-                .map(|body| crate::frontend::reporter_branch_to_instructions(body))
+                .map(|body| crate::frontend::reporter_branch_to_instructions(body).map(Body::from))
                 .collect::<Result<Vec<_>, _>>()?;
             match call_block(block_id, evaluated_args, branch_values, ctx, depth + 1)? {
                 Some(e) => Ok(e.into_value()),
@@ -256,7 +256,7 @@ fn resolve_calls_and_params(value: &Value, ctx: &mut ExecCtx, depth: u32) -> Res
 fn call_block(
     block_id: &str,
     arg_values: Vec<Evaluated>,
-    branch_values: Vec<Vec<Instruction>>,
+    branch_values: Vec<Body>,
     ctx: &mut ExecCtx,
     depth: u32,
 ) -> Result<Option<Evaluated>, String> {
@@ -282,7 +282,7 @@ fn call_block(
         .cloned()
         .zip(arg_values)
         .collect();
-    let new_branches: HashMap<String, Vec<Instruction>> = runtime
+    let new_branches: HashMap<String, Body> = runtime
         .branch_names
         .iter()
         .cloned()
@@ -470,7 +470,7 @@ pub type BlockTable = Arc<HashMap<String, BlockRuntime>>;
 const SIGNAL_KEY: &str = "\u{1}signal:";
 
 /// The bodies of this run's `WhenSignal` strands listening for `name`.
-fn signal_bodies(ctx: &mut ExecCtx, name: &str, depth: u32) -> Vec<Vec<Instruction>> {
+fn signal_bodies(ctx: &mut ExecCtx, name: &str, depth: u32) -> Vec<Body> {
     let table = Arc::clone(&ctx.block_table);
     let mut keys: Vec<_> = table.keys().filter(|k| k.starts_with(SIGNAL_KEY)).collect();
     keys.sort();
@@ -487,7 +487,7 @@ fn signal_bodies(ctx: &mut ExecCtx, name: &str, depth: u32) -> Vec<Vec<Instructi
             listens
                 .trim()
                 .eq_ignore_ascii_case(name.trim())
-                .then(|| body[1..].to_vec())
+                .then(|| body.range(1..))
         })
         .collect()
 }
@@ -524,7 +524,7 @@ impl Spawner {
     }
 
     /// Runs `body` on a thread of its own named `name`.
-    fn spawn(&self, name: String, body: Vec<Instruction>) -> Option<std::thread::JoinHandle<()>> {
+    fn spawn(&self, name: String, body: Body) -> Option<std::thread::JoinHandle<()>> {
         let run = StrandRun {
             source: Arc::clone(&self.source),
             emulator: Arc::clone(&self.emulator),
@@ -795,7 +795,7 @@ impl Run for Macro {
                     BlockRuntime {
                         input_names: def.input_names().map(str::to_string).collect(),
                         branch_names: def.branch_names().map(str::to_string).collect(),
-                        body: strand.instructions[1..].to_vec(),
+                        body: strand.instructions.range(1..),
                         variable_defaults: Vec::new(),
                     },
                 );
@@ -828,7 +828,8 @@ impl Run for Macro {
                         branch_names: Vec::new(),
                         body: vec![Instruction::new(InstructionKind::Return(Value::Var {
                             name: pack.variable_key(&var.name),
-                        }))],
+                        }))]
+                        .into(),
                         variable_defaults: defaults.clone(),
                     },
                 );
@@ -999,7 +1000,7 @@ pub(super) struct StrandRun {
 /// releases any keys/buttons still held, whether the strand finished,
 /// stopped, or errored. A `Return` reaching strand level has nowhere to hand
 /// its value, so it is dropped.
-pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
+pub(super) fn run_strand(run: StrandRun, instructions: Body) {
     let StrandRun {
         source,
         emulator,
@@ -1104,7 +1105,7 @@ pub(super) fn run_strand(run: StrandRun, instructions: Vec<Instruction>) {
 /// Runs `instructions` with no custom blocks or lists, for tests and
 /// callers that don't need them.
 pub fn run_instructions(
-    instructions: Vec<Instruction>,
+    instructions: Body,
     emulator: Arc<Mutex<dyn InputBackend>>,
     stop_flag: Option<Arc<Mutex<bool>>>,
     speed_multiplier: f64,
@@ -1129,7 +1130,7 @@ pub fn run_instructions(
 #[allow(clippy::too_many_arguments)]
 pub fn run_fired_strand(
     source: crate::run_log::Source,
-    instructions: Vec<Instruction>,
+    instructions: Body,
     emulator: Arc<Mutex<dyn InputBackend>>,
     stop_flag: Option<Arc<Mutex<bool>>>,
     speed_multiplier: f64,
@@ -1157,7 +1158,7 @@ pub fn run_fired_strand(
     run_strand(run, instructions);
 }
 
-fn run_block(instructions: &[Instruction], ctx: &mut ExecCtx, depth: u32) -> Result<Flow, String> {
+fn run_block(instructions: &Body, ctx: &mut ExecCtx, depth: u32) -> Result<Flow, String> {
     run_block_on_schedule(
         instructions,
         ctx,
@@ -1216,7 +1217,7 @@ impl Drop for BlockTimer {
 /// Returns early on a return or loop-control block; `Err` is a hard failure
 /// (too deep, or a bad return value). The stop flag is checked between blocks.
 fn run_block_on_schedule(
-    instructions: &[Instruction],
+    instructions: &Body,
     ctx: &mut ExecCtx,
     depth: u32,
     mut wait_schedule: Option<Instant>,

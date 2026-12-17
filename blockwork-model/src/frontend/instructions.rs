@@ -11,7 +11,7 @@ use crate::input::gamepad::{GamepadAxis, GamepadButton, GamepadStick};
 use crate::input::index_to_mouse_button;
 use crate::input::touch::TouchGestureKind;
 use crate::input::ui::{UiAction, UiProperty};
-use crate::macros::{StopScope, empty_text};
+use crate::macros::{Body, StopScope, empty_text};
 
 /// One field's wire form: the same value for most types, the DTO list for a
 /// nested body.
@@ -31,6 +31,15 @@ impl<T: Clone> Wire<T> for T {
 
 /// A body is dropped whole if any block in it doesn't convert.
 impl Wire<Vec<InstructionDto>> for Vec<Instruction> {
+    fn to_wire(&self) -> Vec<InstructionDto> {
+        self.iter().map(instruction_to_dto).collect()
+    }
+    fn from_wire(wire: &Vec<InstructionDto>) -> Option<Self> {
+        wire.iter().map(dto_to_instruction).collect()
+    }
+}
+
+impl Wire<Vec<InstructionDto>> for Body {
     fn to_wire(&self) -> Vec<InstructionDto> {
         self.iter().map(instruction_to_dto).collect()
     }

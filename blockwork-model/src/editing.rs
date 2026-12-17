@@ -543,7 +543,7 @@ pub fn add_strand<D: Document>(
     let id = mac.add_strand(
         x.unwrap_or(default_x),
         y.unwrap_or(default_y),
-        instruction.into_iter().collect(),
+        instruction.into_iter().collect::<Vec<_>>(),
     );
     if has_instruction {
         ensure_inserted_variable(doc, variable_to_create);

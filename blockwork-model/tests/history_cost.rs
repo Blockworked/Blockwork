@@ -12,7 +12,7 @@ use blockwork_model::editing::{
 };
 use blockwork_model::input::value::Value;
 use blockwork_model::macros::{
-    Instruction, InstructionKind, Macro, Strand, UNDO_LIMIT, UndoSnapshot, migrate,
+    Body, Instruction, InstructionKind, Macro, Strand, UNDO_LIMIT, UndoSnapshot, migrate,
 };
 use serde_json::json;
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -88,7 +88,7 @@ fn group(n: usize) -> Vec<Instruction> {
         wait(n),
         Instruction::new(InstructionKind::If {
             condition: Value::Bool,
-            body,
+            body: body.into(),
         }),
     ]
 }
@@ -126,12 +126,7 @@ fn count_blocks(mac: &Macro) -> usize {
 
 /// Every Wait block's address.
 fn waits(mac: &Macro) -> Vec<(String, Vec<PathStep>)> {
-    fn walk(
-        out: &mut Vec<(String, Vec<PathStep>)>,
-        strand: &str,
-        list: &[Instruction],
-        at: &[PathStep],
-    ) {
+    fn walk(out: &mut Vec<(String, Vec<PathStep>)>, strand: &str, list: &Body, at: &[PathStep]) {
         for (i, ins) in list.iter().enumerate() {
             let mut path = at.to_vec();
             if matches!(ins.kind, InstructionKind::Wait(_)) {

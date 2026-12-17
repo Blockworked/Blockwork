@@ -8,7 +8,8 @@ fn stop_this_strand_unwinds_loops_and_custom_blocks_only() {
                 block_id: "double".into(),
                 args: vec![],
                 branches: vec![],
-            })],
+            })]
+            .into(),
         }),
         set("after", Value::number(1.0)),
     ]);
@@ -145,7 +146,8 @@ fn stop_all_leaves_another_macro_running() {
                 vec![
                     Instruction::new(InstructionKind::Wait(Value::number(40.0))),
                     set("unrelated", Value::number(1.0)),
-                ],
+                ]
+                .into(),
                 noop_emulator(),
                 None,
                 1.0,
@@ -155,7 +157,8 @@ fn stop_all_leaves_another_macro_running() {
         run_instructions(
             vec![Instruction::new(InstructionKind::Stop {
                 scope: StopScope::All,
-            })],
+            })]
+            .into(),
             noop_emulator(),
             None,
             1.0,
@@ -206,7 +209,7 @@ fn fire_in_macro(macro_id: &str, instructions: Vec<Instruction>, vars: &Variable
     let flag = crate::macros::run_registry::begin_macro_run(macro_id);
     run_fired_strand(
         crate::run_log::Source::for_macro(macro_id, "Fired"),
-        instructions,
+        instructions.into(),
         noop_emulator(),
         Some(Arc::clone(&flag)),
         1.0,

@@ -46,7 +46,8 @@ fn signal_rename_updates_nested_named_references_but_preserves_expressions() {
                         name: SignalName::new(Value::text("go"), true),
                         wait: false,
                     }),
-                ],
+                ]
+                .into(),
             }),
         ],
     );
@@ -418,7 +419,8 @@ fn detects_absolute_mouse_moves_in_nested_bodies() {
             condition: Value::Bool,
             body: vec![Instruction::new(InstructionKind::Token(
                 InputToken::MoveMouse(Value::number(10.0), Value::number(20.0), Coordinate::Abs),
-            ))],
+            ))]
+            .into(),
         }));
 
     assert!(mac.has_absolute_mouse_move());
@@ -532,7 +534,7 @@ fn prune_orphaned_comments_cascades_into_nested_wrap_body() {
     let inner_id = inner.id.clone();
     let if_ins = Instruction::new(InstructionKind::If {
         condition: Value::Bool,
-        body: vec![inner],
+        body: vec![inner].into(),
     });
     let mut mac = Macro::new("Test".into(), "".into(), vec![if_ins]);
     mac.comments.push(Comment {
@@ -861,7 +863,8 @@ fn rename_var_reaches_into_if_body_and_condition() {
             Value::Var {
                 name: "x".to_string(),
             },
-        ))],
+        ))]
+        .into(),
     });
     ins.rename_var("x", "y");
     match &ins.kind {
@@ -895,11 +898,13 @@ fn rename_var_reaches_into_if_else_both_branches() {
         then_body: vec![Instruction::new(InstructionKind::SetVariable(
             "x".to_string(),
             Value::number(1.0),
-        ))],
+        ))]
+        .into(),
         else_body: vec![Instruction::new(InstructionKind::SetVariable(
             "x".to_string(),
             Value::number(2.0),
-        ))],
+        ))]
+        .into(),
     });
     ins.rename_var("x", "y");
     match &ins.kind {
@@ -939,7 +944,8 @@ fn scrub_block_calls_reaches_into_nested_if_body() {
                 branches: vec![],
                 saved: Box::new(Value::number(0.0)),
             },
-        ))],
+        ))]
+        .into(),
     });
     ins.scrub_block_calls("gone");
     match &ins.kind {
@@ -960,32 +966,32 @@ fn scrub_block_calls_reaches_into_nested_if_body() {
 fn body_mut_addresses_if_and_if_else_slots() {
     let mut if_ins = InstructionKind::If {
         condition: Value::number(1.0),
-        body: vec![Instruction::new(InstructionKind::Comment("a".into()))],
+        body: vec![Instruction::new(InstructionKind::Comment("a".into()))].into(),
     };
     assert_eq!(
         if_ins.body_mut(0),
-        Some(&mut vec![Instruction::new(InstructionKind::Comment(
-            "a".into()
-        ))])
+        Some(&mut Body::from(vec![Instruction::new(
+            InstructionKind::Comment("a".into())
+        )]))
     );
     assert_eq!(if_ins.body_mut(1), None);
 
     let mut if_else = InstructionKind::IfElse {
         condition: Value::number(1.0),
-        then_body: vec![Instruction::new(InstructionKind::Comment("then".into()))],
-        else_body: vec![Instruction::new(InstructionKind::Comment("else".into()))],
+        then_body: vec![Instruction::new(InstructionKind::Comment("then".into()))].into(),
+        else_body: vec![Instruction::new(InstructionKind::Comment("else".into()))].into(),
     };
     assert_eq!(
         if_else.body_mut(0),
-        Some(&mut vec![Instruction::new(InstructionKind::Comment(
-            "then".into()
-        ))])
+        Some(&mut Body::from(vec![Instruction::new(
+            InstructionKind::Comment("then".into())
+        )]))
     );
     assert_eq!(
         if_else.body_mut(1),
-        Some(&mut vec![Instruction::new(InstructionKind::Comment(
-            "else".into()
-        ))])
+        Some(&mut Body::from(vec![Instruction::new(
+            InstructionKind::Comment("else".into())
+        )]))
     );
     assert_eq!(if_else.body_mut(2), None);
 }
@@ -994,35 +1000,35 @@ fn body_mut_addresses_if_and_if_else_slots() {
 fn body_mut_addresses_loop_slots() {
     let mut repeat = InstructionKind::Repeat {
         count: Value::number(3.0),
-        body: vec![Instruction::new(InstructionKind::Comment("a".into()))],
+        body: vec![Instruction::new(InstructionKind::Comment("a".into()))].into(),
     };
     assert_eq!(
         repeat.body_mut(0),
-        Some(&mut vec![Instruction::new(InstructionKind::Comment(
-            "a".into()
-        ))])
+        Some(&mut Body::from(vec![Instruction::new(
+            InstructionKind::Comment("a".into())
+        )]))
     );
     assert_eq!(repeat.body_mut(1), None);
 
     let mut forever = InstructionKind::Forever {
-        body: vec![Instruction::new(InstructionKind::Comment("b".into()))],
+        body: vec![Instruction::new(InstructionKind::Comment("b".into()))].into(),
     };
     assert_eq!(
         forever.body_mut(0),
-        Some(&mut vec![Instruction::new(InstructionKind::Comment(
-            "b".into()
-        ))])
+        Some(&mut Body::from(vec![Instruction::new(
+            InstructionKind::Comment("b".into())
+        )]))
     );
 
     let mut while_ins = InstructionKind::While {
         condition: Value::Bool,
-        body: vec![Instruction::new(InstructionKind::Comment("c".into()))],
+        body: vec![Instruction::new(InstructionKind::Comment("c".into()))].into(),
     };
     assert_eq!(
         while_ins.body_mut(0),
-        Some(&mut vec![Instruction::new(InstructionKind::Comment(
-            "c".into()
-        ))])
+        Some(&mut Body::from(vec![Instruction::new(
+            InstructionKind::Comment("c".into())
+        )]))
     );
 
     assert_eq!(InstructionKind::EscapeLoop.body_mut(0), None);

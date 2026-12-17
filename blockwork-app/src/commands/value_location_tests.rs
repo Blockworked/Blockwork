@@ -29,7 +29,8 @@ fn test_macro() -> Macro {
                 instructions: vec![
                     Instruction::new(InstructionKind::WhenRan),
                     Instruction::new(InstructionKind::Wait(Value::number(1000.0))),
-                ],
+                ]
+                .into(),
             }]
             .into_iter()
             .map(std::sync::Arc::new)
@@ -59,19 +60,22 @@ fn bundle_dependencies_are_transitive_and_handle_cycles() {
         vec![Instruction::new(InstructionKind::RunMacro {
             target: Value::text(" second "),
             wait: false,
-        })];
+        })]
+        .into();
     let mut b = test_macro();
     b.id = "b".into();
     b.name = "Second".into();
     std::sync::Arc::make_mut(&mut b.strands[0]).instructions = vec![Instruction::new(
         InstructionKind::StopMacroNamed(Value::text("Third")),
-    )];
+    )]
+    .into();
     let mut c = test_macro();
     c.id = "c".into();
     c.name = "Third".into();
     std::sync::Arc::make_mut(&mut c.strands[0]).instructions = vec![Instruction::new(
         InstructionKind::StopMacroNamed(Value::text("First")),
-    )];
+    )]
+    .into();
     let all = vec![a, b, c];
     let ids = bundle_macros(&all, &["a".into()])
         .into_iter()
@@ -485,7 +489,8 @@ fn move_mouse_field_still_resolves_after_rework() {
                         Value::number(2.0),
                         Coordinate::Rel,
                     ),
-                ))],
+                ))]
+                .into(),
             }]
             .into_iter()
             .map(std::sync::Arc::new)
@@ -866,8 +871,9 @@ fn reordering_branches_keeps_each_call_body_with_its_branch() {
         instructions: vec![Instruction::new(InstructionKind::CallBlock {
             block_id: id.clone(),
             args: vec![],
-            branches: vec![vec![say("yes")], vec![say("no")]],
-        })],
+            branches: vec![vec![say("yes")].into(), vec![say("no")].into()],
+        })]
+        .into(),
     });
     mac.update_block(
         &id,
@@ -902,7 +908,8 @@ fn reconcile_block_call_args_preserves_value_across_rename_by_id() {
             block_id: id.clone(),
             args: vec![Value::number(5.0)],
             branches: vec![],
-        })],
+        })]
+        .into(),
     });
     let old_pieces = mac.block_defs[0].pieces.clone();
     let new_pieces = vec![input("i1", "b")]; // same id, renamed
@@ -932,7 +939,8 @@ fn reconcile_block_call_args_drops_removed_input_and_keeps_survivor() {
             block_id: id.clone(),
             args: vec![Value::number(1.0), Value::number(2.0)],
             branches: vec![],
-        })],
+        })]
+        .into(),
     });
     let old_pieces = mac.block_defs[0].pieces.clone();
     let new_pieces = vec![input("i2", "b")]; // "a" (i1) removed
@@ -962,7 +970,8 @@ fn reconcile_block_call_args_defaults_a_newly_added_input_to_zero() {
             block_id: id.clone(),
             args: vec![Value::number(5.0)],
             branches: vec![],
-        })],
+        })]
+        .into(),
     });
     let old_pieces = mac.block_defs[0].pieces.clone();
     let new_pieces = vec![input("i1", "a"), input("i2", "b")]; // "b" newly added
@@ -992,7 +1001,8 @@ fn reconcile_block_call_args_defaults_a_newly_added_bool_input_to_blank_bool() {
             block_id: id.clone(),
             args: vec![Value::number(5.0)],
             branches: vec![],
-        })],
+        })]
+        .into(),
     });
     let old_pieces = mac.block_defs[0].pieces.clone();
     let new_pieces = vec![
@@ -1037,7 +1047,8 @@ fn remove_block_scrubs_call_block_and_call_references() {
                 branches: vec![],
                 saved: Box::new(Value::number(0.0)),
             },
-        ))],
+        ))]
+        .into(),
     });
     mac.remove_block(&id);
     assert!(mac.block_defs.is_empty());
@@ -1188,8 +1199,8 @@ fn duplicating_a_try_renames_its_on_error_part_and_copies_notes() {
     let caught = Instruction::new(InstructionKind::Wait(Value::number(1.0)));
     let caught_id = caught.id.clone();
     let try_block = Instruction::new(InstructionKind::TryCatch {
-        body: vec![Instruction::new(InstructionKind::Wait(Value::number(2.0)))],
-        catch_body: vec![caught],
+        body: vec![Instruction::new(InstructionKind::Wait(Value::number(2.0)))].into(),
+        catch_body: vec![caught].into(),
     });
     mac.insert_instruction("s1", &top(2), try_block).unwrap();
     mac.comments.push(blockwork_core::macros::Comment::new(

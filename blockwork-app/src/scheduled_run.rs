@@ -121,7 +121,7 @@ pub(crate) fn fire_with_input(
         let done = limit_run(&source, &run_flag, max_secs);
         run_fired_strand(
             source,
-            instructions,
+            instructions.into(),
             emulator,
             Some(Arc::clone(&run_flag)),
             speed_multiplier,

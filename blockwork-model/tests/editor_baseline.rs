@@ -4,7 +4,7 @@
 //! `BLESS=1` rewrites the fixture in the current format.
 
 use blockwork_model::input::value::Value;
-use blockwork_model::macros::{Instruction, InstructionKind, Macro, migrate};
+use blockwork_model::macros::{Body, Instruction, InstructionKind, Macro, migrate};
 use std::path::PathBuf;
 
 fn fixture() -> PathBuf {
@@ -21,7 +21,7 @@ fn load() -> Macro {
     mac
 }
 
-fn find<'a>(list: &'a [Instruction], id: &str) -> Option<&'a Instruction> {
+fn find<'a>(list: &'a Body, id: &str) -> Option<&'a Instruction> {
     list.iter().find_map(|ins| {
         if ins.id == id {
             return Some(ins);

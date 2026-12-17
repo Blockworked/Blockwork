@@ -122,7 +122,7 @@ fn revision(state: &SharedState, id: &str) -> u64 {
 fn find_path_by_id(mac: &Macro, block_id: &str) -> Option<(String, Vec<PathStep>)> {
     for strand in mac.strands.iter() {
         fn search(
-            list: &[blockwork_core::macros::Instruction],
+            list: &blockwork_core::macros::Body,
             block_id: &str,
             prefix: &mut Vec<PathStep>,
         ) -> Option<Vec<PathStep>> {
@@ -873,7 +873,7 @@ pub(crate) async fn dispatch_agent(
                         id: strand_id,
                         x,
                         y,
-                        instructions,
+                        instructions: instructions.into(),
                     });
                 }
                 if new_strands.is_empty() {

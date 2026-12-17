@@ -1,13 +1,13 @@
 //! The block vocabulary: every kind of instruction a macro can hold, and
 //! the small value types their fields use.
 
-use super::Instruction;
 use crate::input::gamepad::{GamepadAxis, GamepadButton, GamepadStick};
 use crate::input::schedule::TimeSchedule;
 use crate::input::touch::TouchGestureKind;
 use crate::input::types::{Direction, InputToken, MacroButton};
 use crate::input::ui::{UiAction, UiProperty};
 use crate::input::value::Value;
+use crate::macros::Body;
 use serde::{Deserialize, Serialize};
 
 /// A named choice or an unrestricted expression, both resolved as text at runtime.
@@ -176,7 +176,7 @@ pub enum InstructionKind {
     InvokeBoundNativeButton {
         selector: Value,
         duration: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// A bounded multi-finger gesture on a target monitor.
     TouchGesture {
@@ -358,7 +358,7 @@ pub enum InstructionKind {
         block_id: String,
         args: Vec<Value>,
         #[serde(default)]
-        branches: Vec<Vec<Instruction>>,
+        branches: Vec<Body>,
     },
     /// Runs one callback branch passed to the enclosing custom-block call.
     RunBranch(String),
@@ -370,30 +370,30 @@ pub enum InstructionKind {
     /// same depth) when `condition` evaluates truthy.
     If {
         condition: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// `if <condition> then { then_body } else { else_body }`.
     IfElse {
         condition: Value,
-        then_body: Vec<Instruction>,
-        else_body: Vec<Instruction>,
+        then_body: Body,
+        else_body: Body,
     },
     /// `repeat <count> { body }` - runs `body` `count` times (rounded,
     /// clamped to non-negative).
     Repeat {
         count: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// `forever { body }` - runs `body` in an unconditional loop; only ends
     /// via `EscapeLoop`, a `Return` inside it, or the run being stopped.
     Forever {
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// `while <condition> { body }` - re-evaluates `condition` before every
     /// iteration, running `body` for as long as it's truthy.
     While {
         condition: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Stops the nearest enclosing `Repeat`/`Forever`/`While` immediately.
     /// A no-op if not inside a loop.
@@ -426,13 +426,13 @@ pub enum InstructionKind {
     /// Runs deadline-aware blocks under a monotonic time limit in milliseconds.
     RunWithin {
         duration: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// `try { body } on error { catch_body }`: an error inside `body` stops
     /// it and runs `catch_body`, where the `LastError` reporter has the message.
     TryCatch {
-        body: Vec<Instruction>,
-        catch_body: Vec<Instruction>,
+        body: Body,
+        catch_body: Body,
     },
     /// Fails with the given message: ends the strand unless a `TryCatch`
     /// catches it.
@@ -447,7 +447,7 @@ pub enum InstructionKind {
     Retry {
         count: Value,
         delay: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// One of `window::ACTIONS` on the first window whose title or app
     /// (`by`, a `window::MatchBy` name) contains `pattern` (the active
@@ -592,12 +592,12 @@ pub enum InstructionKind {
     /// macro runs a block guarded by the same name at a time.
     WithLock {
         name: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Runs `body` with the physical keyboard and mouse kept from every
     /// app; the emergency stop hotkey still works.
     WithInputBlocked {
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Header for a strand fired on a cron schedule, like `*/15 9-17 * * mon-fri`.
     WhenCron(Value),
@@ -632,28 +632,28 @@ pub enum InstructionKind {
     ForEachItem {
         list: String,
         variable: String,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Runs `body` once for each key of a named dict, with `variable` set
     /// to the key.
     ForEachKey {
         dict: String,
         variable: String,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Runs `body` once for each part of `text` split at `separator`.
     ForEachPart {
         text: Value,
         separator: Value,
         variable: String,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Runs `body` once for each entry of a folder, with `variable` set to
     /// its full path, in name order.
     ForEachFile {
         folder: Value,
         variable: String,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Header for a strand fired when the computer goes online (or offline).
     WhenNetwork {
@@ -704,7 +704,7 @@ pub enum InstructionKind {
     /// and its buttons run the blocks inside them.
     ShowWindow {
         title: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Inside `ShowWindow`: a text box for variable `name`.
     WindowTextBox {
@@ -742,7 +742,7 @@ pub enum InstructionKind {
     WindowButton {
         label: Value,
         close: bool,
-        body: Vec<Instruction>,
+        body: Body,
         #[serde(default)]
         key: String,
         #[serde(default = "empty_text")]
@@ -759,7 +759,7 @@ pub enum InstructionKind {
         title: Value,
         width: Value,
         height: Value,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Arranges the window parts in `body`. `size` hints how much room it
     /// takes ("w:fill h:fill", "w:30%", "w:220 h:auto"), `style` draws it as
@@ -769,7 +769,7 @@ pub enum InstructionKind {
         label: Value,
         key: String,
         columns: Value,
-        body: Vec<Instruction>,
+        body: Body,
         #[serde(default = "empty_text")]
         size: Value,
         #[serde(default = "empty_text")]
@@ -807,7 +807,7 @@ pub enum InstructionKind {
     },
     WindowOnChange {
         name: String,
-        body: Vec<Instruction>,
+        body: Body,
     },
     CloseFormWindow(Value),
     WaitForFormWindow(Value),
@@ -1031,7 +1031,7 @@ pub enum InstructionKind {
         front: bool,
         #[serde(default)]
         or_front: bool,
-        body: Vec<Instruction>,
+        body: Body,
     },
     /// Changes a matching window's opacity (0 to 100), title, or monitor
     /// (from 1).

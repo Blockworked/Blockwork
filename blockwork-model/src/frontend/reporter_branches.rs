@@ -171,7 +171,8 @@ mod tests {
                     id: "owner".into(),
                     kind: InstructionKind::Wait(value),
                 },
-            ],
+            ]
+            .into(),
         });
         let location = json!({ "kind": "Field", "strand_id": "source", "index": [{"index": 1}], "field_id": "WaitDuration", "path": [] });
         let id = format!("{PREFIX}{}", json!({ "location": location, "slot": 0 }));

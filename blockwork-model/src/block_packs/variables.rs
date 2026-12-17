@@ -209,7 +209,7 @@ pub fn migrate_variables(mac: &mut Macro) {
 }
 
 /// Compiles variable references without changing the authored pack bodies.
-pub fn scope_body(body: &mut [Instruction], pack: &PackRecord) {
+pub fn scope_body<'a>(body: impl IntoIterator<Item = &'a mut Instruction>, pack: &PackRecord) {
     fn walk_value(value: &mut Value, pack: &PackRecord) {
         match value {
             Value::Var { name } if pack.variables.iter().any(|v| &v.name == name) => {

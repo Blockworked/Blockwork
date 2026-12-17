@@ -127,7 +127,7 @@ fn window_saves_its_values_and_buttons_run_their_blocks() {
         Instruction::new(InstructionKind::WindowButton {
             label: Value::text(label),
             close,
-            body: vec![set(var, Value::Var { name: "who".into() })],
+            body: vec![set(var, Value::Var { name: "who".into() })].into(),
             key: String::new(),
             size: Value::text(""),
             icon: Value::text(""),
@@ -157,7 +157,8 @@ fn window_saves_its_values_and_buttons_run_their_blocks() {
                     }),
                     button("Apply", false, "applied"),
                     button("Done", true, "done"),
-                ],
+                ]
+                .into(),
             }),
             // A closing button's blocks run before the ones after the window.
             set(
@@ -193,13 +194,14 @@ fn a_window_with_a_normal_block_inside_fails_and_parts_outside_do_nothing() {
                     Instruction::new(InstructionKind::WindowButton {
                         label: Value::text("Done"),
                         close: true,
-                        body: vec![set("done", Value::number(1.0))],
+                        body: vec![set("done", Value::number(1.0))].into(),
                         key: String::new(),
                         size: Value::text(""),
                         icon: Value::text(""),
                         variant: String::new(),
                     }),
-                ],
+                ]
+                .into(),
             }),
             set("after", Value::number(1.0)),
         ],
@@ -245,7 +247,8 @@ fn named_window_applies_lifecycle_and_binding_updates_while_running() {
                                 size: Value::text(""),
                             }),
                             window_part(InstructionKind::WindowNote(var.clone())),
-                        ],
+                        ]
+                        .into(),
                         size: Value::text(""),
                         icon: Value::text(""),
                         style: String::new(),
@@ -253,7 +256,7 @@ fn named_window_applies_lifecycle_and_binding_updates_while_running() {
                     window_part(InstructionKind::WindowButton {
                         label: Value::text("Verified"),
                         close: false,
-                        body: vec![set("verified", Value::number(1.0))],
+                        body: vec![set("verified", Value::number(1.0))].into(),
                         key: String::new(),
                         size: Value::text(""),
                         icon: Value::text(""),
@@ -261,9 +264,10 @@ fn named_window_applies_lifecycle_and_binding_updates_while_running() {
                     }),
                     window_part(InstructionKind::WindowOnChange {
                         name: "input".into(),
-                        body: vec![set("changed", var)],
+                        body: vec![set("changed", var)].into(),
                     }),
-                ],
+                ]
+                .into(),
             }),
             set("open", open.clone()),
             window_part(InstructionKind::SetFormWindowTitle {
