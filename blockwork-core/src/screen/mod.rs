@@ -17,6 +17,8 @@ mod ocr;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(all(target_os = "linux", feature = "portal-stream"))]
+mod portal_stream;
 #[cfg(windows)]
 mod windows;
 #[cfg(target_os = "linux")]

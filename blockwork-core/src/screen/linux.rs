@@ -96,6 +96,12 @@ fn wayland_capture() -> Result<Image, String> {
     if let Some(image) = kwin::workspace() {
         return Ok(image);
     }
+    #[cfg(feature = "portal-stream")]
+    if let Some(b) = wayland_display::logical_desktop_bounds()
+        && let Some(image) = super::portal_stream::frame((b.x, b.y, b.width, b.height))
+    {
+        return Ok(image);
+    }
     if !NO_GRIM.waiting() {
         match grim() {
             Ok(image) => {
