@@ -20,8 +20,7 @@ fn make_block(mac: &mut Macro, name: &str, body: Vec<InstructionKind>) -> String
     );
     let strand = mac
         .graph
-        .strands
-        .iter_mut()
+        .strands_mut()
         .find(|s| s.block_header_id() == Some(id.as_str()))
         .unwrap();
     strand
@@ -76,7 +75,7 @@ fn components_survive_pack_install_update_and_save() {
         crate::input::value::Evaluated::Bool(true).into_value(),
         Value::number(250.0),
     ];
-    target.graph.strands.push(Strand::with_instructions(
+    target.graph.push_strand(Strand::with_instructions(
         0,
         0,
         vec![Instruction::new(InstructionKind::CallBlock {
@@ -142,7 +141,7 @@ fn input_defaults_survive_pack_updates_without_resetting_calls() {
     );
     let mut target = Macro::new("target".into(), String::new(), vec![]);
     merge_into(&mut target, &pack, "");
-    target.graph.strands.push(Strand::with_instructions(
+    target.graph.push_strand(Strand::with_instructions(
         0,
         0,
         vec![crate::macros::Instruction::new(
@@ -243,8 +242,7 @@ fn packs_take_dependencies_and_update_in_place() {
     // Version 2 changes outer's body; the user's copy is replaced, not doubled.
     let strand = author
         .graph
-        .strands
-        .iter_mut()
+        .strands_mut()
         .find(|s| s.block_header_id() == Some(outer.as_str()))
         .unwrap();
     strand

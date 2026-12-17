@@ -174,7 +174,10 @@ fn return_inside_if_branch_bubbles_up_through_reporter_block() {
                         Instruction::new(InstructionKind::Return(Value::number(0.0))),
                     ],
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -449,7 +452,10 @@ fn return_inside_repeat_bubbles_up_through_reporter_block() {
                         Instruction::new(InstructionKind::Return(Value::number(0.0))),
                     ],
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],

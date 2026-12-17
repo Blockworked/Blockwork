@@ -920,6 +920,7 @@ fn run_entries(
         .strands
         .into_iter()
         .filter(|s| pick(s))
+        .map(std::sync::Arc::unwrap_or_clone)
         .map(|s| {
             (
                 s.instructions,

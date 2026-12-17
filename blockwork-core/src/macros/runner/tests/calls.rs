@@ -141,7 +141,7 @@ fn run_call_fixture(
         name: "Calls".into(),
         description: "".into(),
         graph: MacroGraph {
-            strands,
+            strands: strands.into_iter().map(std::sync::Arc::new).collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],

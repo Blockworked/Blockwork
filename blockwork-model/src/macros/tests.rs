@@ -412,7 +412,7 @@ fn new_macro_defaults_to_one_when_ran_strand() {
 #[test]
 fn detects_absolute_mouse_moves_in_nested_bodies() {
     let mut mac = Macro::new("Test".into(), "".into(), vec![]);
-    mac.strands[0]
+    std::sync::Arc::make_mut(&mut mac.strands[0])
         .instructions
         .push(Instruction::new(InstructionKind::If {
             condition: Value::Bool,
@@ -517,7 +517,9 @@ fn prune_orphaned_comments_drops_comment_attached_to_removed_instruction() {
     });
 
     // Remove the Wait instruction (index 1 - index 0 is the WhenRan header).
-    mac.strands[0].instructions.remove(1);
+    std::sync::Arc::make_mut(&mut mac.strands[0])
+        .instructions
+        .remove(1);
     mac.prune_orphaned_comments();
 
     assert_eq!(mac.comments.len(), 1);
@@ -543,7 +545,9 @@ fn prune_orphaned_comments_cascades_into_nested_wrap_body() {
     });
 
     // Deleting the whole If block (index 1) takes its nested body with it.
-    mac.strands[0].instructions.remove(1);
+    std::sync::Arc::make_mut(&mut mac.strands[0])
+        .instructions
+        .remove(1);
     mac.prune_orphaned_comments();
 
     assert!(mac.comments.is_empty());

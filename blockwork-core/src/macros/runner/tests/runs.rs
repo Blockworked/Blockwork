@@ -24,7 +24,10 @@ fn run_executes_all_when_ran_strands_concurrently() {
                         150.0,
                     )))],
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -59,7 +62,10 @@ fn run_with_offset_backdates_the_first_wait_deadline() {
         name: "Offset".into(),
         description: "".into(),
         graph: MacroGraph {
-            strands: vec![when_ran_strand("a", 2000.0)],
+            strands: vec![when_ran_strand("a", 2000.0)]
+                .into_iter()
+                .map(std::sync::Arc::new)
+                .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -101,7 +107,10 @@ fn stop_flag_stops_every_concurrent_strand() {
             strands: vec![
                 when_ran_strand("a", long_wait),
                 when_ran_strand("b", long_wait),
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -195,7 +204,7 @@ fn signal_expressions_can_use_unregistered_computed_names() {
             ),
         ],
     );
-    mac.graph.strands.push(Strand::with_instructions(
+    mac.graph.push_strand(Strand::with_instructions(
         0,
         200,
         vec![
@@ -231,7 +240,7 @@ fn send_signal_and_wait_runs_the_receivers_first() {
             set("seen", Value::Var { name: "x".into() }),
         ],
     );
-    mac.graph.strands.push(Strand::with_instructions(
+    mac.graph.push_strand(Strand::with_instructions(
         0,
         200,
         vec![
@@ -240,7 +249,7 @@ fn send_signal_and_wait_runs_the_receivers_first() {
             set("x", Value::number(5.0)),
         ],
     ));
-    mac.graph.strands.push(Strand::with_instructions(
+    mac.graph.push_strand(Strand::with_instructions(
         0,
         400,
         vec![
@@ -275,8 +284,8 @@ fn run_strand_runs_one_strand_whatever_heads_it() {
         ],
     );
     keyed.id = "keyed".into();
-    mac.graph.strands.push(keyed);
-    mac.graph.strands.push(Strand::with_instructions(
+    mac.graph.push_strand(keyed);
+    mac.graph.push_strand(Strand::with_instructions(
         0,
         400,
         vec![

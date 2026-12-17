@@ -7,6 +7,7 @@ use crate::input::types::InputToken;
 use crate::input::value::{Op, Value};
 use serde::{Deserialize, Serialize};
 use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 use uuid::Uuid;
 
 pub mod conditions;
@@ -236,7 +237,7 @@ impl From<MacroDe> for Macro {
                     name,
                     description,
                     graph: MacroGraph {
-                        strands,
+                        strands: strands.into_iter().map(Arc::new).collect(),
                         floating_values,
                         comments,
                         variables,
@@ -262,7 +263,7 @@ impl From<MacroDe> for Macro {
                     name,
                     description,
                     graph: MacroGraph {
-                        strands: vec![Strand::with_instructions(0, 0, code)],
+                        strands: vec![Strand::with_instructions(0, 0, code).into()],
                         ..MacroGraph::new()
                     },
                     signals: Vec::new(),
@@ -307,7 +308,7 @@ impl Macro {
             name,
             description,
             graph: MacroGraph {
-                strands: vec![Strand::with_instructions(0, 0, code)],
+                strands: vec![Strand::with_instructions(0, 0, code).into()],
                 ..MacroGraph::new()
             },
             signals: Vec::new(),
@@ -322,6 +323,7 @@ impl Macro {
         self.strands
             .iter()
             .filter(|strand| !crate::block_packs::is_pack_strand(self, strand))
+            .map(|strand| &**strand)
     }
 
     pub fn clear_editor(&mut self) {
@@ -489,7 +491,7 @@ impl Macro {
                 }
             });
         }
-        for strand in &mut self.graph.strands {
+        for strand in self.graph.strands.iter_mut().map(Arc::make_mut) {
             let mut texts = Vec::new();
             extract(&mut strand.instructions, &mut texts);
             for (i, text) in texts.into_iter().enumerate() {
@@ -514,10 +516,10 @@ impl Macro {
                 .iter()
                 .position(|strand| strand.id == id)
                 .unwrap();
-            return &mut self.graph.strands[pos];
+            return Arc::make_mut(&mut self.graph.strands[pos]);
         }
-        self.graph.strands.push(Strand::new(0, 0));
-        self.graph.strands.last_mut().unwrap()
+        self.graph.push_strand(Strand::new(0, 0));
+        Arc::make_mut(self.graph.strands.last_mut().unwrap())
     }
 
     /// Resolves the recording target without entering a pack implementation.

@@ -101,7 +101,10 @@ fn macro_with_double_block(caller_instructions: Vec<Instruction>) -> Macro {
                         })),
                     ],
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],

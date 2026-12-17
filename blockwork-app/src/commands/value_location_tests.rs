@@ -30,7 +30,10 @@ fn test_macro() -> Macro {
                     Instruction::new(InstructionKind::WhenRan),
                     Instruction::new(InstructionKind::Wait(Value::number(1000.0))),
                 ],
-            }],
+            }]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![FloatingValue {
                 id: "f1".into(),
                 x: 10,
@@ -52,22 +55,23 @@ fn bundle_dependencies_are_transitive_and_handle_cycles() {
     let mut a = test_macro();
     a.id = "a".into();
     a.name = "First".into();
-    a.strands[0].instructions = vec![Instruction::new(InstructionKind::RunMacro {
-        target: Value::text(" second "),
-        wait: false,
-    })];
+    std::sync::Arc::make_mut(&mut a.strands[0]).instructions =
+        vec![Instruction::new(InstructionKind::RunMacro {
+            target: Value::text(" second "),
+            wait: false,
+        })];
     let mut b = test_macro();
     b.id = "b".into();
     b.name = "Second".into();
-    b.strands[0].instructions = vec![Instruction::new(InstructionKind::StopMacroNamed(
-        Value::text("Third"),
-    ))];
+    std::sync::Arc::make_mut(&mut b.strands[0]).instructions = vec![Instruction::new(
+        InstructionKind::StopMacroNamed(Value::text("Third")),
+    )];
     let mut c = test_macro();
     c.id = "c".into();
     c.name = "Third".into();
-    c.strands[0].instructions = vec![Instruction::new(InstructionKind::StopMacroNamed(
-        Value::text("First"),
-    ))];
+    std::sync::Arc::make_mut(&mut c.strands[0]).instructions = vec![Instruction::new(
+        InstructionKind::StopMacroNamed(Value::text("First")),
+    )];
     let all = vec![a, b, c];
     let ids = bundle_macros(&all, &["a".into()])
         .into_iter()
@@ -482,7 +486,10 @@ fn move_mouse_field_still_resolves_after_rework() {
                         Coordinate::Rel,
                     ),
                 ))],
-            }],
+            }]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             ..MacroGraph::new()
         },
         signals: Vec::new(),
@@ -852,7 +859,7 @@ fn reordering_branches_keeps_each_call_body_with_its_branch() {
         0,
         0,
     );
-    mac.strands.push(Strand {
+    mac.push_strand(Strand {
         id: "caller".into(),
         x: 0,
         y: 0,
@@ -887,7 +894,7 @@ fn reconcile_block_call_args_preserves_value_across_rename_by_id() {
         0,
     );
     // A CallBlock call site with one arg bound to the "a" slot.
-    mac.strands.push(Strand {
+    mac.push_strand(Strand {
         id: "caller".into(),
         x: 0,
         y: 0,
@@ -917,7 +924,7 @@ fn reconcile_block_call_args_drops_removed_input_and_keeps_survivor() {
         0,
         0,
     );
-    mac.strands.push(Strand {
+    mac.push_strand(Strand {
         id: "caller".into(),
         x: 0,
         y: 0,
@@ -947,7 +954,7 @@ fn reconcile_block_call_args_defaults_a_newly_added_input_to_zero() {
         0,
         0,
     );
-    mac.strands.push(Strand {
+    mac.push_strand(Strand {
         id: "caller".into(),
         x: 0,
         y: 0,
@@ -977,7 +984,7 @@ fn reconcile_block_call_args_defaults_a_newly_added_bool_input_to_blank_bool() {
         0,
         0,
     );
-    mac.strands.push(Strand {
+    mac.push_strand(Strand {
         id: "caller".into(),
         x: 0,
         y: 0,
@@ -1018,7 +1025,7 @@ fn remove_block_scrubs_call_block_and_call_references() {
         0,
         0,
     );
-    mac.strands.push(Strand {
+    mac.push_strand(Strand {
         id: "caller".into(),
         x: 0,
         y: 0,

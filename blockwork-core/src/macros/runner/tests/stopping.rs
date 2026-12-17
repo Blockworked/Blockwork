@@ -12,18 +12,22 @@ fn stop_this_strand_unwinds_loops_and_custom_blocks_only() {
         }),
         set("after", Value::number(1.0)),
     ]);
-    mac.graph.strands[1].instructions.truncate(1);
-    mac.graph.strands[1].instructions.extend([
-        Instruction::new(InstructionKind::Stop {
-            scope: StopScope::ThisStrand,
-        }),
-        set("inside_after", Value::number(1.0)),
-    ]);
+    std::sync::Arc::make_mut(&mut mac.graph.strands[1])
+        .instructions
+        .truncate(1);
+    std::sync::Arc::make_mut(&mut mac.graph.strands[1])
+        .instructions
+        .extend([
+            Instruction::new(InstructionKind::Stop {
+                scope: StopScope::ThisStrand,
+            }),
+            set("inside_after", Value::number(1.0)),
+        ]);
     let mut sibling = when_ran_strand("sibling", 30.0);
     sibling
         .instructions
         .push(set("sibling", Value::number(1.0)));
-    mac.graph.strands.push(sibling);
+    mac.graph.push_strand(sibling);
     let vars = empty_vars();
     mac.run(noop_emulator(), None, 1.0, Arc::clone(&vars));
     let vars = vars.lock().unwrap();
@@ -48,7 +52,7 @@ fn stop_other_strands_cancels_waits_and_keeps_current_strand_running() {
     sibling
         .instructions
         .push(set("sibling", Value::number(1.0)));
-    mac.graph.strands.push(sibling);
+    mac.graph.push_strand(sibling);
     let vars = empty_vars();
     let flag = Arc::new(Mutex::new(true));
     let start = Instant::now();
@@ -90,7 +94,7 @@ fn stop_scopes_include_signal_strands_and_allow_new_signals() {
                 }),
             ],
         );
-        mac.graph.strands.push(Strand::with_instructions(
+        mac.graph.push_strand(Strand::with_instructions(
             0,
             200,
             vec![
@@ -103,7 +107,7 @@ fn stop_scopes_include_signal_strands_and_allow_new_signals() {
                 }),
             ],
         ));
-        mac.graph.strands.push(Strand::with_instructions(
+        mac.graph.push_strand(Strand::with_instructions(
             0,
             400,
             vec![
@@ -177,7 +181,10 @@ fn stop_macro_stops_every_strand_of_the_run() {
         name: "Stops itself".into(),
         description: "".into(),
         graph: MacroGraph {
-            strands: vec![when_ran_strand("a", 5_000.0), stopper],
+            strands: vec![when_ran_strand("a", 5_000.0), stopper]
+                .into_iter()
+                .map(std::sync::Arc::new)
+                .collect(),
             ..MacroGraph::new()
         },
         signals: Vec::new(),

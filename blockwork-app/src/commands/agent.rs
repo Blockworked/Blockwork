@@ -548,7 +548,7 @@ pub(crate) async fn dispatch_agent(
             let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             update_macro(state, app, &id, |mac| {
-                mac.graph.strands.push(Strand::new(x, y));
+                mac.graph.push_strand(Strand::new(x, y));
                 Ok(())
             })
         }
@@ -585,12 +585,11 @@ pub(crate) async fn dispatch_agent(
                     mac.graph
                         .strands
                         .last_mut()
+                        .map(std::sync::Arc::make_mut)
                         .ok_or_else(|| not_found("no strands"))?
                 } else {
                     mac.graph
-                        .strands
-                        .iter_mut()
-                        .find(|st| st.id == strand_sel)
+                        .strand_mut(&strand_sel)
                         .ok_or_else(|| not_found(format!("strand '{strand_sel}' not found")))?
                 };
                 strand.instructions.push(ins);
@@ -627,9 +626,7 @@ pub(crate) async fn dispatch_agent(
                     .ok_or_else(|| not_found(format!("block '{block_id}' not found")))?;
                 let strand = mac
                     .graph
-                    .strands
-                    .iter_mut()
-                    .find(|st| st.id == strand_id)
+                    .strand_mut(&strand_id)
                     .ok_or_else(|| not_found("strand not found"))?;
                 let body =
                     blockstitch_core::editor::resolve_body_mut(&mut strand.instructions, &path)
@@ -651,9 +648,7 @@ pub(crate) async fn dispatch_agent(
                     .ok_or_else(|| not_found(format!("block '{block_id}' not found")))?;
                 let strand = mac
                     .graph
-                    .strands
-                    .iter_mut()
-                    .find(|st| st.id == strand_id)
+                    .strand_mut(&strand_id)
                     .ok_or_else(|| not_found("strand not found"))?;
                 let body =
                     blockstitch_core::editor::resolve_body_mut(&mut strand.instructions, &path)
@@ -661,9 +656,7 @@ pub(crate) async fn dispatch_agent(
                 let ins = body.0.remove(body.1);
                 let target = mac
                     .graph
-                    .strands
-                    .iter_mut()
-                    .find(|st| st.id == to_strand)
+                    .strand_mut(&to_strand)
                     .ok_or_else(|| not_found(format!("strand '{to_strand}' not found")))?;
                 target.instructions.push(ins);
                 Ok(())
@@ -886,7 +879,7 @@ pub(crate) async fn dispatch_agent(
                 if new_strands.is_empty() {
                     return Err(bad_args("strands must not be empty"));
                 }
-                mac.graph.strands = new_strands;
+                mac.graph.strands = new_strands.into_iter().map(std::sync::Arc::new).collect();
                 Ok(())
             })
         }

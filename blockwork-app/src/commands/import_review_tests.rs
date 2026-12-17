@@ -28,7 +28,10 @@ fn lists_what_a_macro_can_do_including_nested_blocks_and_reporters() {
                         Value::text("hi").into(),
                     ))),
                 ],
-            }],
+            }]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             ..MacroGraph::new()
         },
         signals: Vec::new(),
@@ -62,7 +65,10 @@ fn macro_of(instructions: Vec<Instruction>) -> Macro {
                 x: 0,
                 y: 0,
                 instructions,
-            }],
+            }]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             ..MacroGraph::new()
         },
         signals: Vec::new(),

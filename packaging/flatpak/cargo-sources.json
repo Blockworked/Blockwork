@@ -8,8 +8,8 @@
     {
         "type": "git",
         "url": "https://github.com/blockworked/blockstitch",
-        "commit": "0fa42076f3ac3bf3bc89698c517861e2334fc53f",
-        "dest": "flatpak-cargo/git/blockstitch-0fa4207"
+        "commit": "48f578b9cb922c78efb98dbb8bb9f0c2837d2259",
+        "dest": "flatpak-cargo/git/blockstitch-48f578b"
     },
     {
         "type": "git",

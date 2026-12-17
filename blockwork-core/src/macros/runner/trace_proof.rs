@@ -110,7 +110,7 @@ fn define(mac: &mut Macro, id: &str, inputs: &[&str], body: Instruction) {
         identifier: String::new(),
         description: String::new(),
     });
-    mac.graph.strands.push(Strand::with_instructions(
+    mac.graph.push_strand(Strand::with_instructions(
         0,
         0,
         vec![
