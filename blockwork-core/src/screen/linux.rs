@@ -467,6 +467,14 @@ mod x11 {
     use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat};
 
     pub(super) fn capture() -> Result<Shot, String> {
+        if let Some(image) = crate::screen::x11_damage::capture() {
+            return Ok(Shot {
+                image,
+                origin: (0.0, 0.0),
+                scale: 1.0,
+                captured: std::time::Instant::now(),
+            });
+        }
         let (conn, screen) =
             x11rb::connect(None).map_err(|e| format!("couldn't connect to the X server: {e}"))?;
         let root = &conn.setup().roots[screen];

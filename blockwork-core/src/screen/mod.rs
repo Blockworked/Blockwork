@@ -19,6 +19,8 @@ mod linux;
 mod macos;
 #[cfg(windows)]
 mod windows;
+#[cfg(target_os = "linux")]
+mod x11_damage;
 
 pub use find::{Match, find, find_all, find_detail};
 pub use image::Image;
