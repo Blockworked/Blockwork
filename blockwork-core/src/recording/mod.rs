@@ -723,11 +723,12 @@ impl ModifierTapTracker {
     fn release(&mut self, key: &MacroKey) -> Option<(HotkeyAction, u8)> {
         let key = crate::input::key_names::match_key(key);
         let pure_modifiers = self.keys.iter().all(|k| k.is_modifier());
-        if pure_modifiers && self.keys.contains(&key) {
-            if let Some(candidate) = self.candidate.take() {
-                self.clear();
-                return Some(candidate);
-            }
+        if pure_modifiers
+            && self.keys.contains(&key)
+            && let Some(candidate) = self.candidate.take()
+        {
+            self.clear();
+            return Some(candidate);
         }
         self.keys.retain(|k| k != &key);
         if self.keys.is_empty() {

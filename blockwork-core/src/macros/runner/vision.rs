@@ -609,8 +609,9 @@ pub(super) fn run_screen_block(
                 }
             };
             let started = Instant::now();
+            let mut search = crate::screen::ImageWait::default();
             loop {
-                match crate::screen::find_scaled_image_in(&needle, tolerance, region) {
+                match search.find(&needle, tolerance, region) {
                     Ok((at, age)) => {
                         if let Err(e) = refuse_stale(age) {
                             soft_fail(ctx, &ins.id, "Wait for image", e)?;

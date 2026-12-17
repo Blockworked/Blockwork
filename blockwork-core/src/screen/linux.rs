@@ -96,6 +96,12 @@ fn wayland_capture() -> Result<Image, String> {
     if let Some(image) = kwin::workspace() {
         return Ok(image);
     }
+    #[cfg(feature = "portal-stream")]
+    if let Some(b) = wayland_display::logical_desktop_bounds()
+        && let Some(image) = super::portal_stream::frame((b.x, b.y, b.width, b.height))
+    {
+        return Ok(image);
+    }
     if !NO_GRIM.waiting() {
         match grim() {
             Ok(image) => {
@@ -467,6 +473,14 @@ mod x11 {
     use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat};
 
     pub(super) fn capture() -> Result<Shot, String> {
+        if let Some(image) = crate::screen::x11_damage::capture() {
+            return Ok(Shot {
+                image,
+                origin: (0.0, 0.0),
+                scale: 1.0,
+                captured: std::time::Instant::now(),
+            });
+        }
         let (conn, screen) =
             x11rb::connect(None).map_err(|e| format!("couldn't connect to the X server: {e}"))?;
         let root = &conn.setup().roots[screen];
