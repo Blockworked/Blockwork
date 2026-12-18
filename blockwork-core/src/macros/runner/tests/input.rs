@@ -15,7 +15,8 @@ fn a_rejected_controller_pulse_stops_the_strand() {
                 guard_observation: false,
             }),
             set("after pulse", Value::number(1.0)),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -38,7 +39,7 @@ fn without_input_emulation_other_blocks_run_and_input_reports_once() {
     let vars = empty_vars();
     run_fired_strand(
         crate::run_log::Source::for_macro("no-input-test", "No input"),
-        vec![first.clone(), text(), set("after", Value::number(1.0))],
+        vec![first.clone(), text(), set("after", Value::number(1.0))].into(),
         Arc::new(Mutex::new(crate::macros::backend::UnavailableBackend::new())),
         None,
         1.0,
@@ -114,7 +115,7 @@ fn keyboard_backend_failures_are_visible_and_catchable_after_combo_release() {
     let vars = empty_vars();
     run_fired_strand(
         crate::run_log::Source::for_macro("keyboard-error-regression", "Keyboard error"),
-        vec![input.clone(), set("after", Value::number(1.0))],
+        vec![input.clone(), set("after", Value::number(1.0))].into(),
         Arc::clone(&backend),
         None,
         1.0,
@@ -148,9 +149,10 @@ fn keyboard_backend_failures_are_visible_and_catchable_after_combo_release() {
     crate::input::value::register_blockwork_operators();
     run_instructions(
         vec![Instruction::new(InstructionKind::TryCatch {
-            body: vec![input, set("missed", Value::number(1.0))],
-            catch_body: vec![set("caught", Value::op(Op::from_name("LastError"), vec![]))],
-        })],
+            body: vec![input, set("missed", Value::number(1.0))].into(),
+            catch_body: vec![set("caught", Value::op(Op::from_name("LastError"), vec![]))].into(),
+        })]
+        .into(),
         backend,
         None,
         1.0,
@@ -204,7 +206,8 @@ fn combo_letters_dont_add_shift() {
         vec![Instruction::new(InstructionKind::Token(InputToken::Key(
             Value::text("Control+A"),
             Direction::Click,
-        )))],
+        )))]
+        .into(),
         Arc::new(Mutex::new(keys)),
         None,
         1.0,
@@ -271,7 +274,7 @@ fn waits_after_paced_typing_follow_the_playback_mode() {
         ];
         let mac = macro_with_double_block(vec![Instruction::new(InstructionKind::If {
             condition: true_cond(),
-            body,
+            body: body.into(),
         })]);
         mac.run_with(RunOptions {
             scheduled_waits,

@@ -22,7 +22,7 @@ fn define(mac: &mut Macro, id: &str, body: Instruction) {
         identifier: String::new(),
         description: String::new(),
     });
-    mac.graph.strands.push(Strand::with_instructions(
+    mac.graph.push_strand(Strand::with_instructions(
         0,
         0,
         vec![
@@ -57,7 +57,7 @@ fn reopened_manual_run_traces_nested_throws_only_when_requested() {
             )),
         ],
     );
-    mac.graph.strands.push(Strand::with_instructions(
+    mac.graph.push_strand(Strand::with_instructions(
         0,
         0,
         vec![Instruction::new(InstructionKind::WhenRan), other_outer],

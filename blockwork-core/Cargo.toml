@@ -21,6 +21,9 @@ onnx = ["dep:tract-onnx"]
 # Runs models on Apple Metal on macOS, or CUDA on Linux/Windows. Machines
 # without a usable GPU/runtime fall back to the CPU.
 gpu = ["onnx", "dep:tract-cuda", "dep:tract-metal"]
+# Wayland captures from one held ScreenCast portal stream instead of a
+# screenshot per check. Needs libpipewire at build time; untested so far.
+portal-stream = ["dep:ashpd", "dep:pipewire"]
 
 [lints.rust]
 # The local trace integrations require Blockstitch BlockTrace and CallSite.
@@ -78,6 +81,9 @@ xkbcommon = "0.9"
 zbus.workspace = true
 # A runtime for zbus tasks on plain threads (see src/dbus.rs).
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
+# Held screen stream for the portal-stream feature (see screen/portal_stream.rs).
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "screencast"], optional = true }
+pipewire = { version = "0.10", optional = true }
 
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
 tract-cuda = { version = "=0.23.9", optional = true }

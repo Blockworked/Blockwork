@@ -29,11 +29,11 @@ edition = "2024"
 rust-version = "1.91"
 
 [workspace.dependencies]
-# One blockstitch commit for all three; change it with scripts/set-blockstitch-rev.js,
+# One blockstitch commit for every crate; change it with scripts/set-blockstitch-rev.js,
 # or build against a checkout with `just blockstitch-local`.
-blockstitch-qml = { git = "https://github.com/Blockworked/blockstitch", rev = "0fa42076f3ac3bf3bc89698c517861e2334fc53f" }
-blockstitch-ffi = { git = "https://github.com/Blockworked/blockstitch", rev = "0fa42076f3ac3bf3bc89698c517861e2334fc53f" }
-blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "0fa42076f3ac3bf3bc89698c517861e2334fc53f" }
+blockstitch-qml = { git = "https://github.com/Blockworked/blockstitch", rev = "2ff4442bab889937df673ffd20b2e5aca239c0c8" }
+blockstitch-ffi = { git = "https://github.com/Blockworked/blockstitch", rev = "2ff4442bab889937df673ffd20b2e5aca239c0c8" }
+blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "2ff4442bab889937df673ffd20b2e5aca239c0c8" }
 tracing = "0.1.44"
 tracing-log = "0.2.0"
 tracing-subscriber = "0.3.23"
@@ -47,7 +47,7 @@ tokio = { version = "1.53.0", features = ["sync"] }
 spin_sleep = "1.3.3"
 libc = "0.2"
 evdev = "0.13.2"
-x11rb = { version = "0.14", default-features = false, features = ["randr"] }
+x11rb = { version = "0.14", default-features = false, features = ["damage", "randr"] }
 wayland-client = "0.31.15"
 wayland-protocols = { version = "0.32.13", features = ["client", "unstable", "staging"] }
 bincode = { version = "2", features = ["serde"] }
@@ -95,7 +95,7 @@ zbus = { version = "5.19", default-features = false, features = ["blocking-api",
 # Only blockwork-gpui pulls in accesskit. Keep the rev in step with
 # blockwork-gpui's blockstitch pins.
 [patch.crates-io]
-accesskit_atspi_common = { git = "https://github.com/Blockworked/blockstitch", rev = "83d8c0c95319bd3cf5f3d0b394ac5b8467b94ed7" }
+accesskit_atspi_common = { git = "https://github.com/Blockworked/blockstitch", rev = "2ff4442bab889937df673ffd20b2e5aca239c0c8" }
 
 # blockwork-gpui's rendering path is unusably slow unoptimized; this keeps
 # debug builds of the rest of the workspace unchanged.

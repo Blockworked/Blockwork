@@ -12,10 +12,10 @@ cargo build -p blockwork-daemon
 cargo run -p blockwork-gpui
 ```
 
-It pins blockstitch's `gpui` branch by commit, apart from the Qt app's
-blockstitch rev. Use `just blockstitch-local` to try the local checkout and
+It pins the same blockstitch commit as the Qt app's crates. Use
+`just blockstitch-local` to try the local checkout and
 `just blockstitch-published` to restore the published dependencies. Pass
-the Qt and GPUI revisions to `just blockstitch-published` to move the pins.
+a revision to `just blockstitch-published` to move the pins.
 
 It pins standalone GPUI v0.3.0 at `531fd5d` and needs Rust 1.100 or newer.
 

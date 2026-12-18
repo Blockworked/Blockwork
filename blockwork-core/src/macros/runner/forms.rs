@@ -108,7 +108,7 @@ struct Button {
     id: String,
     label: String,
     close: bool,
-    body: Vec<Instruction>,
+    body: Body,
 }
 
 #[derive(Default)]
@@ -116,7 +116,7 @@ struct Form {
     bindings: Vec<Binding>,
     buttons: Vec<Button>,
     inputs: HashMap<String, (String, Input)>,
-    changes: HashMap<String, Vec<Vec<Instruction>>>,
+    changes: HashMap<String, Vec<Body>>,
     components: HashMap<String, String>,
     has_layout: bool,
     next_control: usize,
@@ -192,7 +192,7 @@ impl Form {
     fn build(
         &mut self,
         ctx: &mut ExecCtx,
-        body: &[Instruction],
+        body: &Body,
         depth: u32,
         nesting: u32,
     ) -> Result<Vec<Control>, String> {
@@ -478,7 +478,7 @@ impl Form {
 }
 
 struct FinishedWindow {
-    closing_body: Result<Option<Vec<Instruction>>, String>,
+    closing_body: Result<Option<Body>, String>,
     callbacks: Vec<std::thread::JoinHandle<()>>,
 }
 
@@ -549,7 +549,7 @@ fn dimensions(
 fn build_window(
     ctx: &mut ExecCtx,
     title: &Value,
-    body: &[Instruction],
+    body: &Body,
     depth: u32,
     inline_buttons: bool,
 ) -> Result<(Form, Request), String> {
@@ -562,11 +562,7 @@ fn build_window(
     Ok((form, request))
 }
 
-fn run(
-    ins: &Instruction,
-    ctx: &mut ExecCtx,
-    depth: u32,
-) -> Result<Option<Vec<Instruction>>, String> {
+fn run(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<Option<Body>, String> {
     let window_id = |ctx: &mut ExecCtx, value| ctx.resolve(value, depth)?.eval_text();
     let handle = |ctx: &mut ExecCtx, value| {
         let id = window_id(ctx, value)?;

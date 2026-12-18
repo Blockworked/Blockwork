@@ -5,7 +5,7 @@ use super::*;
 fn run_within(ms: f64, body: Vec<Instruction>) -> Instruction {
     Instruction::new(InstructionKind::RunWithin {
         duration: Value::number(ms),
-        body,
+        body: body.into(),
     })
 }
 
@@ -25,14 +25,17 @@ fn a_nested_scope_cannot_extend_its_parent_or_catch_the_expired_scope() {
                                 Instruction::new(InstructionKind::Wait(Value::number(2000.0))),
                                 set("late", Value::number(1.0)),
                             ],
-                        )],
-                        catch_body: vec![set("caught inside", Value::number(1.0))],
+                        )]
+                        .into(),
+                        catch_body: vec![set("caught inside", Value::number(1.0))].into(),
                     }),
                     set("also late", Value::number(1.0)),
                 ],
-            )],
-            catch_body: vec![set("caught outside", Value::number(1.0))],
-        })],
+            )]
+            .into(),
+            catch_body: vec![set("caught outside", Value::number(1.0))].into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         2.0,
@@ -56,13 +59,17 @@ fn a_parent_with_time_remaining_can_handle_a_shorter_child_timeout() {
                 Instruction::new(InstructionKind::TryCatch {
                     body: vec![run_within(
                         35.0,
-                        vec![Instruction::new(InstructionKind::Forever { body: vec![] })],
-                    )],
-                    catch_body: vec![set("caught inside parent", Value::number(1.0))],
+                        vec![Instruction::new(InstructionKind::Forever {
+                            body: vec![].into(),
+                        })],
+                    )]
+                    .into(),
+                    catch_body: vec![set("caught inside parent", Value::number(1.0))].into(),
                 }),
                 set("parent resumed", Value::number(1.0)),
             ],
-        )],
+        )]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -94,11 +101,13 @@ fn cancelling_a_timed_scope_ends_the_strand_without_running_a_timeout_handler() 
                     vec![Instruction::new(InstructionKind::Wait(Value::number(
                         5000.0,
                     )))],
-                )],
-                catch_body: vec![set("caught", Value::number(1.0))],
+                )]
+                .into(),
+                catch_body: vec![set("caught", Value::number(1.0))].into(),
             }),
             set("after scope", Value::number(1.0)),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         Some(running),
         1.0,
@@ -121,9 +130,11 @@ fn try_catch_runs_catch_body_with_the_error_message() {
                 set("a", Value::number(1.0)),
                 Instruction::new(InstructionKind::ThrowError(Value::text("boom"))),
                 set("a", Value::number(2.0)),
-            ],
-            catch_body: vec![set("e", Value::op(Op::from_name("LastError"), vec![]))],
-        })],
+            ]
+            .into(),
+            catch_body: vec![set("e", Value::op(Op::from_name("LastError"), vec![]))].into(),
+        })]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -145,10 +156,12 @@ fn failing_block_is_caught_inside_try_and_skipped_outside() {
                 body: vec![
                     set("y", bad_number()),
                     set("after_error", Value::number(1.0)),
-                ],
-                catch_body: vec![set("caught", Value::number(1.0))],
+                ]
+                .into(),
+                catch_body: vec![set("caught", Value::number(1.0))].into(),
             }),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -172,16 +185,19 @@ fn retry_runs_the_body_again_until_attempts_run_out() {
                     body: vec![
                         bump("tries"),
                         Instruction::new(InstructionKind::ThrowError(Value::text("nope"))),
-                    ],
-                })],
-                catch_body: vec![set("caught", Value::number(1.0))],
+                    ]
+                    .into(),
+                })]
+                .into(),
+                catch_body: vec![set("caught", Value::number(1.0))].into(),
             }),
             Instruction::new(InstructionKind::Retry {
                 count: Value::number(5.0),
                 delay: Value::number(0.0),
-                body: vec![bump("ok")],
+                body: vec![bump("ok")].into(),
             }),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -208,10 +224,11 @@ fn loop_limit_stops_a_runaway_loop() {
         crate::run_log::Source::default(),
         vec![
             Instruction::new(InstructionKind::Forever {
-                body: vec![bump("n")],
+                body: vec![bump("n")].into(),
             }),
             set("after", Value::number(1.0)),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -250,10 +267,12 @@ fn wait_until_returns_when_true_and_fails_after_its_timeout() {
                         error_timeout: Some(Value::number(150.0)),
                     }),
                     set("missed", Value::number(1.0)),
-                ],
-                catch_body: vec![set("timed_out", Value::number(1.0))],
+                ]
+                .into(),
+                catch_body: vec![set("timed_out", Value::number(1.0))].into(),
             }),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -286,12 +305,13 @@ fn wait_limits_continue_or_end_the_strand_and_can_be_caught() {
     run_instructions(
         vec![
             Instruction::new(InstructionKind::TryCatch {
-                body: vec![wait(Some(1.0), None), set("continued", Value::number(1.0))],
-                catch_body: vec![set("caught", Value::number(1.0))],
+                body: vec![wait(Some(1.0), None), set("continued", Value::number(1.0))].into(),
+                catch_body: vec![set("caught", Value::number(1.0))].into(),
             }),
             wait(None, Some(1.0)),
             set("after_error", Value::number(1.0)),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -313,9 +333,11 @@ fn wait_limits_continue_or_end_the_strand_and_can_be_caught() {
                 body: vec![
                     wait(Some(timeout), Some(error_timeout)),
                     set("continued", Value::number(1.0)),
-                ],
-                catch_body: vec![set("caught", Value::number(1.0))],
-            })],
+                ]
+                .into(),
+                catch_body: vec![set("caught", Value::number(1.0))].into(),
+            })]
+            .into(),
             noop_emulator(),
             None,
             1.0,
@@ -334,7 +356,8 @@ fn uncaught_throw_ends_the_strand() {
         vec![
             Instruction::new(InstructionKind::ThrowError(Value::text("stop here"))),
             set("after", Value::number(1.0)),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -355,7 +378,8 @@ fn run_log_errors_name_the_failing_block() {
         vec![
             Instruction::new(InstructionKind::Log(Value::text("hi"))),
             throw.clone(),
-        ],
+        ]
+        .into(),
         noop_emulator(),
         None,
         1.0,
@@ -388,7 +412,7 @@ fn canvas_marks_hold_where_a_strand_runs_and_what_failed() {
     let run = |body: Vec<Instruction>, stop: Option<Arc<Mutex<bool>>>| {
         run_fired_strand(
             source.clone(),
-            body,
+            body.into(),
             noop_emulator(),
             stop,
             1.0,
@@ -451,7 +475,7 @@ fn canvas_marks_show_a_strand_the_debugger_holds() {
         let worker = scope.spawn(|| {
             run_fired_strand(
                 crate::run_log::Source::for_macro("marks-pause-test", "Pause"),
-                vec![say],
+                vec![say].into(),
                 noop_emulator(),
                 None,
                 1.0,

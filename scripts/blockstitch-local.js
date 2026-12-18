@@ -22,7 +22,7 @@ if (arg === "--off") {
 }
 
 const root = fs.realpathSync(path.resolve(path.join(__dirname, ".."), arg));
-// The Qt app's crates, then the GPUI frontend's (only on blockstitch's gpui branch).
+// The Qt app's crates, then the GPUI frontend's.
 const crates = [
     ".",
     "crates/blockstitch-core",

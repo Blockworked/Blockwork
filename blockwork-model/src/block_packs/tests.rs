@@ -20,8 +20,7 @@ fn make_block(mac: &mut Macro, name: &str, body: Vec<InstructionKind>) -> String
     );
     let strand = mac
         .graph
-        .strands
-        .iter_mut()
+        .strands_mut()
         .find(|s| s.block_header_id() == Some(id.as_str()))
         .unwrap();
     strand
@@ -76,7 +75,7 @@ fn components_survive_pack_install_update_and_save() {
         crate::input::value::Evaluated::Bool(true).into_value(),
         Value::number(250.0),
     ];
-    target.graph.strands.push(Strand::with_instructions(
+    target.graph.push_strand(Strand::with_instructions(
         0,
         0,
         vec![Instruction::new(InstructionKind::CallBlock {
@@ -142,7 +141,7 @@ fn input_defaults_survive_pack_updates_without_resetting_calls() {
     );
     let mut target = Macro::new("target".into(), String::new(), vec![]);
     merge_into(&mut target, &pack, "");
-    target.graph.strands.push(Strand::with_instructions(
+    target.graph.push_strand(Strand::with_instructions(
         0,
         0,
         vec![crate::macros::Instruction::new(
@@ -243,8 +242,7 @@ fn packs_take_dependencies_and_update_in_place() {
     // Version 2 changes outer's body; the user's copy is replaced, not doubled.
     let strand = author
         .graph
-        .strands
-        .iter_mut()
+        .strands_mut()
         .find(|s| s.block_header_id() == Some(outer.as_str()))
         .unwrap();
     strand
@@ -293,7 +291,7 @@ fn packs_carry_every_output_variable_of_nested_blocks() {
     };
     let repeat = InstructionKind::Repeat {
         count: Value::number(2.0),
-        body: vec![Instruction::new(find), Instruction::new(detect)],
+        body: vec![Instruction::new(find), Instruction::new(detect)].into(),
     };
     let id = make_block(&mut author, "look", vec![repeat]);
     let pack = pack_from_macro(
@@ -354,7 +352,7 @@ fn removing_packs_scrubs_nested_calls_and_preserves_shared_blocks() {
             Instruction::new(call(&outer)),
             Instruction::new(InstructionKind::Repeat {
                 count: Value::number(2.0),
-                body: vec![Instruction::new(call(&outer))],
+                body: vec![Instruction::new(call(&outer))].into(),
             }),
             Instruction::new(InstructionKind::Log(Value::Call {
                 block_id: outer.clone(),

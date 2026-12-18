@@ -132,7 +132,7 @@ fn run(
                     } else {
                         Vec::new()
                     };
-                    body.extend_from_slice(&strand.instructions[1..]);
+                    body.extend(strand.instructions.iter().skip(1).cloned());
                     if *erase_it && let Some(end) = end {
                         body.push(retype(end));
                     }

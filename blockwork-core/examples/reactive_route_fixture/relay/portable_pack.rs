@@ -193,13 +193,14 @@ fn dock_check() -> (Macro, String) {
         Op::from_name("StructuredListLength"),
         vec![field("detections")],
     );
-    body.instructions.extend(
+    std::sync::Arc::make_mut(body).instructions.extend(
         [
             K::If {
                 condition: Value::op(Op::Eq, vec![var(ENDPOINT), Value::text("")]),
                 body: vec![Instruction::new(K::ThrowError(Value::text(
                     CONFIGURE_DETECTOR,
-                )))],
+                )))]
+                .into(),
             },
             observe_sign(
                 var(ENDPOINT),
@@ -270,7 +271,8 @@ fn pack_files(output: &Path) -> Result<()> {
                 block_id: id.clone(),
                 args: vec![],
                 branches: vec![],
-            })],
+            })]
+            .into(),
         })],
     );
     // A block pack omits the author's runnable entry as well as the target's.
@@ -294,7 +296,8 @@ fn pack_files(output: &Path) -> Result<()> {
         .strands
         .first_mut()
         .ok_or("Missing dock check body")?;
-    body.instructions
+    std::sync::Arc::make_mut(body)
+        .instructions
         .push(Instruction::new(K::Log(Value::text("Relay dock check v2"))));
     std::fs::write(
         output.join("relay-dock-v2.blockpack"),

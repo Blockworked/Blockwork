@@ -85,10 +85,11 @@ mod tests {
 
     fn tray_macro(name: &str, label: &str, listen: bool) -> Macro {
         let mut mac = Macro::new(name.into(), "".into(), vec![]);
-        mac.graph.strands[0].instructions = vec![
+        std::sync::Arc::make_mut(&mut mac.graph.strands[0]).instructions = vec![
             Instruction::new(InstructionKind::WhenTrayItem(Value::text(label))),
             Instruction::new(InstructionKind::Log(Value::text("hi"))),
-        ];
+        ]
+        .into();
         mac.settings.always_listen = listen;
         mac
     }

@@ -7,6 +7,7 @@ use crate::macros::{BlockKind, InstructionKind, Macro, MacroGraph, Strand, migra
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
+use std::sync::Arc;
 
 mod variables;
 pub use variables::*;
@@ -340,7 +341,7 @@ pub fn pack_from_macro(
             .filter(|b| ids.contains(&b.id))
             .cloned()
             .collect(),
-        strands,
+        strands: strands.into_iter().map(Arc::new).collect(),
         // Their starting values travel too, minus anything secret.
         variables: {
             let mut vars: Vec<_> = mac
@@ -606,16 +607,15 @@ pub fn merge_into(mac: &mut Macro, pack: &BlockPack, sha256: &str) -> MergeRepor
     let old_names = previous
         .as_ref()
         .map(|p| {
-            let strands: Vec<_> = mac
+            let strands = mac
                 .strands
                 .iter()
                 .filter(|s| {
                     s.block_header_id()
                         .is_some_and(|id| p.blocks.iter().any(|b| b == id))
                 })
-                .cloned()
-                .collect();
-            variable_names_used(&strands)
+                .map(|s| &**s);
+            variable_names_used(strands)
         })
         .unwrap_or_default();
     let mut report = MergeReport::default();
@@ -637,8 +637,8 @@ pub fn merge_into(mac: &mut Macro, pack: &BlockPack, sha256: &str) -> MergeRepor
                     .iter_mut()
                     .find(|s| s.block_header_id() == Some(def.id.as_str()))
                 {
-                    Some(strand) => strand.instructions = body.instructions,
-                    None => mac.graph.strands.push(Strand {
+                    Some(strand) => Arc::make_mut(strand).instructions = body.instructions,
+                    None => mac.graph.push_strand(Strand {
                         x: right,
                         y,
                         ..body
@@ -650,7 +650,7 @@ pub fn merge_into(mac: &mut Macro, pack: &BlockPack, sha256: &str) -> MergeRepor
             mac.graph.block_defs.push(def.clone());
             if let Some(body) = body {
                 let height = 60 + 44 * body.instructions.len() as i32;
-                mac.graph.strands.push(Strand {
+                mac.graph.push_strand(Strand {
                     id: blockstitch_core::graph::new_id(),
                     x: right,
                     y,
@@ -666,7 +666,7 @@ pub fn merge_into(mac: &mut Macro, pack: &BlockPack, sha256: &str) -> MergeRepor
         .map(|p| p.variables.clone())
         .unwrap_or_default();
     let mut declared = pack.content.variables.clone();
-    let mut used_names: Vec<_> = variable_names_used(&pack.content.strands)
+    let mut used_names: Vec<_> = variable_names_used(pack.content.strands.iter().map(|s| &**s))
         .into_iter()
         .collect();
     used_names.sort();

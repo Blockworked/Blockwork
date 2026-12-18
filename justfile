@@ -135,12 +135,10 @@ translations blockstitch="../blockstitch":
 blockstitch-local path="../blockstitch":
     node scripts/blockstitch-local.js "{{path}}"
 
-# GPUI pins blockstitch's gpui branch, apart from the Qt app's commit.
-# Back to the pinned blockstitch, or move the pins: <commit> [gpui-commit].
-blockstitch-published commit="" gpui="":
+# Back to the pinned blockstitch, or move every pin: <commit>.
+blockstitch-published commit="":
     node scripts/blockstitch-local.js --off
     {{ if commit != "" { "node scripts/set-blockstitch-rev.js " + commit } else { "" } }}
-    {{ if gpui != "" { "node scripts/set-blockstitch-rev.js --gpui " + gpui } else { "" } }}
     cargo fetch
 
 [linux]

@@ -14,7 +14,7 @@ pub(super) const BLOCKER_BUDGET_MS: u64 = 1500;
 pub(super) const WAIT_MS: u64 = 2000;
 const BINDING_LIFETIME_MS: u64 = 1200;
 
-fn instructions(kinds: Vec<K>) -> Vec<Instruction> {
+fn instructions<B: FromIterator<Instruction>>(kinds: Vec<K>) -> B {
     kinds.into_iter().map(Instruction::new).collect()
 }
 

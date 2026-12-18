@@ -21,12 +21,16 @@ fn custom_block_runs_the_callback_supplied_to_its_branch() {
                         Instruction::new(InstructionKind::CallBlock {
                             block_id: block_id.clone(),
                             args: vec![],
-                            branches: vec![vec![Instruction::new(InstructionKind::SetVariable(
-                                "ran".into(),
-                                Value::number(1.0),
-                            ))]],
+                            branches: vec![
+                                vec![Instruction::new(InstructionKind::SetVariable(
+                                    "ran".into(),
+                                    Value::number(1.0),
+                                ))]
+                                .into(),
+                            ],
                         }),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "body".into(),
@@ -35,9 +39,13 @@ fn custom_block_runs_the_callback_supplied_to_its_branch() {
                     instructions: vec![
                         Instruction::new(InstructionKind::BlockHeader(block_id.clone())),
                         Instruction::new(InstructionKind::RunBranch("callback".into())),
-                    ],
+                    ]
+                    .into(),
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -96,8 +104,7 @@ fn pack_state_is_isolated_persistent_and_available_to_reporters_and_triggers() {
         );
         author
             .graph
-            .strands
-            .iter_mut()
+            .strands_mut()
             .find(|s| s.block_header_id() == Some(block.as_str()))
             .unwrap()
             .instructions
@@ -139,7 +146,7 @@ fn pack_state_is_isolated_persistent_and_available_to_reporters_and_triggers() {
         "result".into(),
         reporter,
     )));
-    mac.graph.strands.push(Strand::with_instructions(
+    mac.graph.push_strand(Strand::with_instructions(
         0,
         0,
         [
@@ -171,7 +178,7 @@ fn pack_state_is_isolated_persistent_and_available_to_reporters_and_triggers() {
     let triggered = empty_vars();
     run_fired_strand(
         crate::run_log::Source::default(),
-        body,
+        body.into(),
         noop_emulator(),
         None,
         1.0,
@@ -254,8 +261,7 @@ fn value_call_runs_its_supplied_branch() {
         name: "callback".into(),
     });
     let body = mac
-        .strands
-        .iter_mut()
+        .strands_mut()
         .find(|s| {
             s.instructions
                 .first()
@@ -314,15 +320,17 @@ fn custom_components_bind_their_enabled_parameter_in_commands_and_reporters() {
                     InstructionKind::SetVariable("x".into(), value)
                 })
             };
-            mac.graph.strands[1].instructions.truncate(1);
-            mac.graph.strands[1]
+            std::sync::Arc::make_mut(&mut mac.graph.strands[1])
+                .instructions
+                .truncate(1);
+            std::sync::Arc::make_mut(&mut mac.graph.strands[1])
                 .instructions
                 .push(Instruction::new(InstructionKind::IfElse {
                     condition: Value::Param {
                         name: "optional".into(),
                     },
-                    then_body: vec![result(Value::Param { name: "n".into() })],
-                    else_body: vec![result(Value::number(7.0))],
+                    then_body: vec![result(Value::Param { name: "n".into() })].into(),
+                    else_body: vec![result(Value::number(7.0))].into(),
                 }));
             let (mac, _) =
                 crate::macros::migrate::from_value(crate::macros::migrate::to_value(&mac).unwrap())
@@ -380,8 +388,10 @@ fn a_structured_record_passes_through_custom_block_inputs_and_returns() {
                 saved: Box::new(Value::number(0.0)),
             },
         ))]);
-    reporter.graph.strands[1].instructions.truncate(1);
-    reporter.graph.strands[1]
+    std::sync::Arc::make_mut(&mut reporter.graph.strands[1])
+        .instructions
+        .truncate(1);
+    std::sync::Arc::make_mut(&mut reporter.graph.strands[1])
         .instructions
         .push(Instruction::new(InstructionKind::Return(Value::Param {
             name: "n".into(),
@@ -398,8 +408,10 @@ fn a_structured_record_passes_through_custom_block_inputs_and_returns() {
         args: vec![Evaluated::Structured(record.clone()).into_value()],
         branches: vec![],
     })]);
-    command.graph.strands[1].instructions.truncate(1);
-    command.graph.strands[1]
+    std::sync::Arc::make_mut(&mut command.graph.strands[1])
+        .instructions
+        .truncate(1);
+    std::sync::Arc::make_mut(&mut command.graph.strands[1])
         .instructions
         .push(Instruction::new(InstructionKind::SetVariable(
             "y".into(),
@@ -440,7 +452,8 @@ fn value_call_to_block_without_return_leaves_variable_unset() {
                                 saved: Box::new(Value::number(0.0)),
                             },
                         )),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "empty_body".into(),
@@ -448,9 +461,13 @@ fn value_call_to_block_without_return_leaves_variable_unset() {
                     y: 0,
                     instructions: vec![Instruction::new(InstructionKind::BlockHeader(
                         block_id.clone(),
-                    ))],
+                    ))]
+                    .into(),
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -497,7 +514,8 @@ fn call_block_runs_real_instructions_including_wait() {
                             args: vec![],
                             branches: vec![],
                         }),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "waiter_body".into(),
@@ -506,9 +524,13 @@ fn call_block_runs_real_instructions_including_wait() {
                     instructions: vec![
                         Instruction::new(InstructionKind::BlockHeader(block_id.clone())),
                         Instruction::new(InstructionKind::Wait(Value::number(150.0))),
-                    ],
+                    ]
+                    .into(),
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -558,7 +580,8 @@ fn fired_strand_can_call_custom_block() {
                             args: vec![],
                             branches: vec![],
                         }),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "setter_body".into(),
@@ -570,9 +593,13 @@ fn fired_strand_can_call_custom_block() {
                             "x".to_string(),
                             Value::number(1.0),
                         )),
-                    ],
+                    ]
+                    .into(),
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -594,7 +621,7 @@ fn fired_strand_can_call_custom_block() {
         settings: crate::macros::MacroSettings::default(),
     };
     let vars = empty_vars();
-    let body = mac.strands[0].instructions[1..].to_vec();
+    let body = mac.strands[0].instructions.range(1..);
     run_fired_strand(
         crate::run_log::Source::app("Fired"),
         body,
@@ -637,7 +664,8 @@ fn self_recursive_reporter_block_errs_past_max_depth() {
                                 saved: Box::new(Value::number(0.0)),
                             },
                         )),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "loop_body".into(),
@@ -651,9 +679,13 @@ fn self_recursive_reporter_block_errs_past_max_depth() {
                             branches: vec![],
                             saved: Box::new(Value::number(0.0)),
                         })),
-                    ],
+                    ]
+                    .into(),
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],
@@ -709,7 +741,8 @@ fn reporter_block_composes_with_another_reporter_block() {
                                 saved: Box::new(Value::number(0.0)),
                             },
                         )),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "double_body".into(),
@@ -722,7 +755,8 @@ fn reporter_block_composes_with_another_reporter_block() {
                             args: vec![Value::Param { name: "n".into() }, Value::number(2.0)],
                             saved: Box::new(Value::number(0.0)),
                         })),
-                    ],
+                    ]
+                    .into(),
                 },
                 Strand {
                     id: "triple_body".into(),
@@ -744,9 +778,13 @@ fn reporter_block_composes_with_another_reporter_block() {
                             ],
                             saved: Box::new(Value::number(0.0)),
                         })),
-                    ],
+                    ]
+                    .into(),
                 },
-            ],
+            ]
+            .into_iter()
+            .map(std::sync::Arc::new)
+            .collect(),
             floating_values: vec![],
             comments: vec![],
             variables: vec![],

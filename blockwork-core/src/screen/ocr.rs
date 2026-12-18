@@ -4,9 +4,54 @@
 use super::Image;
 use std::io::Write;
 use std::process::Stdio;
+use std::sync::Mutex;
 
 /// Text in `image`, lines joined with newlines and trimmed.
 pub(super) fn read(image: &Image) -> Result<String, String> {
+    static RECENT: Mutex<Recent> = Mutex::new(Recent::new());
+    if let Some(text) = RECENT.lock().unwrap_or_else(|e| e.into_inner()).get(image) {
+        return Ok(text);
+    }
+    let text = recognize(image)?;
+    RECENT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .keep(image, &text);
+    Ok(text)
+}
+
+/// The last few successful reads. A Wait until polling a region that hasn't
+/// changed reads the same pixels, so it gets the same text without OCR.
+struct Recent(Vec<(Image, String)>);
+
+impl Recent {
+    const KEEP: usize = 4;
+    /// Larger images (a whole 4K desktop) aren't worth holding on to.
+    const MAX_BYTES: usize = 16 << 20;
+
+    const fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    fn get(&mut self, image: &Image) -> Option<String> {
+        let i = self.0.iter().position(|(seen, _)| seen == image)?;
+        let entry = self.0.remove(i);
+        let text = entry.1.clone();
+        self.0.insert(0, entry);
+        Some(text)
+    }
+
+    fn keep(&mut self, image: &Image, text: &str) {
+        if image.rgba.len() > Self::MAX_BYTES {
+            return;
+        }
+        self.0.retain(|(seen, _)| seen != image);
+        self.0.insert(0, (image.clone(), text.to_string()));
+        self.0.truncate(Self::KEEP);
+    }
+}
+
+fn recognize(image: &Image) -> Result<String, String> {
     // There can be no visible glyphs in a uniform or fully transparent image.
     // Besides avoiding unnecessary work, this avoids Vision stalls observed
     // on empty images (even its CPU path can wait indefinitely on those).
@@ -395,6 +440,24 @@ fn native(_png: &[u8]) -> Option<Result<String, String>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unchanged_pixels_reuse_the_last_read() {
+        let mut recent = super::Recent::new();
+        let mut image = super::Image::new(30, 10);
+        assert_eq!(recent.get(&image), None);
+        recent.keep(&image, "Bait: 3");
+        assert_eq!(recent.get(&image.clone()).as_deref(), Some("Bait: 3"));
+        // One changed pixel is a different picture.
+        image.rgba[0] = 200;
+        assert_eq!(recent.get(&image), None);
+        for i in 0..5u8 {
+            let mut other = super::Image::new(30, 10);
+            other.rgba[0] = i;
+            recent.keep(&other, "other");
+        }
+        assert_eq!(recent.0.len(), super::Recent::KEEP);
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn vision_uses_fast_recognizer_after_cpu_stall_and_caches_fallback() {

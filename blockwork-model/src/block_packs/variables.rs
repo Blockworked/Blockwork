@@ -93,7 +93,9 @@ pub fn install_outputs(mac: &mut Macro) {
     }
 }
 
-pub(super) fn variable_names_used(strands: &[Strand]) -> HashSet<String> {
+pub(super) fn variable_names_used<'a>(
+    strands: impl IntoIterator<Item = &'a Strand>,
+) -> HashSet<String> {
     fn value_names(value: &Value, names: &mut HashSet<String>) {
         match value {
             Value::Var { name } => {
@@ -145,13 +147,12 @@ pub(super) fn variable_names_used(strands: &[Strand]) -> HashSet<String> {
 /// shared name in the macro so existing reads and writes keep their meaning.
 pub fn migrate_variables(mac: &mut Macro) {
     let mut owners: HashMap<String, Vec<String>> = HashMap::new();
-    let external: Vec<_> = mac
+    let external = mac
         .strands
         .iter()
         .filter(|s| !is_pack_strand(mac, s))
-        .cloned()
-        .collect();
-    let mut external_names = variable_names_used(&external);
+        .map(|s| &**s);
+    let mut external_names = variable_names_used(external);
     let floating: Vec<_> = mac
         .floating_values
         .iter()
@@ -161,16 +162,15 @@ pub fn migrate_variables(mac: &mut Macro) {
         0, 0, floating,
     )]));
     for pack in &mac.settings.block_packs {
-        let strands: Vec<_> = mac
+        let strands = mac
             .strands
             .iter()
             .filter(|s| {
                 s.block_header_id()
                     .is_some_and(|id| pack.blocks.iter().any(|b| b == id))
             })
-            .cloned()
-            .collect();
-        for name in variable_names_used(&strands) {
+            .map(|s| &**s);
+        for name in variable_names_used(strands) {
             owners.entry(name).or_default().push(pack.id.clone());
         }
     }
@@ -209,7 +209,7 @@ pub fn migrate_variables(mac: &mut Macro) {
 }
 
 /// Compiles variable references without changing the authored pack bodies.
-pub fn scope_body(body: &mut [Instruction], pack: &PackRecord) {
+pub fn scope_body<'a>(body: impl IntoIterator<Item = &'a mut Instruction>, pack: &PackRecord) {
     fn walk_value(value: &mut Value, pack: &PackRecord) {
         match value {
             Value::Var { name } if pack.variables.iter().any(|v| &v.name == name) => {
@@ -299,8 +299,7 @@ mod tests {
             },
         ];
         mac.graph
-            .strands
-            .iter_mut()
+            .strands_mut()
             .find(|s| s.block_header_id() == Some(block.as_str()))
             .unwrap()
             .instructions
@@ -452,7 +451,7 @@ mod tests {
                     var.name = to.into();
                 }
             }
-            for strand in &mut pack.content.graph.strands {
+            for strand in pack.content.graph.strands_mut() {
                 for ins in &mut strand.instructions {
                     ins.kind.visit_refs_mut(&mut |_, name| {
                         if name == from {

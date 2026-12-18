@@ -1,6 +1,7 @@
 //! Blockwork's half of the block-editor contract: where instructions keep values and bodies, which are headers, and how field ids map onto their slots.
 
 use super::*;
+use crate::macros::Body;
 
 /// Every variable and list name a kind holds as text, for
 /// [`BlockKind::visit_refs_mut`] and [`BlockKind::visit_refs`] alike. A new
@@ -130,7 +131,7 @@ impl BlockKind for InstructionKind {
         }
     }
 
-    fn body(&self, slot: u8) -> Option<&Vec<Instruction>> {
+    fn body(&self, slot: u8) -> Option<&Body> {
         match (self, slot) {
             (InstructionKind::If { body, .. }, 0) => Some(body),
             (InstructionKind::IfElse { then_body, .. }, 0) => Some(then_body),
@@ -160,7 +161,7 @@ impl BlockKind for InstructionKind {
         }
     }
 
-    fn body_mut(&mut self, slot: u8) -> Option<&mut Vec<Instruction>> {
+    fn body_mut(&mut self, slot: u8) -> Option<&mut Body> {
         match (self, slot) {
             (InstructionKind::If { body, .. }, 0) => Some(body),
             (InstructionKind::IfElse { then_body, .. }, 0) => Some(then_body),
@@ -218,7 +219,7 @@ impl BlockKind for InstructionKind {
         }
     }
 
-    fn call_branches_mut(&mut self, block_id: &str) -> Option<&mut Vec<Vec<Instruction>>> {
+    fn call_branches_mut(&mut self, block_id: &str) -> Option<&mut Vec<Body>> {
         match self {
             InstructionKind::CallBlock {
                 block_id: id,

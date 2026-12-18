@@ -99,7 +99,7 @@ after the upstream change lands on its main branch.
 
 | Pin | Where | Who moves it, and how |
 | --- | --- | --- |
-| blockstitch commit | `Cargo.toml` (`[workspace.dependencies]`), `packaging/flatpak/` | this repo: `node scripts/set-blockstitch-rev.js <sha>`, then `cargo update -p blockstitch-core -p blockstitch-qml -p blockstitch-ffi` |
+| blockstitch commit | `Cargo.toml` (`[workspace.dependencies]` and the accesskit patch), `blockwork-gpui/Cargo.toml`, `packaging/flatpak/` | this repo: `node scripts/set-blockstitch-rev.js <sha>`, then `cargo update -p blockstitch-core -p blockstitch-qml -p blockstitch-ffi -p blockstitch-gpui -p blockstitch-view`, and regenerate `packaging/flatpak/cargo-sources.json` with `just flatpak-sources` |
 | Blockwork commit for the website's editor | blockworked.com `qt-demo/sources.env` (`BLOCKWORK_REV`) | the website; blockstitch and lucide-qt follow from that commit's `Cargo.lock` |
 | Qt for WebAssembly and Emscripten | blockworked.com `qt-demo/sources.env` | the website; desktop CI uses `QT_VERSION` in `.github/workflows/` |
 | Blockwork commit for the community site | blockworked.com `apps/community/.blockwork-rev` | blockworked.com; `node scripts/sync-capabilities.js` in `apps/community` copies `capabilities.json` |

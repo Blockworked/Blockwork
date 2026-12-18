@@ -164,10 +164,16 @@ fn run(
     if let Some(budget) = budget {
         body = vec![Instruction::new(InstructionKind::RunWithin {
             duration: Value::number(budget),
-            body,
+            body: body.into(),
         })];
     }
-    runner::run_instructions(body, Arc::new(Mutex::new(pad)), stop, 1.0, vars.clone());
+    runner::run_instructions(
+        body.into(),
+        Arc::new(Mutex::new(pad)),
+        stop,
+        1.0,
+        vars.clone(),
+    );
     vars.lock().unwrap().get("after") == Some(&Evaluated::Number(1.0))
 }
 

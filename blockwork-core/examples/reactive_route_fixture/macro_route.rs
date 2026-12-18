@@ -49,15 +49,15 @@ fn instructions(kinds: Vec<K>) -> Vec<Instruction> {
 fn when(condition: Value, body: Vec<K>) -> K {
     K::If {
         condition,
-        body: instructions(body),
+        body: instructions(body).into(),
     }
 }
 
 fn either(condition: Value, yes: Vec<K>, no: Vec<K>) -> K {
     K::IfElse {
         condition,
-        then_body: instructions(yes),
-        else_body: instructions(no),
+        then_body: instructions(yes).into(),
+        else_body: instructions(no).into(),
     }
 }
 
@@ -290,7 +290,7 @@ pub(super) fn graph(detector: &str, deadline_ms: f64) -> Macro {
     route.extend(counters.into_iter().map(|name| number(name, 0.0)));
     route.push(K::Repeat {
         count: Value::number(36.0),
-        body: instructions(body),
+        body: instructions(body).into(),
     });
     route.extend(terminal("timeout"));
     let mut document = Macro::new(
@@ -299,8 +299,9 @@ pub(super) fn graph(detector: &str, deadline_ms: f64) -> Macro {
         instructions(vec![K::TryCatch {
             body: instructions(vec![K::RunWithin {
                 duration: Value::number(deadline_ms),
-                body: instructions(route),
-            }]),
+                body: instructions(route).into(),
+            }])
+            .into(),
             catch_body: instructions(vec![
                 set("route error", Value::op(Op::from_name("LastError"), vec![])),
                 either(
@@ -320,7 +321,8 @@ pub(super) fn graph(detector: &str, deadline_ms: f64) -> Macro {
                         terminal("unsafe_input"),
                     )],
                 ),
-            ]),
+            ])
+            .into(),
         }]),
     );
     document.variables = counters
