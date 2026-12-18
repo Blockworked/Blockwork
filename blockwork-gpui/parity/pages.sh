@@ -53,7 +53,8 @@ case "$name" in
             steps+=("${gpui_steps[@]}")
         fi ;;
     inspector)
-        gpui_steps=(move 1000 400 wait 1000)
+        # Pin a point in the editor, then move onto the desktop before capture.
+        gpui_steps=(click 662 564 wait 900 move 1000 400 wait 400 click 1000 400 wait 1000)
         steps=(click 521 133 wait 800 click 571 481 wait 800 "${gpui_steps[@]}") ;;
     *) echo "unknown page $name" >&2; exit 2 ;;
 esac
@@ -140,7 +141,17 @@ SESSION
     fi
     mv "$state/capture.png" "$out/$capture.png"
     local saved=0
-    if [[ $name == block_library_lifecycle ]]; then
+    if [[ $name == inspector ]]; then
+        # A comparison alone can pass if both captures show only the Pick button.
+        python3 - "$out/$capture.png" <<'PYTHON' || saved=$?
+import sys
+from PIL import Image
+
+with Image.open(sys.argv[1]) as shot:
+    if shot.height < 300 or shot.width > 600:
+        sys.exit(f"Expected the pinned inspector, got a {shot.width} x {shot.height} window")
+PYTHON
+    elif [[ $name == block_library_lifecycle ]]; then
         if (( ${#confirm[@]} )); then
             mv "$state/review.png" "$out/$capture-review.png"
         fi
@@ -176,10 +187,8 @@ PY
     return "$saved"
 }
 
-if [[ $name != inspector ]]; then
-    gpui_steps+=(move 1590 1090)
-    steps+=(move 1590 1090)
-fi
+gpui_steps+=(move 1590 1090)
+steps+=(move 1590 1090)
 
 compare_pair() {
     local metrics

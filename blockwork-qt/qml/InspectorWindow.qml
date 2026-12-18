@@ -3,15 +3,11 @@ import QtQuick.Controls
 import QtQuick.Window
 import com.blockworked.Blockstitch 1.0
 
-// Shows what is under the mouse while it moves around: the window, the mouse
-// in screen and window coordinates, the pixel color and the native UI
-// element, each with a button to copy it into a block. Pointing at this
-// window itself keeps the last reading, so its copy buttons can be reached.
+// Keep one reading until the next successful pick.
 Window {
     id: root
     objectName: "inspectorWindow"
-    title: inspectorTitle
-    readonly property string inspectorTitle: "Blockwork inspector"
+    title: "Blockwork inspector"
     width: 380; height: content.implicitHeight + 32
     minimumWidth: 320
     flags: Qt.Window | Qt.WindowStaysOnTopHint
@@ -21,25 +17,33 @@ Window {
     property var call: null
     property var reading: null
     property string errorText: ""
-    property bool asking: false
-    property int ticks: 0
-    property bool pauseOnHover: true
-    readonly property bool frozen: pauseOnHover && hover.hovered
+    readonly property alias picker: picker
 
-    function refresh() {
-        if (!call || asking || frozen) return;
-        asking = true;
-        // The color takes a screenshot, so it's read once a second.
-        const withColor = ticks++ % 4 === 0 || !reading || !reading.color;
-        call("inspect_mouse", { ignore: inspectorTitle, color: withColor }, (result, error) => {
-            asking = false;
-            if (error) { errorText = error; return; }
-            errorText = "";
-            if (result && !result.color && reading && reading.color && !withColor) result.color = reading.color;
-            reading = result;
-        });
+    function startPick() {
+        if (!call || picker.active) return;
+        hide();
+        picker.begin();
     }
-    Timer { interval: 250; repeat: true; running: root.visible; triggeredOnStart: true; onTriggered: root.refresh() }
+    function restore() {
+        show();
+        raise();
+        requestActivate();
+    }
+    ElementPickerOverlay {
+        id: picker
+        inspectMode: true
+        call: root.call
+        onPicked: result => {
+            root.reading = result;
+            root.errorText = "";
+            root.restore();
+        }
+        onInspectionFailed: message => {
+            root.errorText = message;
+            root.restore();
+        }
+        onCanceled: root.restore()
+    }
 
     function rounded(n) { return Math.round(n || 0); }
     function note(part) {
@@ -69,15 +73,27 @@ Window {
     TextEdit { id: clipboardHelper; visible: false }
     function copy(text) { clipboardHelper.text = text; clipboardHelper.selectAll(); clipboardHelper.copy(); clipboardHelper.text = ""; }
 
-    HoverHandler { id: hover }
     Column {
         id: content
         x: 16; y: 16; width: parent.width - 32
         spacing: 8
-        Text {
-            width: parent.width; wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 12
-            text: root.frozen ? qsTr("Paused while the mouse is over this window.")
-                : qsTr("Move the mouse over any window. Point here to pause and copy a value.")
+        Row {
+            width: parent.width
+            spacing: 10
+            StitchButton {
+                id: pickButton
+                objectName: "inspectorPick"
+                iconName: "crosshair"
+                text: root.reading ? qsTr("Pick again") : qsTr("Pick")
+                primary: true
+                onClicked: root.startPick()
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - pickButton.width - parent.spacing
+                wrapMode: Text.WordWrap; color: Theme.textDim; font.pixelSize: 12
+                text: root.reading ? qsTr("Pinned") : qsTr("Select a point on screen to inspect.")
+            }
         }
         Text { visible: root.errorText.length > 0; width: parent.width; wrapMode: Text.WordWrap; color: Theme.danger; text: root.errorText }
         Repeater {

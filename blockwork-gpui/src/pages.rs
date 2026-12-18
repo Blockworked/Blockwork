@@ -55,7 +55,6 @@ pub enum Page {
 /// A daemon reply a page waits for.
 pub enum Wait {
     Community(community::Wait),
-    Inspector,
     /// The designer's Apply.
     Designer,
     Library(block_library::Wait),
@@ -141,11 +140,6 @@ impl Shell {
             Wait::Community(w) => self.community_reply(w, data, error, cx),
             Wait::Designer => self.designer_reply(error, cx),
             Wait::Library(w) => self.library_reply(w, data, error, cx),
-            Wait::Inspector => {
-                if let Some(handle) = self.pages.inspector {
-                    let _ = handle.update(cx, |i, _, cx| i.reading(data, error, cx));
-                }
-            }
         }
         cx.notify();
         true

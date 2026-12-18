@@ -49,7 +49,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - Find color: the first spot on screen (or in a region) with a color, within a tolerance.
 - Clipboard blocks: wait until the clipboard changes, and save the whole clipboard (text, image or files) to put it back later.
 - Read typing: puts what you type in a variable until an end key, a number of characters or a time limit.
-- Inspector (in the editor's menu): shows the window, app and process under the mouse, the mouse in screen and window coordinates, the pixel color and the native UI element, each ready to copy.
+- In the editor's Inspector, click Pick and choose a point on screen. The window, app, process, coordinates, pixel color and native UI element stay ready to copy until you pick again.
 - When tray item is clicked: adds an item to the Blockwork icon's tray menu that runs the blocks below it.
 - `blockwork run <file>` runs a macro or bundle file through the background service without opening the editor or adding it to your library.
 - Export as runnable (in the editor's menu): a folder with the macro and a launcher that runs it without the editor. On Windows, macOS and AppImage it carries its own copy of Blockwork, so it runs on computers without Blockwork installed.

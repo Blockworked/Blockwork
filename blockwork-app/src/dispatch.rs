@@ -104,7 +104,7 @@ impl Backend {
                 let selector = blockwork_core::input::ui::UiSelector::parse(&selector)?;
                 native_ui(move || blockwork_core::accessibility::inspect(&selector)).await
             }
-            "native_ui_element_at" | "native_ui_pick" | "window_at" => {
+            "native_ui_element_at" | "native_ui_pick" | "window_at" | "inspect_at" => {
                 let (x, y): (f64, f64) = (arg(&args, "x")?, arg(&args, "y")?);
                 let ignore: Option<String> = arg(&args, "ignore")?;
                 let ignore = ignore.unwrap_or_default();
@@ -115,6 +115,9 @@ impl Backend {
                     }
                     "native_ui_pick" => {
                         native_ui(move || blockwork_core::accessibility::pick(x, y, &ignore)).await
+                    }
+                    "inspect_at" => {
+                        blocking(move || Ok(blockwork_core::inspect::at(x, y, &ignore, true))).await
                     }
                     _ => blocking(move || blockwork_core::inspect::window_at(x, y, &ignore)).await,
                 }

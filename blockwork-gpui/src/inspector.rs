@@ -1,8 +1,6 @@
-//! InspectorWindow.qml: what is under the mouse (window, mouse position,
-//! pixel color, native UI element), each row with a copy button. Pointing at
-//! the inspector keeps the last reading so its buttons can be reached.
+//! A pinned reading from the screen picker, with a copy button per row.
 
-use std::{rc::Rc, time::Duration};
+use std::rc::Rc;
 
 use blockstitch_gpui::{
     FONT_FAMILY,
@@ -13,15 +11,16 @@ use gpui::{
     Bounds, ClipboardItem, Context, Render, TitlebarOptions, WeakEntity, Window, WindowBounds,
     WindowDecorations, WindowOptions, div, prelude::*, px, size,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::Shell;
 use crate::page_controls::{Controls, button};
-use crate::pages::{Wait, tr};
+use crate::pages::tr;
+use crate::screen_picker::Request;
 
-/// The title, which `inspect_mouse` skips so the inspector never reads itself.
 pub const TITLE: &str = "Blockwork inspector";
 const WIDTH: f32 = 380.0;
+const EMPTY_HEIGHT: f32 = 32.0 + 38.0;
 
 pub struct Inspector {
     shell: WeakEntity<Shell>,
@@ -29,8 +28,6 @@ pub struct Inspector {
     locale: String,
     reading: Option<Value>,
     error: String,
-    asking: bool,
-    ticks: u64,
     controls: Controls,
 }
 
@@ -125,49 +122,13 @@ pub fn rows(locale: &str, reading: &Value) -> Vec<(String, String)> {
 }
 
 impl Inspector {
-    fn hint(&self, window: &Window) -> String {
-        let t = |s| tr(&self.locale, "InspectorWindow", s);
-        if window.is_window_hovered() {
-            t("Paused while the mouse is over this window.")
-        } else {
-            t("Move the mouse over any window. Point here to pause and copy a value.")
-        }
-    }
-
-    /// Asks for a reading, unless one is on its way or the mouse is here.
-    fn refresh(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.asking || window.is_window_hovered() {
-            cx.notify();
-            return;
-        }
-        self.asking = true;
-        // The color takes a screenshot, so it's read once a second.
-        let color =
-            self.ticks % 4 == 0 || self.reading.as_ref().is_none_or(|r| r["color"].is_null());
-        self.ticks += 1;
-        let args = json!({"ignore": TITLE, "color": color});
-        let sent = self.shell.update(cx, |shell, cx| {
-            shell.page_call("inspect_mouse", args, Wait::Inspector, cx);
-        });
-        if sent.is_err() {
-            self.asking = false;
-        }
-    }
-
-    pub fn reading(&mut self, data: Option<Value>, error: Option<String>, cx: &mut Context<Self>) {
-        self.asking = false;
-        if let Some(error) = error {
-            self.error = error;
-        } else {
-            self.error.clear();
-            let mut data = data.unwrap_or_default();
-            // A reading without its color keeps the last one.
-            if data["color"].is_null()
-                && let Some(old) = self.reading.as_ref().filter(|r| !r["color"].is_null())
-            {
-                data["color"] = old["color"].clone();
+    pub fn reading(&mut self, result: Result<Value, String>, cx: &mut Context<Self>) {
+        match result {
+            Ok(data) => {
+                self.error.clear();
+                self.reading = Some(data);
             }
-            self.reading = Some(data);
+            Err(error) => self.error = error,
         }
         cx.notify();
     }
@@ -176,10 +137,16 @@ impl Inspector {
         this: &mut Self,
         key: &str,
         event: &ControlEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if *event != ControlEvent::Clicked {
+            return;
+        }
+        if key == "pick" {
+            let _ = this.shell.update(cx, |shell, cx| {
+                shell.start_pick(Request::Inspect, window, cx)
+            });
             return;
         }
         let Some(i) = key
@@ -201,8 +168,8 @@ impl Inspector {
         } else {
             8.0 + 16.0
         };
-        // Hint (two lines at 380 px), then 26 px rows, 8 apart, inside 16 px margins.
-        32.0 + 30.0 + error + rows * (26.0 + 8.0)
+        // Picker, then 26 px rows, 8 apart, inside 16 px margins.
+        EMPTY_HEIGHT + error + rows * (26.0 + 8.0)
     }
 }
 
@@ -210,17 +177,37 @@ impl Render for Inspector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kit = self.kit.clone();
         let wanted = self.height();
-        if (f32::from(window.viewport_size().height) - wanted).abs() > 0.5 {
+        // KWin can discard a resize while the inspector is still minimized.
+        if window.is_visible() && (f32::from(window.viewport_size().height) - wanted).abs() > 0.5 {
             window.resize(size(px(WIDTH), px(wanted)));
+            window.request_animation_frame();
         }
         let rows = rows(&self.locale, self.reading.as_ref().unwrap_or(&Value::Null));
         let color_name = tr(&self.locale, "InspectorWindow", "Color");
         self.controls.begin();
+        let t = |s| tr(&self.locale, "InspectorWindow", s);
+        let (label, hint) = if self.reading.is_some() {
+            (t("Pick again"), t("Pinned"))
+        } else {
+            (t("Pick"), t("Select a point on screen to inspect."))
+        };
+        let mut spec = button(label, "crosshair");
+        spec.primary = true;
+        let pick = self.controls.get(
+            "pick",
+            Control::Button(spec),
+            (None, None),
+            Self::control,
+            window,
+            cx,
+        );
         let mut column = div().p(px(16.0)).flex().flex_col().gap(px(8.0)).child(
-            div()
-                .text_size(px(12.0))
-                .text_color(kit.c("textDim"))
-                .child(self.hint(window)),
+            div().flex().items_center().gap(px(10.0)).child(pick).child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(kit.c("textDim"))
+                    .child(hint),
+            ),
         );
         if !self.error.is_empty() {
             column = column.child(div().text_color(kit.c("danger")).child(self.error.clone()));
@@ -288,11 +275,11 @@ impl Shell {
         let kit = self.kit.clone();
         let locale = self.locale().to_owned();
         let title = TITLE;
-        let bounds = Bounds::centered(None, size(px(WIDTH), px(62.0)), cx);
+        let bounds = Bounds::centered(None, size(px(WIDTH), px(EMPTY_HEIGHT)), cx);
         let opened = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(320.0), px(62.0))),
+                window_min_size: Some(size(px(320.0), px(EMPTY_HEIGHT))),
                 app_id: Some("com.blockworked.Blockwork.GPUI".into()),
                 titlebar: Some(TitlebarOptions {
                     title: Some(title.into()),
@@ -303,23 +290,8 @@ impl Shell {
             },
             move |window, cx| {
                 cx.new(|cx| {
-                    // Reads every 250 ms while the window is open.
-                    cx.spawn_in(window, async move |this, cx| {
-                        loop {
-                            if this
-                                .update_in(cx, |this: &mut Inspector, window, cx| {
-                                    this.refresh(window, cx)
-                                })
-                                .is_err()
-                            {
-                                break;
-                            }
-                            cx.background_executor()
-                                .timer(Duration::from_millis(250))
-                                .await;
-                        }
-                    })
-                    .detach();
+                    cx.observe_window_visibility(window, |_: &mut Inspector, _, _, cx| cx.notify())
+                        .detach();
                     Inspector {
                         shell,
                         controls: Controls::new(kit.clone()),
@@ -327,8 +299,6 @@ impl Shell {
                         locale,
                         reading: None,
                         error: String::new(),
-                        asking: false,
-                        ticks: 0,
                     }
                 })
             },
@@ -345,6 +315,7 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn rows_follow_the_qml() {

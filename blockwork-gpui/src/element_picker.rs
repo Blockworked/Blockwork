@@ -29,6 +29,13 @@ use crate::pages::tr;
 /// The overlay's own windows, which the daemon skips when hit testing.
 pub const TITLE: &str = "Blockwork element picker";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Element,
+    Window,
+    Inspect,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ElementEvent {
     /// Ask the daemon `command`; answer with [`ElementPick::answer`].
@@ -39,6 +46,7 @@ pub enum ElementEvent {
         pick: bool,
     },
     Picked(Value),
+    Inspected(Result<Value, String>),
     Canceled,
     SearchInstead,
     TurnOnAutomation,
@@ -175,7 +183,7 @@ impl Tween {
 
 /// What every monitor's overlay shares.
 pub struct ElementPick {
-    pub window_mode: bool,
+    pub mode: Mode,
     /// Settings > Access > Native UI automation is off; the bar offers it.
     pub automation_off: bool,
     pub hover: Value,
@@ -193,14 +201,14 @@ impl EventEmitter<ElementEvent> for ElementPick {}
 
 impl ElementPick {
     pub fn new(
-        window_mode: bool,
+        mode: Mode,
         automation_off: bool,
         locale: String,
         kit: Rc<Kit>,
         duration_scale: f64,
     ) -> Self {
         Self {
-            window_mode,
+            mode,
             automation_off,
             hover: Value::Null,
             message: String::new(),
@@ -220,7 +228,7 @@ impl ElementPick {
 
     /// Hover lookups: one at a time, always for the latest point.
     pub fn look_at(&mut self, point: (f64, f64), cx: &mut Context<Self>) {
-        if self.automation_off {
+        if self.automation_off || self.picking {
             return;
         }
         self.pending = Some(point);
@@ -239,7 +247,7 @@ impl ElementPick {
         self.asking = true;
         self.ticket += 1;
         cx.emit(ElementEvent::Ask {
-            command: if self.window_mode {
+            command: if self.mode != Mode::Element {
                 "window_at"
             } else {
                 "native_ui_element_at"
@@ -257,16 +265,28 @@ impl ElementPick {
         self.picking = true;
         self.message.clear();
         self.ticket += 1;
-        cx.emit(ElementEvent::Ask {
-            command: if self.window_mode {
-                "window_at"
-            } else {
-                "native_ui_pick"
+        let ask = ElementEvent::Ask {
+            command: match self.mode {
+                Mode::Inspect => "inspect_at",
+                Mode::Window => "window_at",
+                Mode::Element => "native_ui_pick",
             },
             args: json!({"x": x, "y": y, "ignore": TITLE}),
             ticket: self.ticket,
             pick: true,
-        });
+        };
+        if self.mode == Mode::Inspect {
+            // Give every overlay time to draw a clear frame before sampling the pixel.
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(150))
+                    .await;
+                let _ = this.update(cx, |_, cx| cx.emit(ask));
+            })
+            .detach();
+        } else {
+            cx.emit(ask);
+        }
         cx.notify();
     }
 
@@ -283,17 +303,27 @@ impl ElementPick {
             if !self.picking {
                 return;
             }
+            if self.mode == Mode::Inspect {
+                let result = match error {
+                    Some(error) => Err(error),
+                    None => data
+                        .filter(Value::is_object)
+                        .ok_or_else(|| self.t("Couldn't read this point. Pick again.")),
+                };
+                cx.emit(ElementEvent::Inspected(result));
+                return;
+            }
             self.picking = false;
             let data = data.unwrap_or_default();
             if let Some(error) = error {
                 self.message = error;
             } else if data.is_null() {
-                self.message = self.t(if self.window_mode {
+                self.message = self.t(if self.mode == Mode::Window {
                     "There's no window there. Point at an app window."
                 } else {
                     "There's no app window there. Point at a control in another app."
                 });
-            } else if self.window_mode && text(&data["title"]).trim().is_empty() {
+            } else if self.mode == Mode::Window && text(&data["title"]).trim().is_empty() {
                 self.message = self.t("This window has no available title. Choose another window.");
             } else {
                 cx.emit(ElementEvent::Picked(data));
@@ -388,9 +418,12 @@ impl ElementView {
     ) -> AnyElement {
         let m = self.model.read(cx);
         let kit = m.kit.clone();
-        let (off, window_mode, message) = (m.automation_off, m.window_mode, m.message.clone());
+        let (off, window_mode, message) =
+            (m.automation_off, m.mode != Mode::Element, m.message.clone());
         let prompt = m.t(if off {
             "Picking elements needs native UI automation, which is off"
+        } else if m.mode == Mode::Inspect {
+            "Click a point to inspect it. Press Esc to cancel."
         } else if window_mode {
             "Click the window you want to use"
         } else if m.picking {
@@ -506,7 +539,7 @@ impl Render for ElementView {
         let kit = m.kit.clone();
         let mapping = surface.mapping;
         let duration = 110.0 * m.duration_scale;
-        let window_mode = m.window_mode;
+        let window_mode = m.mode != Mode::Element;
         let hover = m.hover.clone();
         let picking = m.picking;
         let locale = m.locale.clone();
@@ -578,7 +611,11 @@ impl Render for ElementView {
                     );
                     this.model.update(cx, |m, cx| m.pick_at(p, cx));
                 }),
-            )
+            );
+        if picking && m.mode == Mode::Inspect {
+            return root;
+        }
+        let root = root
             // A faint veil, so it's clear the screen is being picked from.
             .child(
                 div()

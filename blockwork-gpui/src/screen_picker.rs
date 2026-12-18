@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::Shell;
 use crate::device_pickers::Hint;
-use crate::element_picker::{self, ElementEvent, ElementPick, ElementView};
+use crate::element_picker::{self, ElementEvent, ElementPick, ElementView, Mode};
 use crate::overlay_window::{self, Rect};
 use crate::pages::tr;
 use crate::screen_overlay::{PickEvent, ScreenPick, ScreenView};
@@ -23,6 +23,8 @@ pub const SCREEN_REGION_TYPES: [&str; 3] = ["FindImage", "ClickImage", "WaitForI
 /// What a pick is for: `pickRequest` in ScreenPicker.qml.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
+    /// Pin a reading in the inspector without touching a macro.
+    Inspect,
     /// captureImage: grab the dragged region into the block's image.
     Image {
         strand: String,
@@ -77,10 +79,11 @@ impl Request {
         })
     }
 
-    fn element_mode(&self) -> Option<bool> {
+    fn element_mode(&self) -> Option<Mode> {
         match self {
-            Request::Element { .. } => Some(false),
-            Request::Window { .. } => Some(true),
+            Request::Element { .. } => Some(Mode::Element),
+            Request::Inspect => Some(Mode::Inspect),
+            Request::Window { .. } => Some(Mode::Window),
             _ => None,
         }
     }
@@ -98,7 +101,9 @@ impl Request {
             Request::Image { .. } => (t("Drag around the image to look for"), true),
             Request::Value { point: true, .. } => (t("Click the point to read"), false),
             Request::Value { .. } => (t("Drag out the part of the screen to read"), true),
-            Request::Element { .. } | Request::Window { .. } => (String::new(), false),
+            Request::Inspect | Request::Element { .. } | Request::Window { .. } => {
+                (String::new(), false)
+            }
         }
     }
 }
@@ -230,7 +235,12 @@ impl Shell {
         cx.notify();
     }
 
-    fn start_pick(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn start_pick(
+        &mut self,
+        request: Request,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.picker().pick.is_some() {
             return;
         }
@@ -252,9 +262,9 @@ impl Shell {
         let scale = self.state_json["animation_speed"].as_f64().unwrap_or(1.0);
         let automation = self.state_json["ui_automation_enabled"] == true;
         self.after_unmap(cx, move |shell, cx| {
-            if let Some(window_mode) = request.element_mode() {
-                let off = !window_mode && !automation;
-                let model = cx.new(|_| ElementPick::new(window_mode, off, locale, kit, scale));
+            if let Some(mode) = request.element_mode() {
+                let off = mode == Mode::Element && !automation;
+                let model = cx.new(|_| ElementPick::new(mode, off, locale, kit, scale));
                 shell.open_element(model, cx);
             } else {
                 let (hint, region_only) = request.hint(&locale);
@@ -483,8 +493,15 @@ impl Shell {
                     self.element_list(&request, None, cx);
                 }
             }
+            ElementEvent::Inspected(result) => {
+                if let Some((Request::Inspect, _)) = self.end_pick(cx)
+                    && let Some(handle) = self.pages.inspector
+                {
+                    let _ = handle.update(cx, |inspector, _, cx| inspector.reading(result, cx));
+                }
+            }
             ElementEvent::Picked(picked) => {
-                let window_mode = model.read(cx).window_mode;
+                let window_mode = model.read(cx).mode == Mode::Window;
                 let Some((request, macro_id)) = self.end_pick(cx) else {
                     return;
                 };
@@ -713,7 +730,8 @@ mod tests {
             "Drag out the part of the window to search"
         );
         let window = Request::for_action("pickWindow", "main", path, json!({})).unwrap();
-        assert_eq!(window.element_mode(), Some(true));
+        assert_eq!(window.element_mode(), Some(Mode::Window));
+        assert_eq!(Request::Inspect.element_mode(), Some(Mode::Inspect));
         assert_eq!(
             Request::for_action("loadImage", "main", json!([]), json!({})),
             None

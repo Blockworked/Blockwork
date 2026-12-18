@@ -16,6 +16,8 @@ Item {
     property var call: null
     property bool active: false
     property bool windowMode: false
+    property bool inspectMode: false
+    readonly property bool clearing: inspectMode && picking
     property int session: 0
     // The daemon's hit under the pointer, including its screen bounds.
     property var hover: null
@@ -26,16 +28,17 @@ Item {
 
     signal picked(var pick)
     signal canceled()
+    signal inspectionFailed(string message)
     signal searchInstead()
     signal turnOnAutomation()
 
     function begin(pickWindow) {
         session++;
-        windowMode = pickWindow === true;
+        windowMode = inspectMode || pickWindow === true;
         hover = null; message = ""; picking = false; pending = null; asking = false;
         active = true;
     }
-    function end() { active = false; hover = null; }
+    function end() { capture.stop(); active = false; hover = null; }
     function cancel() { end(); canceled(); }
 
     // Hover lookups: one at a time, always for the latest point.
@@ -63,9 +66,30 @@ Item {
     }
     Timer { id: throttle; interval: 30; onTriggered: root.askNext() }
 
+    // Let the compositor clear the tint before reading the selected pixel.
+    Timer {
+        id: capture
+        interval: 150
+        property var point
+        onTriggered: {
+            const ticket = root.session;
+            root.call("inspect_at", { x: point.x, y: point.y, ignore: root.overlayTitle }, (result, error) => {
+                if (!root.active || ticket !== root.session) return;
+                root.end();
+                if (error || !result) root.inspectionFailed(error || qsTr("Couldn't read this point. Pick again."));
+                else root.picked(result);
+            });
+        }
+    }
+
     function pickAt(point) {
         if (picking || !call || automationOff) return;
         picking = true; message = "";
+        if (inspectMode) {
+            capture.point = point;
+            capture.start();
+            return;
+        }
         const ticket = session;
         call(windowMode ? "window_at" : "native_ui_pick", { x: point.x, y: point.y, ignore: overlayTitle }, (pick, error) => {
             if (!root.active || ticket !== root.session) return;
@@ -149,10 +173,10 @@ Item {
                 Keys.onEscapePressed: root.cancel()
 
                 // A faint veil, so it's clear the screen is being picked from.
-                Rectangle { anchors.fill: parent; color: "#14000000" }
+                Rectangle { anchors.fill: parent; visible: !root.clearing; color: "#14000000" }
 
                 Rectangle {
-                    visible: overlay.boxHere
+                    visible: overlay.boxHere && !root.clearing
                     x: overlay.boxHere ? overlay.box.x - 2 : 0
                     y: overlay.boxHere ? overlay.box.y - 2 : 0
                     width: overlay.boxHere ? overlay.box.width + 4 : 0
@@ -171,7 +195,7 @@ Item {
                 Rectangle {
                     id: tag
                     objectName: "elementPickerTag"
-                    visible: overlay.boxHere
+                    visible: overlay.boxHere && !root.clearing
                     readonly property real below: overlay.boxHere ? overlay.box.y + overlay.box.height + 8 : 0
                     x: overlay.boxHere ? Math.max(8, Math.min(parent.width - width - 8, overlay.box.x)) : 0
                     y: below + height + 8 < parent.height ? below : Math.max(8, (overlay.boxHere ? overlay.box.y : 0) - height - 8)
@@ -214,6 +238,7 @@ Item {
                 // Instructions and actions, top middle of every monitor.
                 Rectangle {
                     id: bar
+                    visible: !root.clearing
                     anchors.top: parent.top; anchors.topMargin: 16; anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width - 32, barColumn.implicitWidth + 24)
                     height: barColumn.implicitHeight + 16; radius: 10
@@ -230,6 +255,7 @@ Item {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.automationOff ? qsTr("Picking elements needs native UI automation, which is off")
+                                    : root.inspectMode ? qsTr("Click a point to inspect it. Press Esc to cancel.")
                                     : root.windowMode ? qsTr("Click the window you want to use")
                                     : root.picking ? qsTr("Reading the app…") : qsTr("Click a button, field or slider in another app")
                                 color: Theme.text; font.pixelSize: 13
