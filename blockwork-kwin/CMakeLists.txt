@@ -1,7 +1,7 @@
 # Blockwork's KWin plugin: extra input seats aimed at one window each, for
 # the In window block. See README.md.
 cmake_minimum_required(VERSION 3.24)
-project(blockwork_kwin VERSION 0.1.0 LANGUAGES C CXX)
+project(blockwork_kwin VERSION 0.1.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

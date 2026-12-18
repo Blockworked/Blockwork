@@ -8,12 +8,14 @@
 #include <config-kwin.h>
 #include <input.h>
 #include <input_event.h>
+#include <utils/gravity.h>
 #include <wayland/clientconnection.h>
 #include <wayland/display.h>
 #include <wayland/keyboard.h>
 #include <wayland/pointer.h>
 #include <wayland/seat.h>
 #include <wayland/surface.h>
+#include <wayland/xdgshell.h>
 #include <wayland_server.h>
 #include <window.h>
 #include <workspace.h>
@@ -21,11 +23,13 @@
 #include <QTimer>
 #include <QUuid>
 
+#include <wayland-server-protocol.h>
 #include <xkbcommon/xkbcommon.h>
 
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace {
@@ -674,6 +678,56 @@ struct ResourceLayout {
     wl_dispatcher_func_t dispatcher;
 };
 
+bool canDispatch(wl_resource *resource, const ResourceLayout *layout)
+{
+    return layout->client == wl_resource_get_client(resource) && layout->data == wl_resource_get_user_data(resource)
+        && layout->version == wl_resource_get_version(resource) && !layout->dispatcher && layout->implementation;
+}
+
+// GPUI binds all seats, then creates its only clipboard device on the
+// last one before requesting any keyboards or pointers.
+wl_resource *clipboardSeat(wl_client *client)
+{
+    struct Seats {
+        wl_resource *primary = nullptr;
+        QSet<KWin::SeatInterface *> lanes;
+        bool hasDevices = false;
+    } seats;
+    wl_client_for_each_resource(client, [](wl_resource *resource, void *data) {
+        auto &seats = *static_cast<Seats *>(data);
+        const char *type = wl_resource_get_class(resource);
+        if (std::strcmp(type, "wl_seat") == 0) {
+            auto *seat = KWin::SeatInterface::get(resource);
+            if (seat == KWin::waylandServer()->seat()) {
+                seats.primary = resource;
+            } else if (s_host->ownsSeat(seat)) {
+                seats.lanes.insert(seat);
+            }
+        } else if (std::strcmp(type, "wl_data_device") == 0 || std::strcmp(type, "wl_keyboard") == 0
+                   || std::strcmp(type, "wl_pointer") == 0) {
+            seats.hasDevices = true;
+            return WL_ITERATOR_STOP;
+        }
+        return WL_ITERATOR_CONTINUE;
+    }, &seats);
+    return !seats.hasDevices && seats.lanes.size() == LaneCount ? seats.primary : nullptr;
+}
+
+// Restore KWin's dispatcher before calling it. KWin handles focus, offers,
+// ownership and transfers normally, without sharing selections across seats.
+int dispatchClipboard(const void *implementation, void *target, uint32_t, const wl_message *, wl_argument *args)
+{
+    auto *resource = static_cast<wl_resource *>(target);
+    auto *layout = reinterpret_cast<ResourceLayout *>(resource);
+    wl_resource_set_dispatcher(resource, nullptr, implementation, layout->data, layout->destroy);
+    auto *client = wl_resource_get_client(resource);
+    auto *primary = clipboardSeat(client);
+    auto *requested = reinterpret_cast<wl_resource *>(args[1].o);
+    auto *manager = static_cast<const struct wl_data_device_manager_interface *>(implementation);
+    manager->get_data_device(client, resource, args[0].n, primary ? primary : requested);
+    return 0;
+}
+
 // zwp_pointer_constraints_v1 request opcodes.
 constexpr uint32_t ConstraintsDestroy = 0;
 constexpr uint32_t ConstraintsLock = 1;
@@ -742,8 +796,7 @@ void takeConstraints(wl_resource *resource)
     if (layout->dispatcher == &dispatchConstraints) {
         return;
     }
-    if (layout->client != wl_resource_get_client(resource) || layout->data != wl_resource_get_user_data(resource)
-        || layout->version != wl_resource_get_version(resource) || layout->dispatcher || !layout->implementation) {
+    if (!canDispatch(resource, layout)) {
         static bool warned = false;
         if (!warned) {
             warned = true;
@@ -766,12 +819,122 @@ bool BlockworkSeatHost::ownsSeat(SeatInterface *seat) const
     return false;
 }
 
+// GPUI keeps only the last seat's devices. Check after the request batch so
+// clients keeping their real devices or dropping all seats are left alone.
+void BlockworkSeatHost::restorePrimarySeat(ClientConnection *connection, uint32_t seatId) const
+{
+    if (!connection || connection->tearingDown()) {
+        return;
+    }
+    auto *client = connection->client();
+    auto *resource = wl_client_get_object(client, seatId);
+    auto *primary = waylandServer()->seat();
+    if (!resource || std::strcmp(wl_resource_get_class(resource), "wl_seat") != 0
+        || SeatInterface::get(resource) != primary || !primary->hasKeyboard()
+        || keyboardReady(primary, client) || pointerReady(primary, client)) {
+        return;
+    }
+    for (const auto &lane : m_lanes) {
+        if (keyboardReady(lane->seat.get(), client)) {
+            uint32_t capabilities = WL_SEAT_CAPABILITY_KEYBOARD;
+            if (primary->hasPointer()) {
+                capabilities |= WL_SEAT_CAPABILITY_POINTER;
+            }
+            if (primary->hasTouch()) {
+                capabilities |= WL_SEAT_CAPABILITY_TOUCH;
+            }
+            wl_seat_send_capabilities(resource, capabilities);
+            return;
+        }
+    }
+}
+
+// GPUI caches the last seat for window controls even after rebinding its
+// pointer. Let KWin validate the request and retry only a real pointer grab.
+void BlockworkSeatHost::handleWindowRequest(const wl_protocol_logger_message *message)
+{
+    const bool move = std::strcmp(message->message->name, "move") == 0;
+    if (!move && std::strcmp(message->message->name, "resize") != 0) {
+        return;
+    }
+    auto *seat = SeatInterface::get(reinterpret_cast<wl_resource *>(message->arguments[0].o));
+    if (!ownsSeat(seat)) {
+        return;
+    }
+    const auto serial = message->arguments[1].u;
+    auto *primary = waylandServer()->seat();
+    auto *toplevel = XdgToplevelInterface::get(message->resource);
+    if (!toplevel || !primary->hasImplicitPointerGrab(serial)
+        || primary->focusedPointerSurface() != toplevel->surface()
+        || pointerReady(seat, wl_resource_get_client(message->resource))) {
+        return;
+    }
+    // KWin emits these signals after decoding the request and resize edges.
+    // A single-shot connection disconnects before the corrected signal.
+    if (move) {
+        connect(toplevel, &XdgToplevelInterface::moveRequested, this,
+                [toplevel, primary, seat, serial](SeatInterface *source, quint32 id) {
+                    if (source == seat && id == serial) {
+                        Q_EMIT toplevel->moveRequested(primary, id);
+                    }
+                }, Qt::SingleShotConnection);
+    } else {
+        connect(toplevel, &XdgToplevelInterface::resizeRequested, this,
+                [toplevel, primary, seat, serial](SeatInterface *source, Gravity gravity, quint32 id) {
+                    if (source == seat && id == serial) {
+                        Q_EMIT toplevel->resizeRequested(primary, gravity, id);
+                    }
+                }, Qt::SingleShotConnection);
+    }
+}
+
 void BlockworkSeatHost::logRequest(void *data, wl_protocol_logger_type direction, const wl_protocol_logger_message *message)
 {
     if (direction != WL_PROTOCOL_LOGGER_REQUEST) {
         return;
     }
     auto *self = static_cast<BlockworkSeatHost *>(data);
+    if (std::strcmp(message->message->name, "get_data_device") == 0
+        && std::strcmp(wl_resource_get_class(message->resource), "wl_data_device_manager") == 0
+        && !self->m_lanes.empty()) {
+        auto *seat = reinterpret_cast<wl_resource *>(message->arguments[1].o);
+        if (SeatInterface::get(seat) == self->m_lanes.back()->seat.get()) {
+            auto *resource = message->resource;
+            auto *layout = reinterpret_cast<ResourceLayout *>(resource);
+            if (canDispatch(resource, layout)) {
+                wl_resource_set_dispatcher(resource, &dispatchClipboard, layout->implementation, layout->data, layout->destroy);
+            }
+        }
+        return;
+    }
+    if (std::strcmp(wl_resource_get_class(message->resource), "xdg_toplevel") == 0) {
+        self->handleWindowRequest(message);
+        return;
+    }
+    if (std::strcmp(message->message->name, "release") == 0
+        && std::strcmp(wl_resource_get_class(message->resource), "wl_keyboard") == 0) {
+        auto *client = wl_resource_get_client(message->resource);
+        const auto id = wl_resource_get_id(message->resource);
+        auto &keyboards = self->m_keyboards;
+        auto it = std::find_if(keyboards.begin(), keyboards.end(), [&](const KeyboardRequest &request) {
+            return request.id == id && request.client && request.client->client() == client;
+        });
+        if (it == keyboards.end()) {
+            return;
+        }
+        // Only a newer lane can displace this keyboard. Never retry a rebind
+        // if a client deliberately releases the replacement as well.
+        if (it->seat == waylandServer()->seat()
+            && std::any_of(it + 1, keyboards.end(), [&](const KeyboardRequest &other) {
+                   return other.client == it->client && self->ownsSeat(other.seat);
+               })) {
+            QTimer::singleShot(0, self, [self, request = *it] {
+                self->restorePrimarySeat(request.client, request.seatId);
+            });
+        }
+        keyboards.erase(it);
+        return;
+    }
     if (std::strcmp(wl_resource_get_class(message->resource), "zwp_pointer_constraints_v1") == 0) {
         takeConstraints(message->resource);
         return;
@@ -788,26 +951,18 @@ void BlockworkSeatHost::logRequest(void *data, wl_protocol_logger_type direction
         return;
     }
     // KWin keeps no list of which seat a wl_keyboard came from, so note
-    // get_keyboard on our seats as it happens.
+    // get_keyboard on the primary seat and our lanes.
     if (std::strcmp(message->message->name, "get_keyboard") != 0
         || std::strcmp(wl_resource_get_class(message->resource), "wl_seat") != 0) {
         return;
     }
     auto *seat = SeatInterface::get(message->resource);
     auto *client = ClientConnection::get(wl_resource_get_client(message->resource));
-    for (const auto &lane : self->m_lanes) {
-        if (lane->seat.get() == seat) {
-            // Drop requests whose client or keyboard has gone, so ids can't pile up.
-            std::erase_if(self->m_keyboards, [](const KeyboardRequest &request) {
-                if (!request.client || request.client->tearingDown()) {
-                    return true;
-                }
-                wl_resource *keyboard = wl_client_get_object(request.client->client(), request.id);
-                return !keyboard || std::strcmp(wl_resource_get_class(keyboard), "wl_keyboard") != 0;
-            });
-            self->m_keyboards.push_back({seat, client, message->arguments[0].n});
-            return;
-        }
+    if (seat == waylandServer()->seat() || self->ownsSeat(seat)) {
+        std::erase_if(self->m_keyboards, [](const KeyboardRequest &request) {
+            return !request.client || request.client->tearingDown();
+        });
+        self->m_keyboards.push_back({seat, client, message->arguments[0].n, wl_resource_get_id(message->resource)});
     }
 }
 

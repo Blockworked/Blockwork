@@ -94,6 +94,8 @@ private:
     void preempt(Window *window);
     void recheckPointers();
 
+    void handleWindowRequest(const wl_protocol_logger_message *message);
+    void restorePrimarySeat(ClientConnection *connection, uint32_t seatId) const;
     bool keyboardReady(SeatInterface *seat, wl_client *client) const;
     bool pointerReady(SeatInterface *seat, wl_client *client) const;
     static void logRequest(void *data, wl_protocol_logger_type direction, const wl_protocol_logger_message *message);
@@ -106,11 +108,12 @@ private:
     QByteArray m_defaultKeymapText;
     QElapsedTimer m_clock;
 
-    /// wl_seat.get_keyboard calls on our seats: the keyboard object ids.
+    /// Track the seat resource that created each keyboard.
     struct KeyboardRequest {
         SeatInterface *seat;
         QPointer<ClientConnection> client;
         uint32_t id;
+        uint32_t seatId;
     };
     std::vector<KeyboardRequest> m_keyboards;
     bool m_pointerRecheck = false;

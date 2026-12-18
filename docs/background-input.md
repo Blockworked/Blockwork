@@ -47,6 +47,20 @@ and pointer that only its window sees.
 GTK apps only see seats that existed when they started, so an app started
 before the plugin loaded needs a restart.
 
+Some single-seat clients, including GPUI, release the main keyboard and
+pointer when they discover a Blockwork seat. Plugin 0.1.1 reannounces the
+main seat's capabilities to that client if it kept only the virtual devices.
+GPUI still uses its saved virtual seat for window controls. Starting with
+0.1.2, the plugin retries move and resize requests on the main seat only
+when the real pointer is held on that window, the press serial matches,
+and the client has no pointer on the requested lane.
+
+GPUI also requests its clipboard on the last virtual seat before binding
+any input devices. Plugin 0.1.3 routes this first clipboard request to the
+main seat when the client has bound all four lanes. KWin handles clipboard
+ownership and focus. The plugin does not read clipboard contents or sync
+selections between seats. GPUI still does not support background input.
+
 ## Installing the plugin
 
 KWin only loads plugins built for its exact version (down to the patch
