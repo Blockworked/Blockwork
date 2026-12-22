@@ -202,6 +202,102 @@ fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
 
 // Talking to the site
 
+// Keep both tokens in the existing private credential slot, including on rotation.
+#[derive(Serialize, Deserialize)]
+struct Grant {
+    origin: String,
+    access: String,
+    refresh: String,
+    renew_at: i64,
+}
+
+fn credentials(value: &Value, origin: &str) -> Result<String, String> {
+    let access = value["token"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or("Missing Community session: sign in again")?;
+    let Some(refresh) = value["refresh_token"].as_str() else {
+        return Ok(access.to_owned());
+    };
+    let lifetime = value["expires_in"]
+        .as_i64()
+        .filter(|s| (1..=900).contains(s))
+        .ok_or("Invalid Community session lifetime: sign in again")?;
+    if refresh.is_empty() {
+        return Err("Missing refresh token: sign in again".into());
+    }
+    serde_json::to_string(&Grant {
+        origin: origin.to_owned(),
+        access: access.to_owned(),
+        refresh: refresh.to_owned(),
+        renew_at: chrono::Utc::now().timestamp() + lifetime - 60,
+    })
+    .map_err(|e| e.to_string())
+}
+
+fn forget_if_current(stored: &str, origin: &str) {
+    with(|c| {
+        if site() == origin && c.account.as_ref().is_some_and(|a| a.token == stored) {
+            c.account = None;
+            c.details.clear();
+            c.mine = None;
+            save_account(None);
+        }
+    });
+}
+
+fn access_token(origin: &str) -> Result<(String, String), String> {
+    static ROTATION: Mutex<()> = Mutex::new(());
+    let _guard = ROTATION.lock().unwrap_or_else(|e| e.into_inner());
+    let stored = token().ok_or("Sign in to the community library first")?;
+    if site() != origin {
+        return Err("Community site changed: try again".into());
+    }
+    if !stored.starts_with('{') {
+        return Ok((stored.clone(), stored));
+    }
+    let grant: Grant =
+        serde_json::from_str(&stored).map_err(|_| "Invalid Community session: sign in again")?;
+    if grant.origin != origin {
+        return Err("Community site changed: sign in again".into());
+    }
+    if chrono::Utc::now().timestamp() < grant.renew_at {
+        return Ok((grant.access, stored));
+    }
+    let body =
+        serde_json::to_vec(&json!({"refresh_token":grant.refresh})).map_err(|e| e.to_string())?;
+    let (status, bytes) = blockwork_core::http::send(
+        "POST",
+        &format!("{origin}/api/v1/app/refresh"),
+        &[("Content-Type", "application/json")],
+        Some(body),
+        MAX_RESPONSE,
+    )
+    .map_err(|_| "Cannot renew Community sign-in: check your connection")?;
+    if status == 401 {
+        forget_if_current(&stored, origin);
+        return Err("Community session expired: sign in again".into());
+    }
+    if status != 200 {
+        return Err("Cannot renew Community sign-in: try again later".into());
+    }
+    let value: Value =
+        serde_json::from_slice(&bytes).map_err(|_| "Invalid Community response: try again")?;
+    let rotated = credentials(&value, origin)?;
+    let next: Grant =
+        serde_json::from_str(&rotated).map_err(|_| "Invalid Community session: sign in again")?;
+    with(|c| {
+        let account = c
+            .account
+            .as_mut()
+            .filter(|a| a.token == stored && site() == origin)
+            .ok_or("Community account changed: try again")?;
+        account.token.clone_from(&rotated);
+        save_account(Some(account));
+        Ok((next.access, rotated))
+    })
+}
+
 /// Calls the site's API. A refusal comes back as the site's own words.
 pub(crate) fn call(
     method: &str,
@@ -209,15 +305,12 @@ pub(crate) fn call(
     body: Option<(&str, Vec<u8>)>,
     signed: bool,
 ) -> Result<Value, String> {
-    let url = format!("{}{path}", site());
-    let auth = if signed {
-        token().map(|t| format!("Bearer {t}"))
-    } else {
-        None
-    };
-    if signed && auth.is_none() {
-        return Err("Sign in to the community library first".into());
-    }
+    let origin = site();
+    let url = format!("{origin}{path}");
+    let authorization = signed.then(|| access_token(&origin)).transpose()?;
+    let auth = authorization
+        .as_ref()
+        .map(|(token, _)| format!("Bearer {token}"));
     let mut headers = vec![("Accept", "application/json")];
     if let Some(auth) = &auth {
         headers.push(("Authorization", auth.as_str()));
@@ -238,8 +331,9 @@ pub(crate) fn call(
     let value: Value = serde_json::from_slice(&response).unwrap_or(Value::Null);
     if status == 401 && signed {
         // The token was signed out elsewhere, or the account was banned.
-        with(|c| c.account = None);
-        save_account(None);
+        if let Some((_, stored)) = &authorization {
+            forget_if_current(stored, &origin);
+        }
         return Err("You've been signed out of the community library. Sign in again".into());
     }
     if status == 401 && !signed {
@@ -462,7 +556,8 @@ fn wait_for_browser(
 }
 
 fn exchange(code: &str, verifier: &str) -> Result<Account, String> {
-    let body = serde_json::to_vec(&json!({ "code": code, "verifier": verifier }))
+    let origin = site();
+    let body = serde_json::to_vec(&json!({ "code": code, "verifier": verifier, "rotate": true }))
         .map_err(|e| e.to_string())?;
     let value = call(
         "POST",
@@ -470,11 +565,10 @@ fn exchange(code: &str, verifier: &str) -> Result<Account, String> {
         Some(("application/json", body)),
         false,
     )?;
-    let token = value
-        .get("token")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
+    if site() != origin {
+        return Err("Community site changed: sign in again".into());
+    }
+    let token = credentials(&value, &origin)?;
     let user: UserDto = value
         .get("user")
         .cloned()
@@ -830,6 +924,25 @@ pub(crate) fn publish_blocks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credentials_keep_refresh_separate_from_the_bearer() {
+        let origin = "https://community.example";
+        let access = random_token();
+        let refresh = random_token();
+        let input = json!({"token":access,"refresh_token":refresh,"expires_in":900});
+        let encoded = credentials(&input, origin).unwrap();
+        let grant: Grant = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(grant.origin, origin);
+        assert_eq!(grant.access, access);
+        assert_eq!(grant.refresh, refresh);
+        assert!(grant.renew_at > chrono::Utc::now().timestamp());
+        assert!(credentials(&json!({"token":access,"refresh_token":refresh}), origin).is_err());
+        assert_eq!(
+            credentials(&json!({"token":access}), origin).unwrap(),
+            access
+        );
+    }
 
     #[test]
     fn challenge_is_pkce_s256() {
