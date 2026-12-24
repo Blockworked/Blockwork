@@ -64,6 +64,7 @@ pub const COMMANDS: &[&str] = &[
     "add_instruction",
     "edit_instruction",
     "remove_instruction",
+    "move_instructions",
     "copy_instructions",
     "paste_fragment",
     "duplicate_instruction",

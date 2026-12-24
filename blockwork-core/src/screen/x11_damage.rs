@@ -163,7 +163,7 @@ fn clip(r: &Rectangle, width: u32, height: u32) -> Option<Area> {
     let (x0, y0) = (i32::from(r.x).max(0) as u32, i32::from(r.y).max(0) as u32);
     let x1 = (i32::from(r.x) + i32::from(r.width)).clamp(0, width as i32) as u32;
     let y1 = (i32::from(r.y) + i32::from(r.height)).clamp(0, height as i32) as u32;
-    (x1 > x0 && y1 > y0).then_some(Area {
+    (x1 > x0 && y1 > y0).then(|| Area {
         x: x0,
         y: y0,
         width: x1 - x0,
