@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use blockstitch_gpui::controls::ControlEvent;
 use blockstitch_view::{
-    controls::Control, popups::MenuItem, snap::Step, value_drag::InstructionAt,
+    controls::Control, popups::MenuItem, rows::Registry, snap::Step, value_drag::InstructionAt,
 };
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, MouseButton, Window, div, prelude::*, px,
@@ -14,7 +14,7 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
-use crate::editor::{instruction_at, instruction_body};
+use crate::editor::{instruction_at, lookup};
 use crate::form_view::{FormView, PreviewPick};
 use crate::page_controls::{button, check, combo, field};
 use crate::pages::{Page, Ui, Wait, tr};
@@ -906,8 +906,13 @@ fn preview_node(item: &Value, lists: &Value) -> Option<FormNode> {
 
 /// The first show or form window block in a macro, for captures.
 pub fn first_window_block(record: &Value) -> Option<InstructionAt> {
-    fn find(blocks: &Value, base: &[Step], strand: &str) -> Option<InstructionAt> {
-        for (i, block) in blocks.as_array()?.iter().enumerate() {
+    fn find(
+        rows: &Registry,
+        blocks: &[Value],
+        base: &[Step],
+        strand: &str,
+    ) -> Option<InstructionAt> {
+        for (i, block) in blocks.iter().enumerate() {
             let mut path = base.to_vec();
             path.push(Step {
                 index: i,
@@ -920,28 +925,22 @@ pub fn first_window_block(record: &Value) -> Option<InstructionAt> {
                     instruction: block.clone(),
                 });
             }
-            let slots = block["branches"].as_array().map_or(2, Vec::len);
-            for slot in 0..slots {
-                if let Some(body) = instruction_body(block, slot) {
-                    let mut inner = base.to_vec();
-                    inner.push(Step {
-                        index: i,
-                        slot: Some(slot),
-                    });
-                    if let Some(found) = find(body, &inner, strand) {
-                        return Some(found);
-                    }
+            for (slot, body) in rows.bodies(block).into_iter().enumerate() {
+                let mut inner = base.to_vec();
+                inner.push(Step {
+                    index: i,
+                    slot: Some(slot),
+                });
+                if let Some(found) = find(rows, body, &inner, strand) {
+                    return Some(found);
                 }
             }
         }
         None
     }
-    record["strands"].as_array()?.iter().find_map(|strand| {
-        find(
-            &strand["instructions"],
-            &[],
-            strand["id"].as_str().unwrap_or_default(),
-        )
+    lookup(record, |saved| {
+        let mut strands = saved.strands.iter();
+        strands.find_map(|(id, blocks)| find(saved.registry, blocks, &[], id))
     })
 }
 
@@ -2259,7 +2258,7 @@ mod tests {
         let mut record = json!({"strands": [{"id": "code", "instructions": [
             {"type": "TryCatch", "body": [], "catch_body": [
                 {"type": "IfElse", "then_body": [
-                    {"type": "CallBlock", "branches": [[], [], [sample(), {"type":"Wait", "id":"other"}]]}
+                    {"type": "BranchCallBlock", "branches": [[], [], [sample(), {"type":"Wait", "id":"other"}]]}
                 ], "else_body": []}
             ]}
         ]}]});

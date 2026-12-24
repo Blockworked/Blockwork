@@ -7,13 +7,14 @@ use blockstitch_gpui::canvas::{CanvasEvent, CanvasTip, Document, TrashEdit};
 use blockstitch_view::{
     collections::CollectionEdit,
     comments::NoteEdit,
-    drag::{Branch, Edit},
+    drag::Edit,
+    lookup::Lookup,
     menus::{HostItem, Sent},
     palette::{Config, DICT_OPERATORS, LIST_OPERATORS, Palette, SectionSpec},
     palette_drag::PaletteEdit,
     rows::{Registry, Resolver},
     snap::Step,
-    value_drag::{Location, ValueEdit, field_value as slot_value, value_argument},
+    value_drag::ValueEdit,
 };
 use blockwork_client::{
     catalog::{CATALOG, Condition, field_value},
@@ -893,15 +894,13 @@ fn dropped(instruction: &Value, labels: &Labels) -> Value {
 
 // Follow the same slots as InstructionKind::body. A matching id elsewhere
 // in the macro is unsafe because edit_instruction replaces the block by path.
-pub(crate) fn instruction_body(block: &Value, slot: usize) -> Option<&Value> {
-    match (block["type"].as_str().unwrap_or_default(), slot) {
-        ("CallBlock", slot) => block["branches"].get(slot),
-        ("IfElse", 0) => block.get("then_body"),
-        ("IfElse", 1) => block.get("else_body"),
-        ("TryCatch", 1) => block.get("catch_body"),
-        (_, 0) => block.get("body"),
-        _ => None,
+/// Reads a macro's saved blocks. Only the rows' fields and mouths matter here,
+/// so any language's do.
+pub(crate) fn lookup<'a, T>(record: &'a Value, read: impl FnOnce(&Lookup<'_, 'a>) -> T) -> T {
+    thread_local! {
+        static ROWS: Registry = registry("en", &[], &[], Rc::default());
     }
+    ROWS.with(|rows| read(&Lookup::graph(rows, record)))
 }
 
 pub(crate) fn instruction_at<'a>(
@@ -909,62 +908,12 @@ pub(crate) fn instruction_at<'a>(
     strand: &str,
     path: &[Step],
 ) -> Option<&'a Value> {
-    let (last, parents) = path.split_last()?;
-    let mut body = strand_blocks(record, strand)?;
-    for step in parents {
-        body = instruction_body(body.get(step.index)?, step.slot?)?;
-    }
-    body.get(last.index)
-}
-
-/// A strand's blocks, or those of the reporter branch `strand` names.
-fn strand_blocks<'a>(record: &'a Value, strand: &str) -> Option<&'a Value> {
-    thread_local! {
-        static ROWS: Registry = registry("en", &[], &[], Rc::default());
-    }
-    let by_id = |key: &str, id: &str| entries(&record[key]).find(|v| v["id"] == id);
-    let Some(Branch { location, slot }) = Branch::parse(strand) else {
-        return Some(&by_id("strands", strand)?["instructions"]);
-    };
-    let value = match &location {
-        Location::Floating { floating_id, .. } => &by_id("floating_values", floating_id)?["value"],
-        Location::Field {
-            strand_id,
-            index,
-            field_id,
-            ..
-        } => {
-            let block = instruction_at(record, strand_id, index)?;
-            ROWS.with(|rows| slot_value(rows, block, field_id))?
-        }
-    };
-    value_argument(value, location.path())?["branches"].get(slot)
+    lookup(record, |saved| saved.block(strand, path))
 }
 
 /// Finds an instruction by id anywhere in a macro, reporters' branches too.
 pub fn find_instruction<'a>(record: &'a Value, id: &str) -> Option<&'a Value> {
-    fn blocks<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
-        list.as_array()?.iter().find_map(|item| {
-            if item["id"] == id {
-                return Some(item);
-            }
-            inside(item, id)
-        })
-    }
-    fn inside<'a>(value: &'a Value, id: &str) -> Option<&'a Value> {
-        match value {
-            Value::Array(items) => items.iter().find_map(|v| inside(v, id)),
-            Value::Object(map) => map.iter().find_map(|(key, v)| match key.as_str() {
-                "body" | "then_body" | "else_body" | "catch_body" if v.is_array() => blocks(v, id),
-                "branches" => entries(v).find_map(|branch| blocks(branch, id)),
-                _ => inside(v, id),
-            }),
-            _ => None,
-        }
-    }
-    entries(&record["strands"])
-        .find_map(|strand| blocks(&strand["instructions"], id))
-        .or_else(|| entries(&record["floating_values"]).find_map(|f| inside(&f["value"], id)))
+    lookup(record, |saved| saved.find(id))
 }
 
 pub fn commented(document: &Document) -> HashSet<String> {

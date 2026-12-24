@@ -2,8 +2,8 @@
     {
         "type": "git",
         "url": "https://github.com/blockworked/blockstitch",
-        "commit": "abe2bdd0166fd35e7ac9b9e038b6eea8864f4199",
-        "dest": "flatpak-cargo/git/blockstitch-abe2bdd"
+        "commit": "978b263a8ec981a2ce75d4f81baf0f0801087cc5",
+        "dest": "flatpak-cargo/git/blockstitch-978b263"
     },
     {
         "type": "git",
@@ -39,7 +39,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-abe2bdd/crates/blockstitch-gpui/vendor/accesskit_atspi_common\" \"cargo/vendor/accesskit_atspi_common\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-978b263/crates/blockstitch-gpui/vendor/accesskit_atspi_common\" \"cargo/vendor/accesskit_atspi_common\""
         ]
     },
     {
@@ -1162,7 +1162,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-abe2bdd/crates/blockstitch-core\" \"cargo/vendor/blockstitch-core\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-978b263/crates/blockstitch-core\" \"cargo/vendor/blockstitch-core\""
         ]
     },
     {
@@ -1180,7 +1180,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-abe2bdd/crates/blockstitch-ffi\" \"cargo/vendor/blockstitch-ffi\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-978b263/crates/blockstitch-ffi\" \"cargo/vendor/blockstitch-ffi\""
         ]
     },
     {
@@ -1198,7 +1198,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-abe2bdd/crates/blockstitch-gpui\" \"cargo/vendor/blockstitch-gpui\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-978b263/crates/blockstitch-gpui\" \"cargo/vendor/blockstitch-gpui\""
         ]
     },
     {
@@ -1216,7 +1216,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-abe2bdd/.\" \"cargo/vendor/blockstitch-qml\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-978b263/.\" \"cargo/vendor/blockstitch-qml\""
         ]
     },
     {
@@ -1234,7 +1234,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-abe2bdd/crates/blockstitch-view\" \"cargo/vendor/blockstitch-view\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/blockstitch-978b263/crates/blockstitch-view\" \"cargo/vendor/blockstitch-view\""
         ]
     },
     {
@@ -12661,7 +12661,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/blockworked/blockstitch\"]\ngit = \"https://github.com/blockworked/blockstitch\"\nreplace-with = \"vendored-sources\"\nrev = \"abe2bdd0166fd35e7ac9b9e038b6eea8864f4199\"\n\n[source.\"https://github.com/enigo-rs/enigo\"]\ngit = \"https://github.com/enigo-rs/enigo\"\nreplace-with = \"vendored-sources\"\nrev = \"a88d9b7\"\n\n[source.\"https://github.com/zed-industries/gpui\"]\ngit = \"https://github.com/zed-industries/gpui\"\nreplace-with = \"vendored-sources\"\nrev = \"531fd5df2f7fb9c6f8406f885c5254dfa5755ba9\"\n\n[source.\"https://github.com/blockworked/lucide-qt\"]\ngit = \"https://github.com/blockworked/lucide-qt\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.1.0\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/blockworked/blockstitch\"]\ngit = \"https://github.com/blockworked/blockstitch\"\nreplace-with = \"vendored-sources\"\nrev = \"978b263a8ec981a2ce75d4f81baf0f0801087cc5\"\n\n[source.\"https://github.com/enigo-rs/enigo\"]\ngit = \"https://github.com/enigo-rs/enigo\"\nreplace-with = \"vendored-sources\"\nrev = \"a88d9b7\"\n\n[source.\"https://github.com/zed-industries/gpui\"]\ngit = \"https://github.com/zed-industries/gpui\"\nreplace-with = \"vendored-sources\"\nrev = \"531fd5df2f7fb9c6f8406f885c5254dfa5755ba9\"\n\n[source.\"https://github.com/blockworked/lucide-qt\"]\ngit = \"https://github.com/blockworked/lucide-qt\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.1.0\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

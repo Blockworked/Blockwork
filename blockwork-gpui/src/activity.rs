@@ -344,7 +344,7 @@ mod tests {
             [vec!["call".to_owned(), "wait".to_owned()]]
         );
         let record = serde_json::json!({
-            "strands": [{"instructions": [
+            "strands": [{"id": "main", "instructions": [
                 {"id": "call", "type": "CallBlock", "block_id": "d"},
                 {"id": "wait", "type": "WaitForKey"}
             ]}],
