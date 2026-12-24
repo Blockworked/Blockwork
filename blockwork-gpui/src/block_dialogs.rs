@@ -735,7 +735,7 @@ impl Shell {
                     }
                     let path = serde_json::to_value(&at.path).unwrap_or_default();
                     let id = at.instruction["id"].as_str().unwrap_or_default().to_owned();
-                    let current = crate::editor::find_instruction(&shell.record["strands"], &id)
+                    let current = crate::editor::find_instruction(&shell.record, &id)
                         .cloned()
                         .unwrap_or_else(|| at.instruction.clone());
                     let d = match action.as_str() {

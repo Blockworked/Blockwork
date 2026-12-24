@@ -139,7 +139,7 @@ modules:
       # Keep in step with the blockstitch rev pinned in Cargo.toml.
       - type: git
         url: https://github.com/Blockworked/blockstitch.git
-        commit: 2ff4442bab889937df673ffd20b2e5aca239c0c8
+        commit: 9eef8729e41e371c306e486c223a1a6729864666
         dest: .flatpak-blockstitch
       # END blockstitch-source
 

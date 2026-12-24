@@ -276,8 +276,7 @@ impl Shell {
                 let target = c.use_model.take().filter(|_| c.models);
                 self.close_page(&Page::Community, cx);
                 if let (Some(at), Some(id)) = (target, data.as_str())
-                    && let Some(current) =
-                        crate::editor::find_instruction(&self.record["strands"], &at.id)
+                    && let Some(current) = crate::editor::find_instruction(&self.record, &at.id)
                 {
                     let (command, args) = crate::device_pickers::set_detector(&at, current, id, "");
                     self.request(command, args, cx);

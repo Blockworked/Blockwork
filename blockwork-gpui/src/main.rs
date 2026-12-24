@@ -537,6 +537,8 @@ impl Shell {
 
     fn rebuild_shell_kit(&mut self, dark: bool, cx: &App) {
         self.kit = make_kit(cx, dark);
+        let speed = self.state.as_ref().map_or(1.0, |s| s.animation_speed);
+        self.kit.duration_scale.set(speed);
         self.widgets = Widgets::new(self.kit.clone());
         self.dialog_widgets = Widgets::new(self.kit.clone());
         self.menu = None;
@@ -554,6 +556,7 @@ impl Shell {
             }
             self.rebuild_shell_kit(dark, cx);
         }
+        self.kit.duration_scale.set(state.animation_speed);
         let mut state_json = serde_json::to_value(&state).unwrap_or_default();
         if keys::sidebar_key(&self.state_json, &mut state_json) {
             self.request("clear_standalone_key_capture", json!({}), cx);
@@ -3846,7 +3849,7 @@ fn plain(value: &Value) -> String {
 /// A paused block's name for the debug bar, as EditorPage.blockLabel words it.
 fn block_label(record: &Value, id: &str, locale: &str) -> String {
     let t = |s| translate(locale, "EditorPage", s).to_owned();
-    let Some(instruction) = editor::find_instruction(&record["strands"], id) else {
+    let Some(instruction) = editor::find_instruction(record, id) else {
         return t("a block");
     };
     let kind = instruction["type"].as_str().unwrap_or_default();

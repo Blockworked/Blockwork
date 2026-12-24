@@ -208,8 +208,7 @@ impl Shell {
     /// Save: the block's launch settings, if the block is still there.
     pub(crate) fn finish_launch(&mut self, index: usize, cx: &mut Context<Self>) {
         if let (0, Some(BlockDialog::Launch(o))) = (index, self.block_dialog().cloned())
-            && let Some(current) =
-                crate::editor::find_instruction(&self.record["strands"], &o.id).cloned()
+            && let Some(current) = crate::editor::find_instruction(&self.record, &o.id).cloned()
         {
             let (command, args) = o.accept(&current);
             self.request(command, args, cx);

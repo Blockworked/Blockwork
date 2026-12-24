@@ -109,6 +109,8 @@ pub fn run() {
         };
         let mut kit = Kit::new(cx, dark, None, vec![]);
         kit.icons.add(crate::frame::blockwork_icons());
+        kit.duration_scale
+            .set(request.animation_speed.unwrap_or(1.0));
         let kit = Rc::new(kit);
         let kind = request.kind().to_owned();
         let (w, h) = window_size(&request, &kit);

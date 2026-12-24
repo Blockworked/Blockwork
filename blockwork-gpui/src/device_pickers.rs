@@ -574,8 +574,7 @@ impl Shell {
         let Some(BlockDialog::Model(m)) = self.block_dialog().cloned() else {
             return;
         };
-        if let Some(current) = crate::editor::find_instruction(&self.record["strands"], &m.block.id)
-        {
+        if let Some(current) = crate::editor::find_instruction(&self.record, &m.block.id) {
             let (command, args) = m.write(id, current);
             self.request(command, args, cx);
         }
@@ -587,9 +586,7 @@ impl Shell {
             return;
         };
         let current = match &u.target {
-            UsbTarget::Block(at) => {
-                crate::editor::find_instruction(&self.record["strands"], &at.id)
-            }
+            UsbTarget::Block(at) => crate::editor::find_instruction(&self.record, &at.id),
             UsbTarget::Slot(_) => None,
         };
         if let Some((command, args)) = u.write(pattern, current) {

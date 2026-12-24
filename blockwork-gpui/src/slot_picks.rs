@@ -97,7 +97,7 @@ impl Shell {
                     .as_ref()
                     .and_then(|at| {
                         crate::editor::find_instruction(
-                            &self.record["strands"],
+                            &self.record,
                             at.instruction["id"].as_str()?,
                         )
                     })

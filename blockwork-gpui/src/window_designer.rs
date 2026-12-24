@@ -957,7 +957,7 @@ impl Shell {
         }
         let id = at.instruction["id"].as_str().unwrap_or_default().to_owned();
         // The record's own block, not the canvas's shown copy.
-        let original = crate::editor::find_instruction(&self.record["strands"], &id)
+        let original = crate::editor::find_instruction(&self.record, &id)
             .cloned()
             .unwrap_or(at.instruction);
         self.pages.designer = Some(Designer {
@@ -2279,7 +2279,7 @@ mod tests {
             .unwrap()
             .swap(0, 1);
         assert_eq!(
-            crate::editor::find_instruction(&record["strands"], "win"),
+            crate::editor::find_instruction(&record, "win"),
             Some(&at.instruction)
         );
         assert_ne!(

@@ -7,13 +7,13 @@ use blockstitch_gpui::canvas::{CanvasEvent, CanvasTip, Document, TrashEdit};
 use blockstitch_view::{
     collections::CollectionEdit,
     comments::NoteEdit,
-    drag::Edit,
+    drag::{Branch, Edit},
     menus::{HostItem, Sent},
     palette::{Config, DICT_OPERATORS, LIST_OPERATORS, Palette, SectionSpec},
     palette_drag::PaletteEdit,
     rows::{Registry, Resolver},
     snap::Step,
-    value_drag::ValueEdit,
+    value_drag::{Location, ValueEdit, field_value as slot_value, value_argument},
 };
 use blockwork_client::{
     catalog::{CATALOG, Condition, field_value},
@@ -617,15 +617,6 @@ fn resolve(value: &mut Value, instruction: &Value, state: &Value, locale: &str) 
             }
         }
         Value::Object(entries) => {
-            // The pinned layout rejects button pictures and drops the entire strand.
-            // Strip the view binding only. Capture and file edits still need the PNG.
-            if entries.get("kind").and_then(Value::as_str) == Some("button")
-                && let Some(Value::String(field)) = entries.remove("image")
-                && field == "image"
-                && instruction[&field].as_str().is_some_and(|s| !s.is_empty())
-            {
-                entries.insert("icon".into(), "image".into());
-            }
             if entries.get("$default").and_then(Value::as_str) == Some("firstVariable") {
                 // Optional components such as Find Image's match count are created on demand.
                 *value = state["firstVariable"]
@@ -919,41 +910,61 @@ pub(crate) fn instruction_at<'a>(
     path: &[Step],
 ) -> Option<&'a Value> {
     let (last, parents) = path.split_last()?;
-    let strand = record["strands"]
-        .as_array()?
-        .iter()
-        .find(|s| s["id"] == strand)?;
-    let mut body = &strand["instructions"];
+    let mut body = strand_blocks(record, strand)?;
     for step in parents {
         body = instruction_body(body.get(step.index)?, step.slot?)?;
     }
     body.get(last.index)
 }
 
-/// Finds an instruction by id anywhere in the strands.
-pub fn find_instruction<'a>(strands: &'a Value, id: &str) -> Option<&'a Value> {
-    fn walk<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
-        for item in list.as_array()? {
+/// A strand's blocks, or those of the reporter branch `strand` names.
+fn strand_blocks<'a>(record: &'a Value, strand: &str) -> Option<&'a Value> {
+    thread_local! {
+        static ROWS: Registry = registry("en", &[], &[], Rc::default());
+    }
+    let by_id = |key: &str, id: &str| entries(&record[key]).find(|v| v["id"] == id);
+    let Some(Branch { location, slot }) = Branch::parse(strand) else {
+        return Some(&by_id("strands", strand)?["instructions"]);
+    };
+    let value = match &location {
+        Location::Floating { floating_id, .. } => &by_id("floating_values", floating_id)?["value"],
+        Location::Field {
+            strand_id,
+            index,
+            field_id,
+            ..
+        } => {
+            let block = instruction_at(record, strand_id, index)?;
+            ROWS.with(|rows| slot_value(rows, block, field_id))?
+        }
+    };
+    value_argument(value, location.path())?["branches"].get(slot)
+}
+
+/// Finds an instruction by id anywhere in a macro, reporters' branches too.
+pub fn find_instruction<'a>(record: &'a Value, id: &str) -> Option<&'a Value> {
+    fn blocks<'a>(list: &'a Value, id: &str) -> Option<&'a Value> {
+        list.as_array()?.iter().find_map(|item| {
             if item["id"] == id {
                 return Some(item);
             }
-            for key in ["body", "then_body", "else_body", "catch_body"] {
-                if let Some(found) = walk(&item[key], id) {
-                    return Some(found);
-                }
-            }
-            for branch in item["branches"].as_array().into_iter().flatten() {
-                if let Some(found) = walk(branch, id) {
-                    return Some(found);
-                }
-            }
-        }
-        None
+            inside(item, id)
+        })
     }
-    strands
-        .as_array()?
-        .iter()
-        .find_map(|strand| walk(&strand["instructions"], id))
+    fn inside<'a>(value: &'a Value, id: &str) -> Option<&'a Value> {
+        match value {
+            Value::Array(items) => items.iter().find_map(|v| inside(v, id)),
+            Value::Object(map) => map.iter().find_map(|(key, v)| match key.as_str() {
+                "body" | "then_body" | "else_body" | "catch_body" if v.is_array() => blocks(v, id),
+                "branches" => entries(v).find_map(|branch| blocks(branch, id)),
+                _ => inside(v, id),
+            }),
+            _ => None,
+        }
+    }
+    entries(&record["strands"])
+        .find_map(|strand| blocks(&strand["instructions"], id))
+        .or_else(|| entries(&record["floating_values"]).find_map(|f| inside(&f["value"], id)))
 }
 
 pub fn commented(document: &Document) -> HashSet<String> {
@@ -1029,7 +1040,7 @@ pub fn command(
             let mut instruction = edit.instruction.clone();
             let before = edit.instruction["id"]
                 .as_str()
-                .and_then(|id| find_instruction(&record["strands"], id))
+                .and_then(|id| find_instruction(record, id))
                 .unwrap_or(&Value::Null);
             encode_choices(&mut instruction, before);
             display::restore(&mut instruction, before, labels);
@@ -1800,20 +1811,20 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{ty}: {e:?}"));
             let mut ids = Vec::new();
             let mut actions = Vec::new();
-            let mut has_image_icon = false;
+            let mut picture = None;
             node.walk(0., 0., &mut |n, _, _| match &n.kind {
                 Kind::Block { id, .. } => ids.push(id.to_owned()),
                 Kind::Button {
                     action: Some(name), ..
                 } => actions.push(name.to_owned()),
-                Kind::Icon { name, .. } if name == "image" => has_image_icon = true,
+                Kind::Picture { source } => picture = Some(source.to_owned()),
                 _ => {}
             });
             assert_eq!(ids, ["start", "img"]);
+            assert_eq!(picture.as_deref(), Some(png));
             if app {
                 assert!(actions.iter().any(|a| a == "pickApp"));
             } else {
-                assert!(has_image_icon);
                 let capture = actions.iter().find(|a| *a == "captureImage").unwrap();
                 let path = json!([{"index":1}]);
                 let request = crate::screen_picker::Request::for_action(
@@ -1903,6 +1914,52 @@ mod tests {
             ""
         );
         assert!(registry.resolve("Wait", &json!({"type": "Wait"})).is_none());
+    }
+
+    #[test]
+    fn blocks_inside_reporter_branches_are_found_and_addressed() {
+        let wait = |id: &str| json!({"id":id,"type":"Wait","duration":{"kind":"Number","value":1}});
+        let call = |id: &str| json!({"kind":"Call","block_id":"custom","args":[],"branches":[[], [wait(id)]]});
+        let mut outer = wait("outer");
+        outer["duration"] = call("nested");
+        let record = json!({
+            "strands":[{"id":"main","instructions":[wait("first"), outer]}],
+            "floating_values":[{"id":"mega","x":0,"y":0,"value":call("floating")}],
+        });
+        let path: Vec<Step> = serde_json::from_value(json!([{"index":0}])).unwrap();
+        let strand =
+            |location: Value| format!("@reporter-branch:{}", json!({"location":location,"slot":1}));
+        let fields = registry("en", &[], &[], Rc::default());
+        let field = fields
+            .row("Wait")
+            .unwrap()
+            .head
+            .iter()
+            .find_map(|piece| match piece {
+                blockstitch_view::rows::Piece::Value { field, .. } => Some(field.clone()),
+                _ => None,
+            })
+            .unwrap();
+        for (id, strand) in [
+            (
+                "floating",
+                strand(json!({"kind":"Floating","floating_id":"mega","path":[]})),
+            ),
+            (
+                "nested",
+                strand(
+                    json!({"kind":"Field","strand_id":"main","index":[{"index":1}],"field_id":field,"path":[]}),
+                ),
+            ),
+        ] {
+            assert_eq!(find_instruction(&record, id), Some(&wait(id)), "{id}");
+            assert_eq!(
+                instruction_at(&record, &strand, &path),
+                Some(&wait(id)),
+                "{strand}"
+            );
+        }
+        assert_eq!(find_instruction(&record, "missing"), None);
     }
 
     #[test]

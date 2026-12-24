@@ -9,10 +9,12 @@ if (process.argv.length !== 3 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(revision 
     process.exit(1);
 }
 
+// Edits are kept here and written once every count checks out.
+const texts = new Map();
 const pin = (file, pattern, expected) => {
     const full = path.join(__dirname, "..", file);
     let count = 0;
-    const text = fs.readFileSync(full, "utf8").replace(pattern, (match, prefix, suffix) => {
+    const text = (texts.get(full) ?? fs.readFileSync(full, "utf8")).replace(pattern, (match, prefix, suffix) => {
         count += 1;
         return prefix + revision + suffix;
     });
@@ -20,15 +22,13 @@ const pin = (file, pattern, expected) => {
         console.error(`Expected ${expected} blockstitch pins in ${file}, found ${count}: fix them by hand first`);
         process.exit(1);
     }
-    return () => fs.writeFileSync(full, text);
+    texts.set(full, text);
 };
 
-const writes = [
-    pin("Cargo.toml", /(blockstitch-(?:core|qml|ffi)\s*=\s*\{[^}]*?\brev\s*=\s*")[^"]+(")/g, 3),
-    pin("Cargo.toml", /(accesskit_atspi_common\s*=\s*\{[^}]*?Blockworked\/blockstitch[^}]*?\brev\s*=\s*")[^"]+(")/g, 1),
-    pin("blockwork-gpui/Cargo.toml", /(blockstitch-(?:gpui|view|core)\s*=\s*\{[^}]*?\brev\s*=\s*")[^"]+(")/g, 3),
-];
-writes.forEach((write) => write());
+pin("Cargo.toml", /(blockstitch-(?:core|qml|ffi)\s*=\s*\{[^}]*?\brev\s*=\s*")[^"]+(")/g, 3);
+pin("Cargo.toml", /(accesskit_atspi_common\s*=\s*\{[^}]*?Blockworked\/blockstitch[^}]*?\brev\s*=\s*")[^"]+(")/g, 1);
+pin("blockwork-gpui/Cargo.toml", /(blockstitch-(?:gpui|view|core)\s*=\s*\{[^}]*?\brev\s*=\s*")[^"]+(")/g, 3);
+texts.forEach((text, full) => fs.writeFileSync(full, text));
 
 const flatpak = path.join(__dirname, "..", "packaging", "flatpak", "com.blockworked.Blockwork.yml");
 if (fs.existsSync(flatpak) && /^[0-9a-f]{40}$/.test(revision)) {

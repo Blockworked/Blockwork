@@ -250,9 +250,7 @@ impl Shell {
             return;
         };
         let current = match &s.target {
-            Target::Block { id, .. } => {
-                crate::editor::find_instruction(&self.record["strands"], id).cloned()
-            }
+            Target::Block { id, .. } => crate::editor::find_instruction(&self.record, id).cloned(),
             Target::Slot { .. } => None,
         };
         self.close_dialog(cx);

@@ -59,7 +59,7 @@ pub fn trace_rows(trace: &Value) -> Vec<Vec<String>> {
 /// EditorPage's `traceBlockLabel`: a call's definition, or the block's help
 /// title; empty once the block is gone.
 pub fn trace_label(record: &Value, id: &str, locale: &str) -> String {
-    let Some(instruction) = crate::editor::find_instruction(&record["strands"], id) else {
+    let Some(instruction) = crate::editor::find_instruction(record, id) else {
         return String::new();
     };
     let kind = instruction["type"].as_str().unwrap_or_default();

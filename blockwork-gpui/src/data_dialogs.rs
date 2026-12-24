@@ -348,7 +348,7 @@ impl Shell {
             Some(BlockDialog::Names(d)) => match &d.block {
                 // The block as it is now, in the same macro.
                 Some(b) => (self.record["id"] == b.macro_id)
-                    .then(|| crate::editor::find_instruction(&self.record["strands"], &b.id))
+                    .then(|| crate::editor::find_instruction(&self.record, &b.id))
                     .flatten()
                     .map(|current| b.edit(current, &name, expression)),
                 None if expression => None,

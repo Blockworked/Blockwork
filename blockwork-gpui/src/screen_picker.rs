@@ -192,7 +192,7 @@ impl Shell {
         };
         let path = serde_json::to_value(&at.path).unwrap_or_default();
         let id = at.instruction["id"].as_str().unwrap_or_default();
-        let current = crate::editor::find_instruction(&self.record["strands"], id)
+        let current = crate::editor::find_instruction(&self.record, id)
             .cloned()
             .unwrap_or_else(|| at.instruction.clone());
         if action == "clearRegion" {
@@ -585,7 +585,7 @@ impl Shell {
             Some(location) => location.clone(),
             None => {
                 let id = instruction["id"].as_str().unwrap_or_default();
-                let current = crate::editor::find_instruction(&self.record["strands"], id);
+                let current = crate::editor::find_instruction(&self.record, id);
                 let Some(current) = current.filter(|c| {
                     c["by"] == instruction["by"] && c["window"] == instruction["window"]
                 }) else {
