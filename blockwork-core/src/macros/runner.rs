@@ -617,6 +617,7 @@ mod dialogs;
 mod forms;
 pub(crate) use forms::is_open as form_window_is_open;
 mod input;
+mod pad;
 mod stop;
 mod system;
 mod vision;
@@ -1335,26 +1336,8 @@ fn run_block_on_schedule(
                 }
             }
             Role::Input => {
-                if matches!(ins.kind, InstructionKind::GamepadSteer { .. }) {
-                    let result = match &ctx.input_unavailable {
-                        Some(reason) => Err(reason.clone()),
-                        None => input::run_gamepad_steer(&ins.kind, ctx, depth),
-                    };
-                    if let Err(error) = result {
-                        ctx.error_block = ins.id.clone();
-                        return Err(format!("Controller steering: {error}"));
-                    }
-                    continue;
-                }
-                if input::is_gamepad_pulse(&ins.kind) {
-                    let result = match &ctx.input_unavailable {
-                        Some(reason) => Err(reason.clone()),
-                        None => input::run_gamepad_pulse(&ins.kind, ctx, depth),
-                    };
-                    if let Err(error) = result {
-                        ctx.error_block = ins.id.clone();
-                        return Err(format!("Controller pulse: {error}"));
-                    }
+                if let Some(result) = input::run_strict_gamepad(&ins.kind, ctx, depth) {
+                    result.inspect_err(|_| ctx.error_block = ins.id.clone())?;
                     continue;
                 }
                 if let Some(reason) = &ctx.input_unavailable {
@@ -1414,6 +1397,7 @@ fn supports_deadline(kind: &InstructionKind) -> bool {
             | K::ObserveWindow { .. }
             | K::GamepadSteer { .. }
     ) || input::is_gamepad_pulse(kind)
+        || input::is_gamepad_hold(kind)
 }
 
 /// `make_backend`, or an `UnavailableBackend` when there is none, so macros

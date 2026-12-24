@@ -375,3 +375,50 @@ fn a_window_trigger_without_a_match_keeps_matching_title_or_app() {
     );
     assert_eq!(serde_json::to_value(instruction_to_dto(&ins)).unwrap(), old);
 }
+
+/// Controller blocks saved before pulses could share the controller, or
+/// steering could leave a stick alone, load as they ran and save unchanged.
+#[test]
+fn older_controller_blocks_keep_their_meaning() {
+    use blockwork_model::input::gamepad::{GamepadPulseMode as Mode, GamepadSteerSticks as Sticks};
+    use blockwork_model::macros::InstructionKind as K;
+    let n = serde_json::json!({"kind": "Number", "value": 0.5});
+    for old in [
+        serde_json::json!({"type": "GamepadButtonPulse", "id": "b", "button": "South", "duration": n, "guard_observation": true}),
+        serde_json::json!({"type": "GamepadStickPulse", "id": "s", "stick": "Left", "x": n, "y": n, "duration": n}),
+        serde_json::json!({"type": "GamepadTriggerPulse", "id": "t", "left": true, "amount": n, "duration": n}),
+        serde_json::json!({"type": "GamepadSteer", "id": "g", "left_x": n, "left_y": n, "right_x": n, "right_y": n}),
+    ] {
+        let dto: InstructionDto = serde_json::from_value(old.clone()).unwrap();
+        let ins = dto_to_instruction(&dto).unwrap();
+        assert!(
+            matches!(
+                &ins.kind,
+                K::GamepadButtonPulse {
+                    mode: Mode::Alone,
+                    release: false,
+                    ..
+                } | K::GamepadStickPulse {
+                    mode: Mode::Alone,
+                    ..
+                } | K::GamepadTriggerPulse {
+                    mode: Mode::Alone,
+                    ..
+                } | K::GamepadSteer {
+                    sticks: Sticks::Both,
+                    ..
+                }
+            ),
+            "{old}"
+        );
+        assert_eq!(serde_json::to_value(instruction_to_dto(&ins)).unwrap(), old);
+        // The macro file's own spelling has no new keys either.
+        let saved = serde_json::to_string(&ins.kind).unwrap();
+        assert!(
+            !["mode", "release", "sticks"]
+                .iter()
+                .any(|key| saved.contains(key)),
+            "{saved}"
+        );
+    }
+}

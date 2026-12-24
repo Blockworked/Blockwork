@@ -9,7 +9,8 @@ The code lives in `blockwork-model/src/input/gamepad.rs` (logical controls,
 deadzone, hysteresis), `blockwork-core/src/input/controllers.rs` (the reader),
 `blockwork-app/src/watch/controllers.rs` (triggers),
 `blockwork-core/src/input/virtual_gamepad.rs` and `native_gamepad.rs`
-(virtual output) and `blockwork-core/src/recording/controller.rs` (recording).
+(virtual output), `blockwork-core/src/macros/runner/pad.rs` and
+`controller.rs` (sharing the controller inside Run within) and `blockwork-core/src/recording/controller.rs` (recording).
 
 ## Logical controls
 
@@ -68,8 +69,8 @@ paused, fails to send, or the setting is turned off, every button is
 released and every stick and trigger is centered.
 
 Use a **pulse controller button**, **pulse controller stick** or
-**pulse controller trigger** block for a standalone action of 1 to 1,000 ms
-inside **Run within**. A trigger amount of 0 is released and 1 is fully
+**pulse controller trigger** block set to **on its own** for a standalone
+action of 1 to 1,000 ms, alone in a strand or inside **Run within**. A trigger amount of 0 is released and 1 is fully
 pressed. Each pulse takes its own lease and waits for the backend to
 acknowledge neutral before the strand continues. If cleanup stalls, the
 lease stays reserved until the backend finishes resetting.
@@ -114,15 +115,62 @@ button is held: two strands, one on press and one on release.
 
 Put **Steer observed window** inside **Run within**. Before each steering
 update, run **Observe window** for the same target and use its result to
-choose both stick positions. The controller worker holds the latest command
-between observations and skips superseded commands before submission. Enter
-zero on any axis that should be neutral.
+choose the stick positions. Pick **left stick** or **right stick** to leave the
+other one alone. The controller worker keeps sending the latest state between
+observations and skips superseded ones before submission.
 
 Steering ends on scope exit, stop, pause, lost focus, or a change in capture
 source or generation. Each command expires at the earlier of the
 observation's age limit or 250 ms after capture. When the session expires,
-use a new scope and observe again before steering. Use a separate scope
-for standalone pulses.
+use a new scope and observe again before steering.
+
+## Use the whole controller at once
+
+Inside one **Run within**, every controller block works on the same
+controller state, and each block changes only its own control:
+
+- **virtual controller button**, **stick** and **trigger** hold what they set
+  until another block changes it. A click is a 50 ms tap.
+- **Steer observed window** moves the sticks it names.
+- A pulse set to **with other input** or **over other input** takes one control
+  for its time and gives it back. The macro goes on at once, and the control is
+  released on time even if the loop is busy.
+- **reset virtual controller** lets go of everything, running pulses too.
+
+So a loop can hold a trigger to lock on, keep steering, and tap a button:
+observe, steer, and add a pulse with other input when the picture calls for it.
+
+When two blocks want the same control, the higher one wins:
+
+1. a pulse **over other input**
+2. a pulse **with other input**
+3. what is held or steered
+
+Within a level the newest block wins. Each stick, trigger and button is decided
+by itself, so a dodge that takes the left stick leaves the right stick, the
+triggers and the buttons alone. When a pulse ends, its control goes to whatever
+the lower levels want by then, which is the latest steering, not the steering
+from before. A covered pulse keeps counting down and never starts late.
+
+- Pulsing a control again before its time is up starts the time over, so a
+  button pulsed in every pass of a fast loop stays down. Add a wait to tap it
+  repeatedly.
+- A button pulse can also be **released**, to let go of a held button for a
+  moment, such as dropping a charge to dodge.
+- A pulse **on its own** is different: it lets go of everything, has the whole
+  controller, and makes the macro wait. Hold things again after it.
+
+The first of these blocks needs a fresh **Observe window**. Later holds and
+pulses may use the picture the controller is already running on, and a newer
+one keeps the controller going. Steering always needs a picture it hasn't used.
+If only holds and pulses keep looking, steered sticks center 250 ms after the
+picture they were chosen from. If nothing looks for that long, the whole
+controller is released.
+
+Leaving **Run within** for any reason releases holds and ends pulses early:
+the end of its blocks, its time limit, stop, pause, an error, lost focus, an old
+picture or a crash. Wait inside it if the last pulse should finish. Nothing
+carries over to the next run.
 
 The run log records the end reason and backend neutral acknowledgement
 separately. A native write that already passed authorization can still finish

@@ -326,6 +326,7 @@ pub(crate) fn slots_mut<'a>(
             left_y,
             right_x,
             right_y,
+            ..
         } => {
             f(F::GamepadX, left_x, Any);
             f(F::GamepadY, left_y, Any);

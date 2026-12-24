@@ -26,6 +26,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - Touch gesture and touch paths blocks, with a multi-finger path editor; Linux (experimental) and Windows ([docs](docs/touch.md)).
 - Physical controller triggers and reporters, and on Linux a virtual controller for playback ([docs](docs/controllers.md)).
 - Controller button and trigger pulses support Run within and can require the observed window to stay focused.
+- The whole virtual controller works at once inside Run within: hold buttons, triggers and sticks while steering, tap on top of them, and let an urgent pulse take a stick or button for a moment and hand it back. Steering can move just one stick ([docs](docs/controllers.md)).
 - Native UI automation on Linux and Windows: read and control other apps' buttons, fields and sliders by selector. Pick an element by pointing at it on screen, or search a list ([docs](docs/native-ui.md)).
 - Window title inputs in blocks and reporters can be filled by pointing at a window on screen and clicking it.
 - Recording can include touchscreen gestures and a controller, and opens a review before the blocks are added ([docs](docs/recording.md)).

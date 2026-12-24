@@ -14,10 +14,31 @@ use blockwork_core::screen::{self, FrameSource, Image, Shot};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicBool, AtomicU32, Ordering},
 };
 use std::time::{Duration, Instant};
+
+#[path = "controller_session/mod.rs"]
+mod session;
+
+/// The virtual controller and the settings folder are the process's own.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// Turns the virtual controller on in a settings folder of the tests' own.
+fn enable_controller() -> std::path::PathBuf {
+    use blockwork_core::config::{set_config_dir_override, update_settings};
+    // The override only takes effect once per process.
+    static CONFIG: OnceLock<std::path::PathBuf> = OnceLock::new();
+    let config = CONFIG.get_or_init(|| {
+        let config =
+            std::env::temp_dir().join(format!("blockwork-pulse-test-{}", uuid::Uuid::new_v4()));
+        set_config_dir_override(config.clone());
+        config
+    });
+    update_settings(|settings| settings.virtual_gamepad_enabled = Some(true));
+    config.clone()
+}
 
 struct Window {
     focused: Arc<AtomicBool>,
@@ -40,10 +61,25 @@ impl FrameSource for Window {
 
 struct Pad {
     states: Arc<Mutex<Vec<GamepadState>>>,
+    /// Called with each pressed state before it is recorded.
+    before: Option<Box<dyn Fn() -> Result<(), String> + Send>>,
     on_apply: Option<Box<dyn FnOnce() + Send>>,
     stall_before_submission: bool,
     delay_preparation: Option<Duration>,
     delay_response: Option<Duration>,
+}
+
+impl Pad {
+    fn new(states: &Arc<Mutex<Vec<GamepadState>>>) -> Self {
+        Self {
+            states: states.clone(),
+            before: None,
+            on_apply: None,
+            stall_before_submission: false,
+            delay_preparation: None,
+            delay_response: None,
+        }
+    }
 }
 
 impl InputBackend for Pad {
@@ -52,6 +88,11 @@ impl InputBackend for Pad {
     }
 
     fn gamepad_state(&mut self, state: &GamepadState) -> Result<(), String> {
+        if state != &GamepadState::default()
+            && let Some(before) = &self.before
+        {
+            before()?;
+        }
         self.states.lock().unwrap().push(state.clone());
         if state != &GamepadState::default()
             && let Some(on_apply) = self.on_apply.take()
@@ -137,6 +178,8 @@ fn button(duration: f64) -> InstructionKind {
         button: GamepadButton::South,
         duration: Value::number(duration),
         guard_observation: true,
+        mode: Default::default(),
+        release: false,
     }
 }
 
@@ -146,6 +189,7 @@ fn trigger(duration: f64) -> InstructionKind {
         amount: Value::number(0.5),
         duration: Value::number(duration),
         guard_observation: true,
+        mode: Default::default(),
     }
 }
 
@@ -182,6 +226,16 @@ fn detector(requests: usize) -> String {
 }
 
 fn detector_with_stall(requests: usize, stall: Option<usize>) -> String {
+    detector_replies(requests, move |index| {
+        if stall == Some(index) {
+            std::thread::sleep(Duration::from_millis(400));
+        }
+        "[]".into()
+    })
+}
+
+/// A detector on this computer that answers each request with `reply`.
+fn detector_replies(requests: usize, reply: impl Fn(usize) -> String + Send + 'static) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -205,11 +259,11 @@ fn detector_with_stall(requests: usize, stall: Option<usize>) -> String {
                 }
             }
             stream.read_exact(&mut vec![0; body_len]).unwrap();
-            if stall == Some(index) {
-                std::thread::sleep(Duration::from_millis(400));
-            }
-            let _ = stream.get_mut().write_all(
-                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]",
+            let body = reply(index);
+            let _ = write!(
+                stream.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
             );
         }
     });
@@ -218,12 +272,8 @@ fn detector_with_stall(requests: usize, stall: Option<usize>) -> String {
 
 #[test]
 fn timed_pulses_observe_then_apply_and_release_each_control() {
-    use blockwork_core::config::{set_config_dir_override, update_settings};
-
-    let config =
-        std::env::temp_dir().join(format!("blockwork-pulse-test-{}", uuid::Uuid::new_v4()));
-    set_config_dir_override(config.clone());
-    update_settings(|settings| settings.virtual_gamepad_enabled = Some(true));
+    let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+    let config = enable_controller();
     let focused = Arc::new(AtomicBool::new(true));
     let width = Arc::new(AtomicU32::new(16));
     screen::set_frame_source(Some(Arc::new(Window {
@@ -231,13 +281,7 @@ fn timed_pulses_observe_then_apply_and_release_each_control() {
         width: width.clone(),
     })));
     let states = Arc::new(Mutex::new(Vec::new()));
-    let pad = || Pad {
-        states: states.clone(),
-        on_apply: None,
-        stall_before_submission: false,
-        delay_preparation: None,
-        delay_response: None,
-    };
+    let pad = || Pad::new(&states);
     let url = detector(9);
     let observation = || observe(&url, 1000.0);
     let neutral = GamepadState::default();
@@ -255,6 +299,7 @@ fn timed_pulses_observe_then_apply_and_release_each_control() {
         y: Value::number(-0.25),
         duration: Value::number(50.0),
         guard_observation: true,
+        mode: Default::default(),
     };
 
     assert!(
@@ -416,13 +461,7 @@ fn timed_pulses_observe_then_apply_and_release_each_control() {
 
 fn steering_lifecycle(focused: Arc<AtomicBool>, width: Arc<AtomicU32>) {
     let states = Arc::new(Mutex::new(Vec::new()));
-    let pad = || Pad {
-        states: states.clone(),
-        on_apply: None,
-        stall_before_submission: false,
-        delay_preparation: None,
-        delay_response: None,
-    };
+    let pad = || Pad::new(&states);
     let url = detector(12);
     let observation = || observe(&url, 500.0);
     let steer = |right| InstructionKind::GamepadSteer {
@@ -430,6 +469,7 @@ fn steering_lifecycle(focused: Arc<AtomicBool>, width: Arc<AtomicU32>) {
         left_y: Value::number(-0.5),
         right_x: Value::number(right),
         right_y: Value::number(0.0),
+        sticks: Default::default(),
     };
     let wait = |ms| InstructionKind::Wait(Value::number(ms));
 

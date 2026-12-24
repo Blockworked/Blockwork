@@ -1,7 +1,9 @@
 //! The block vocabulary: every kind of instruction a macro can hold, and
 //! the small value types their fields use.
 
-use crate::input::gamepad::{GamepadAxis, GamepadButton, GamepadStick};
+use crate::input::gamepad::{
+    GamepadAxis, GamepadButton, GamepadPulseMode, GamepadSteerSticks, GamepadStick,
+};
 use crate::input::schedule::TimeSchedule;
 use crate::input::touch::TouchGestureKind;
 use crate::input::types::{Direction, InputToken, MacroButton};
@@ -106,23 +108,31 @@ pub enum InstructionKind {
         button: GamepadButton,
         direction: Direction,
     },
-    /// Briefly holds one button under a standalone controller lease.
+    /// Briefly holds one button, alone or within a controller session.
     GamepadButtonPulse {
         button: GamepadButton,
         duration: Value,
         #[serde(default, skip_serializing_if = "is_false")]
         guard_observation: bool,
+        #[serde(default, skip_serializing_if = "is_default")]
+        mode: GamepadPulseMode,
+        /// Lets go of a held button for the pulse instead of pressing it.
+        #[serde(default, skip_serializing_if = "is_false")]
+        release: bool,
     },
     GamepadStick {
         stick: GamepadStick,
         x: Value,
         y: Value,
     },
+    /// Sets the sticks from a fresh observation. Other controls keep their state.
     GamepadSteer {
         left_x: Value,
         left_y: Value,
         right_x: Value,
         right_y: Value,
+        #[serde(default, skip_serializing_if = "is_default")]
+        sticks: GamepadSteerSticks,
     },
     GamepadStickPulse {
         stick: GamepadStick,
@@ -131,18 +141,22 @@ pub enum InstructionKind {
         duration: Value,
         #[serde(default, skip_serializing_if = "is_false")]
         guard_observation: bool,
+        #[serde(default, skip_serializing_if = "is_default")]
+        mode: GamepadPulseMode,
     },
     GamepadTrigger {
         left: bool,
         amount: Value,
     },
-    /// Briefly holds one trigger under a standalone controller lease.
+    /// Briefly holds one trigger, alone or within a controller session.
     GamepadTriggerPulse {
         left: bool,
         amount: Value,
         duration: Value,
         #[serde(default, skip_serializing_if = "is_false")]
         guard_observation: bool,
+        #[serde(default, skip_serializing_if = "is_default")]
+        mode: GamepadPulseMode,
     },
     ResetGamepad,
     /// A coalesced change to a freshly resolved accessible element property.
@@ -1115,6 +1129,11 @@ fn match_by_title() -> String {
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+/// Keeps a field at its default out of saved files, so older ones read the same.
+pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 /// What a `SetWindow` block changes.

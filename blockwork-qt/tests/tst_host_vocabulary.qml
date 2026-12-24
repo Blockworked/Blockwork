@@ -55,6 +55,10 @@ Item {
                 const guard = pulse.head.find(piece => piece.key === "guard_observation");
                 compare(guard.decode(undefined), "off");
                 compare(guard.encode("on"), true);
+                const mode = pulse.head.find(piece => piece.key === "mode");
+                compare(mode.decode(undefined), "Alone");
+                compare(guard.when({}), true);
+                compare(guard.when({ mode: "Urgent" }), false);
                 compare(BlockRegistry.prefab(type).duration.value, 100);
             }
             const buttonPulse = BlockRegistry.prefab("GamepadButtonPulse");
@@ -71,6 +75,9 @@ Item {
             compare(steering.head.filter(piece => piece.kind === "value").map(piece => piece.field),
                 ["GamepadX", "GamepadY", "GamepadRightX", "GamepadRightY"]);
             compare(BlockRegistry.prefab("GamepadSteer").right_y.value, 0);
+            const shownFor = instruction => steering.head.filter(piece => piece.kind === "value" && piece.when(instruction)).map(piece => piece.key);
+            compare(shownFor({}), ["left_x", "left_y", "right_x", "right_y"]);
+            compare(shownFor({ sticks: "Left" }), ["left_x", "left_y"]);
             const scope = BlockRegistry.row("RunWithin");
             compare(scope.mouths, ["body"]);
             compare(scope.head.find(piece => piece.key === "duration").kind, "value");

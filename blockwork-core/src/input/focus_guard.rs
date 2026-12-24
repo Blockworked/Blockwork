@@ -139,6 +139,10 @@ mod tests {
 
     #[test]
     fn a_stalled_focus_probe_revokes_the_pulse_and_a_late_reply_cannot_restore_it() {
+        // Controller sessions share the one probe.
+        let _serial = crate::input::virtual_gamepad::tests::SERIAL
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         let first = AtomicBool::new(true);
         let (release, blocked) = mpsc::channel();
         let guard = FocusGuard::arm(

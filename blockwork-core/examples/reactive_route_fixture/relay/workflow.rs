@@ -66,6 +66,7 @@ fn steer(travel: f64, lift: f64) -> K {
         left_y: number(0.0),
         right_x: number(lift),
         right_y: number(travel),
+        sticks: Default::default(),
     }
 }
 
@@ -182,6 +183,7 @@ fn document(detector: &str, schedule: Option<Schedule>) -> Macro {
                             amount: number(0.75),
                             duration: number(90.0),
                             guard_observation: true,
+                            mode: Default::default(),
                         },
                         set(PULSED, 1.0),
                     ],

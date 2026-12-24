@@ -32,6 +32,25 @@ pub enum GamepadStick {
     Left,
     Right,
 }
+/// Which sticks a steering block sets; it leaves the other one alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GamepadSteerSticks {
+    #[default]
+    Both,
+    Left,
+    Right,
+}
+/// How a pulse shares the controller with other input in its Run within.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GamepadPulseMode {
+    /// Takes the whole controller and waits for the pulse to end.
+    #[default]
+    Alone,
+    /// Takes one control for its time, over holds and steering.
+    Together,
+    /// Like `Together`, and over those pulses too.
+    Urgent,
+}
 pub const BUTTONS: &[GamepadButton] = &[
     GamepadButton::South,
     GamepadButton::East,

@@ -47,6 +47,7 @@ fn document(detector: &str, case: Case) -> Macro {
         left_y: Value::number(0.5),
         right_x: Value::number(right),
         right_y: Value::number(0.0),
+        sticks: Default::default(),
     };
     let var = |name: &str| Value::Var { name: name.into() };
     let field =
@@ -78,6 +79,8 @@ fn document(detector: &str, case: Case) -> Macro {
             button: GamepadButton::South,
             duration: Value::number(90.0),
             guard_observation: true,
+            mode: Default::default(),
+            release: false,
         },
         K::EscapeLoop,
     ]);

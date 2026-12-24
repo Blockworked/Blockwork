@@ -1261,7 +1261,15 @@
   "button": "South",
   "duration": {"kind": "Number", "value": 100},
   "guard_observation": true
+ }, {
+  "type": "GamepadButtonPulse",
+  "id": "gamepadbuttonpulsetogether",
+  "button": "North",
+  "duration": {"kind": "Number", "value": 80},
+  "mode": "Together",
+  "release": true
  },
+
  {
   "type": "GamepadStick",
   "id": "gamepadstick",
@@ -1282,7 +1290,16 @@
   "left_y": {"kind": "Number", "value": -0.7},
   "right_x": {"kind": "Number", "value": 0.4},
   "right_y": {"kind": "Number", "value": 0.6}
+ }, {
+  "type": "GamepadSteer",
+  "id": "gamepadsteerleft",
+  "left_x": {"kind": "Number", "value": 0.3},
+  "left_y": {"kind": "Number", "value": -0.7},
+  "right_x": {"kind": "Number", "value": 0},
+  "right_y": {"kind": "Number", "value": 0},
+  "sticks": "Left"
  },
+
  {
   "type": "GamepadStickPulse",
   "id": "gamepadstickpulse",
@@ -1291,7 +1308,16 @@
   "y": {"kind": "Number", "value": -0.7},
   "duration": {"kind": "Number", "value": 100},
   "guard_observation": true
+ }, {
+  "type": "GamepadStickPulse",
+  "id": "gamepadstickpulseurgent",
+  "stick": "Left",
+  "x": {"kind": "Number", "value": -1},
+  "y": {"kind": "Number", "value": 0},
+  "duration": {"kind": "Number", "value": 120},
+  "mode": "Urgent"
  },
+
  {
   "type": "GamepadTrigger",
   "id": "gamepadtrigger",
@@ -1308,7 +1334,15 @@
   "amount": {"kind": "Number", "value": 0.5},
   "duration": {"kind": "Number", "value": 100},
   "guard_observation": true
+ }, {
+  "type": "GamepadTriggerPulse",
+  "id": "gamepadtriggerpulseurgent",
+  "left": false,
+  "amount": {"kind": "Number", "value": 1},
+  "duration": {"kind": "Number", "value": 100},
+  "mode": "Urgent"
  },
+
  {
   "type": "ResetGamepad",
   "id": "resetgamepad"

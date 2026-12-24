@@ -509,25 +509,26 @@ fn run_pulse(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::input::{
         gamepad::GamepadButton,
         types::{Axis, Direction, MacroButton, MacroKey},
     };
     use std::sync::{atomic::AtomicBool, mpsc};
-    static SERIAL: Mutex<()> = Mutex::new(());
-    struct Stall {
+    pub(crate) static SERIAL: Mutex<()> = Mutex::new(());
+    pub(crate) struct Stall {
         entered: mpsc::Sender<()>,
         release: mpsc::Receiver<()>,
         after_authorization: bool,
     }
 
-    struct Fake {
-        states: Arc<Mutex<Vec<GamepadState>>>,
-        fail: Arc<AtomicBool>,
-        fail_reset: Arc<AtomicBool>,
-        block_write: Option<Stall>,
+    #[derive(Default)]
+    pub(crate) struct Fake {
+        pub(crate) states: Arc<Mutex<Vec<GamepadState>>>,
+        pub(crate) fail: Arc<AtomicBool>,
+        pub(crate) fail_reset: Arc<AtomicBool>,
+        pub(crate) block_write: Option<Stall>,
     }
     impl InputBackend for Fake {
         fn ensure_gamepad_support(&mut self) -> Result<(), String> {

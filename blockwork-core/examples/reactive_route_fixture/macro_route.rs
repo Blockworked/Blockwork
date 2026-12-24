@@ -77,6 +77,7 @@ fn pulse(stick: GamepadStick, x: Value, y: Value) -> K {
         y,
         duration: Value::number(60.0),
         guard_observation: true,
+        mode: Default::default(),
     }
 }
 

@@ -1309,15 +1309,34 @@ var data = {
             {"value": "DPadRight", "label": "DPadRight"}
           ]
         },
+        {
+          "kind": "dropdown",
+          "key": "release",
+          "options": [{"value": "press", "label": {"$tr": "pressed"}}, {"value": "release", "label": {"$tr": "released"}}],
+          "encode": {"$codec": ["is", "release"]},
+          "decode": {"$codec": ["boolean", "release", "press"]},
+          "when": {"any": [{"field": "mode", "eq": "Together"}, {"field": "mode", "eq": "Urgent"}]}
+        },
         {"kind": "label", "text": {"$tr": "for up to"}},
         {"kind": "value", "field": "WaitDuration", "key": "duration"},
         {"kind": "label", "text": {"$tr": "ms"}},
         {
           "kind": "dropdown",
+          "key": "mode",
+          "options": [
+            {"value": "Alone", "label": {"$tr": "on its own"}},
+            {"value": "Together", "label": {"$tr": "with other input"}},
+            {"value": "Urgent", "label": {"$tr": "over other input"}}
+          ],
+          "decode": {"$codec": ["default", "Alone"]}
+        },
+        {
+          "kind": "dropdown",
           "key": "guard_observation",
           "options": [{"value": "off", "label": {"$tr": "any window"}}, {"value": "on", "label": {"$tr": "observed window focused"}}],
           "encode": {"$codec": ["is", "on"]},
-          "decode": {"$codec": ["boolean", "on", "off"]}
+          "decode": {"$codec": ["boolean", "on", "off"]},
+          "when": {"not": {"any": [{"field": "mode", "eq": "Together"}, {"field": "mode", "eq": "Urgent"}]}}
         }
       ]
     },
@@ -1340,14 +1359,24 @@ var data = {
       "icon": "gamepad-2",
       "head": [
         {"kind": "label", "text": {"$tr": "steer observed window"}},
-        {"kind": "label", "text": {"$tr": "left x"}},
-        {"kind": "value", "field": "GamepadX", "key": "left_x"},
-        {"kind": "label", "text": "y"},
-        {"kind": "value", "field": "GamepadY", "key": "left_y"},
-        {"kind": "label", "text": {"$tr": "right x"}},
-        {"kind": "value", "field": "GamepadRightX", "key": "right_x"},
-        {"kind": "label", "text": "y"},
-        {"kind": "value", "field": "GamepadRightY", "key": "right_y"}
+        {
+          "kind": "dropdown",
+          "key": "sticks",
+          "options": [
+            {"value": "Both", "label": {"$tr": "both sticks"}},
+            {"value": "Left", "label": {"$tr": "left stick"}},
+            {"value": "Right", "label": {"$tr": "right stick"}}
+          ],
+          "decode": {"$codec": ["default", "Both"]}
+        },
+        {"kind": "label", "text": {"$tr": "left x"}, "when": {"not": {"field": "sticks", "eq": "Right"}}},
+        {"kind": "value", "field": "GamepadX", "key": "left_x", "when": {"not": {"field": "sticks", "eq": "Right"}}},
+        {"kind": "label", "text": "y", "when": {"not": {"field": "sticks", "eq": "Right"}}},
+        {"kind": "value", "field": "GamepadY", "key": "left_y", "when": {"not": {"field": "sticks", "eq": "Right"}}},
+        {"kind": "label", "text": {"$tr": "right x"}, "when": {"not": {"field": "sticks", "eq": "Left"}}},
+        {"kind": "value", "field": "GamepadRightX", "key": "right_x", "when": {"not": {"field": "sticks", "eq": "Left"}}},
+        {"kind": "label", "text": "y", "when": {"not": {"field": "sticks", "eq": "Left"}}},
+        {"kind": "value", "field": "GamepadRightY", "key": "right_y", "when": {"not": {"field": "sticks", "eq": "Left"}}}
       ]
     },
     "GamepadStickPulse": {
@@ -1368,10 +1397,21 @@ var data = {
         {"kind": "label", "text": {"$tr": "ms"}},
         {
           "kind": "dropdown",
+          "key": "mode",
+          "options": [
+            {"value": "Alone", "label": {"$tr": "on its own"}},
+            {"value": "Together", "label": {"$tr": "with other input"}},
+            {"value": "Urgent", "label": {"$tr": "over other input"}}
+          ],
+          "decode": {"$codec": ["default", "Alone"]}
+        },
+        {
+          "kind": "dropdown",
           "key": "guard_observation",
           "options": [{"value": "off", "label": {"$tr": "any window"}}, {"value": "on", "label": {"$tr": "observed window focused"}}],
           "encode": {"$codec": ["is", "on"]},
-          "decode": {"$codec": ["boolean", "on", "off"]}
+          "decode": {"$codec": ["boolean", "on", "off"]},
+          "when": {"not": {"any": [{"field": "mode", "eq": "Together"}, {"field": "mode", "eq": "Urgent"}]}}
         }
       ]
     },
@@ -1406,10 +1446,21 @@ var data = {
         {"kind": "label", "text": {"$tr": "ms"}},
         {
           "kind": "dropdown",
+          "key": "mode",
+          "options": [
+            {"value": "Alone", "label": {"$tr": "on its own"}},
+            {"value": "Together", "label": {"$tr": "with other input"}},
+            {"value": "Urgent", "label": {"$tr": "over other input"}}
+          ],
+          "decode": {"$codec": ["default", "Alone"]}
+        },
+        {
+          "kind": "dropdown",
           "key": "guard_observation",
           "options": [{"value": "off", "label": {"$tr": "any window"}}, {"value": "on", "label": {"$tr": "observed window focused"}}],
           "encode": {"$codec": ["is", "on"]},
-          "decode": {"$codec": ["boolean", "on", "off"]}
+          "decode": {"$codec": ["boolean", "on", "off"]},
+          "when": {"not": {"any": [{"field": "mode", "eq": "Together"}, {"field": "mode", "eq": "Urgent"}]}}
         }
       ]
     },
@@ -4149,28 +4200,28 @@ var data = {
       "$tr": "Runs when the absolute value of a controller axis crosses a threshold from 0.05 to 1, after the configured deadzone. Hysteresis prevents small fluctuations from firing repeatedly."
     },
     "GamepadButton": {
-      "$tr": "Presses, releases or clicks a logical virtual controller button. A click holds it for 50 ms. Requires Virtual controller output in Settings and Linux uinput. One strand owns the controller until it ends; stopping, pausing or an injection failure releases every control. Native output on Windows/macOS and synchronous embedding hosts is unsupported."
+      "$tr": "Presses, releases or clicks a logical virtual controller button. A click holds it for 50 ms. Requires Virtual controller output in Settings and Linux uinput. One strand owns the controller until it ends; stopping, pausing or an injection failure releases every control. Native output on Windows/macOS and synchronous embedding hosts is unsupported. Inside Run within it needs a fresh Observe window, stays set while you steer, and is let go when Run within ends. A click there doesn't make the macro wait."
     },
     "GamepadButtonPulse": {
-      "$tr": "Presses a virtual controller button for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. While steering, a guarded pulse takes over the controller. Observe the window again after the pulse before resuming steering. The pulse stops if focus is lost or cannot be verified."
+      "$tr": "Presses a virtual controller button for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. On its own, the pulse takes the whole controller: it lets go of everything held inside Run within, and you observe the window again before going on. With other input, it runs beside holds, steering and other pulses and the macro doesn't wait for it. Over other input also wins against those pulses, for a dodge that can't wait. Both need Run within, and give the control back when the time is up. Pulsing the same control again starts its time over. The pulse stops if focus is lost or cannot be verified. Released lets go of a held button for that time."
     },
     "GamepadStick": {
-      "$tr": "Sets both axes of a virtual controller stick from -1 to 1. Positive Y points upward. Requires Linux uinput and Virtual controller output in Settings."
+      "$tr": "Sets both axes of a virtual controller stick from -1 to 1. Positive Y points upward. Requires Linux uinput and Virtual controller output in Settings. Inside Run within it needs a fresh Observe window, stays set while you steer, and is let go when Run within ends."
     },
     "GamepadSteer": {
-      "$tr": "Updates both virtual controller sticks inside Run within. Use a fresh Observe window before each update. Steering ends when the scope exits, the window changes or loses focus, or the observation expires."
+      "$tr": "Moves one or both virtual controller sticks inside Run within, and leaves every other control as it is. Use a fresh Observe window before each update. A steered stick centers if you stop steering it for 250 ms. Steering ends when the scope exits, the window changes or loses focus, or the observation expires."
     },
     "GamepadStickPulse": {
-      "$tr": "Moves a virtual controller stick for 1 to 1,000 ms and waits for the backend to acknowledge neutral. Observed window focused requires a fresh Observe window result for each pulse. While steering, a guarded pulse takes over the controller. Observe the window again after the pulse before resuming steering. The pulse stops if focus is lost or cannot be verified."
+      "$tr": "Moves a virtual controller stick for 1 to 1,000 ms and waits for the backend to acknowledge neutral. Observed window focused requires a fresh Observe window result for each pulse. On its own, the pulse takes the whole controller: it lets go of everything held inside Run within, and you observe the window again before going on. With other input, it runs beside holds, steering and other pulses and the macro doesn't wait for it. Over other input also wins against those pulses, for a dodge that can't wait. Both need Run within, and give the control back when the time is up. Pulsing the same control again starts its time over. The pulse stops if focus is lost or cannot be verified."
     },
     "GamepadTrigger": {
-      "$tr": "Sets a virtual controller trigger from 0 (released) to 1 (fully pressed). Requires Linux uinput and Virtual controller output in Settings."
+      "$tr": "Sets a virtual controller trigger from 0 (released) to 1 (fully pressed). Requires Linux uinput and Virtual controller output in Settings. Inside Run within it needs a fresh Observe window, stays set while you steer, and is let go when Run within ends."
     },
     "GamepadTriggerPulse": {
-      "$tr": "Holds a virtual controller trigger at an amount from 0 to 1 for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. While steering, a guarded pulse takes over the controller. Observe the window again after the pulse before resuming steering. The pulse stops if focus is lost or cannot be verified."
+      "$tr": "Holds a virtual controller trigger at an amount from 0 to 1 for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. On its own, the pulse takes the whole controller: it lets go of everything held inside Run within, and you observe the window again before going on. With other input, it runs beside holds, steering and other pulses and the macro doesn't wait for it. Over other input also wins against those pulses, for a dodge that can't wait. Both need Run within, and give the control back when the time is up. Pulsing the same control again starts its time over. The pulse stops if focus is lost or cannot be verified."
     },
     "ResetGamepad": {
-      "$tr": "Releases all buttons, centers both sticks and releases both triggers for this strand's virtual controller. It does not reset a controller owned by another strand."
+      "$tr": "Releases all buttons, centers both sticks and releases both triggers for this strand's virtual controller. It does not reset a controller owned by another strand. Inside Run within it also ends pulses that are still running."
     },
     "GamepadConnected": {
       "$tr": "Whether the selected physical controller is connected. Enable Controller input in Settings. An empty profile selects the only connected controller; identical profiles are refused as ambiguous."
@@ -4623,6 +4674,7 @@ function translationSources() {
     qsTranslate("BlockCatalog", "battery percentage");
     qsTranslate("BlockCatalog", "best first");
     qsTranslate("BlockCatalog", "body");
+    qsTranslate("BlockCatalog", "both sticks");
     qsTranslate("BlockCatalog", "bottom left");
     qsTranslate("BlockCatalog", "bottom right");
     qsTranslate("BlockCatalog", "brought to front");
@@ -4769,6 +4821,7 @@ function translationSources() {
     qsTranslate("BlockCatalog", "largest first");
     qsTranslate("BlockCatalog", "left");
     qsTranslate("BlockCatalog", "left button");
+    qsTranslate("BlockCatalog", "left stick");
     qsTranslate("BlockCatalog", "left x");
     qsTranslate("BlockCatalog", "letters");
     qsTranslate("BlockCatalog", "lock the screen");
@@ -4819,6 +4872,7 @@ function translationSources() {
     qsTranslate("BlockCatalog", "of file");
     qsTranslate("BlockCatalog", "on");
     qsTranslate("BlockCatalog", "on error");
+    qsTranslate("BlockCatalog", "on its own");
     qsTranslate("BlockCatalog", "online?");
     qsTranslate("BlockCatalog", "only when");
     qsTranslate("BlockCatalog", "opacity %");
@@ -4832,6 +4886,7 @@ function translationSources() {
     qsTranslate("BlockCatalog", "other strands in macro");
     qsTranslate("BlockCatalog", "output of command");
     qsTranslate("BlockCatalog", "over");
+    qsTranslate("BlockCatalog", "over other input");
     qsTranslate("BlockCatalog", "page address");
     qsTranslate("BlockCatalog", "page title");
     qsTranslate("BlockCatalog", "panel");
@@ -4871,6 +4926,7 @@ function translationSources() {
     qsTranslate("BlockCatalog", "restore saved clipboard");
     qsTranslate("BlockCatalog", "right");
     qsTranslate("BlockCatalog", "right button");
+    qsTranslate("BlockCatalog", "right stick");
     qsTranslate("BlockCatalog", "right x");
     qsTranslate("BlockCatalog", "rises above");
     qsTranslate("BlockCatalog", "rotate");
@@ -5010,6 +5066,7 @@ function translationSources() {
     qsTranslate("BlockCatalog", "with keyboard and mouse blocked");
     qsTranslate("BlockCatalog", "with keys");
     qsTranslate("BlockCatalog", "with lock");
+    qsTranslate("BlockCatalog", "with other input");
     qsTranslate("BlockCatalog", "within");
     qsTranslate("BlockCatalog", "within %");
     qsTranslate("BlockCatalog", "word position");
@@ -5073,7 +5130,7 @@ function translationSources() {
     qsTranslate("BlockHelp", "Greater than");
     qsTranslate("BlockHelp", "HTTP get");
     qsTranslate("BlockHelp", "HTTP request");
-    qsTranslate("BlockHelp", "Holds a virtual controller trigger at an amount from 0 to 1 for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. While steering, a guarded pulse takes over the controller. Observe the window again after the pulse before resuming steering. The pulse stops if focus is lost or cannot be verified.");
+    qsTranslate("BlockHelp", "Holds a virtual controller trigger at an amount from 0 to 1 for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. On its own, the pulse takes the whole controller: it lets go of everything held inside Run within, and you observe the window again before going on. With other input, it runs beside holds, steering and other pulses and the macro doesn't wait for it. Over other input also wins against those pulses, for a dodge that can't wait. Both need Run within, and give the control back when the time is up. Pulsing the same control again starts its time over. The pulse stops if focus is lost or cannot be verified.");
     qsTranslate("BlockHelp", "How many elements the selector matches on the page. Handy for checking a selector picks only one.");
     qsTranslate("BlockHelp", "How many items in the list equal this one.");
     qsTranslate("BlockHelp", "How many items the list has.");
@@ -5103,8 +5160,9 @@ function translationSources() {
     qsTranslate("BlockHelp", "Looks for the picture on screen and puts the screen position of its middle in the two variables, or -1 if it isn't there. Click the picture area to capture one. It uses the best match. When the picture is on screen more than once, add 'which match' with the + to choose a match number (counting left to right, top to bottom; -1 is the last), the one nearest the mouse, or the one nearest a point, like the x and y of another find block. Add 'search region' to only search part of the screen, and 'count matches' to get how many there are. Tolerance is how different the pixels may be, in percent. On Windows, games in exclusive fullscreen capture as black: switch them to borderless windowed.");
     qsTranslate("BlockHelp", "Makes a folder, and any missing folders above it.");
     qsTranslate("BlockHelp", "Modulo");
-    qsTranslate("BlockHelp", "Moves a virtual controller stick for 1 to 1,000 ms and waits for the backend to acknowledge neutral. Observed window focused requires a fresh Observe window result for each pulse. While steering, a guarded pulse takes over the controller. Observe the window again after the pulse before resuming steering. The pulse stops if focus is lost or cannot be verified.");
+    qsTranslate("BlockHelp", "Moves a virtual controller stick for 1 to 1,000 ms and waits for the backend to acknowledge neutral. Observed window focused requires a fresh Observe window result for each pulse. On its own, the pulse takes the whole controller: it lets go of everything held inside Run within, and you observe the window again before going on. With other input, it runs beside holds, steering and other pulses and the macro doesn't wait for it. Over other input also wins against those pulses, for a dodge that can't wait. Both need Run within, and give the control back when the time is up. Pulsing the same control again starts its time over. The pulse stops if focus is lost or cannot be verified.");
     qsTranslate("BlockHelp", "Moves a window to a screen position, or resizes it, in pixels. Picks the first window whose title (window) or app name (app) contains the text; leave it empty for the active window. On Hyprland and Sway the window becomes floating; COSMIC doesn't let apps move windows, and GNOME needs the extension from Settings > Access. On Windows it can only move programs running as administrator when Blockwork runs as administrator too.");
+    qsTranslate("BlockHelp", "Moves one or both virtual controller sticks inside Run within, and leaves every other control as it is. Use a fresh Observe window before each update. A steered stick centers if you stop steering it for 250 ms. Steering ends when the scope exits, the window changes or loses focus, or the observation expires.");
     qsTranslate("BlockHelp", "Moves the mouse pointer. Absolute goes to that screen position; relative moves it by that many pixels from where it is.");
     qsTranslate("BlockHelp", "Multiplies two numbers.");
     qsTranslate("BlockHelp", "Multiply");
@@ -5129,9 +5187,9 @@ function translationSources() {
     qsTranslate("BlockHelp", "Pauses until the key or combo is pressed (or released). Already held counts as pressed. Add 'or error after' with the + to end the strand with an error after a time limit.");
     qsTranslate("BlockHelp", "Pauses until the picture appears on screen (or goes away). Use the + to add a search region or 'within %' tolerance (10% by default). Add 'for up to' to continue after a time limit, or 'or error after' to end the strand with an error (catchable with try). Without a limit, or with 0, it waits forever. If both limits are added, the earlier one wins; errors win a tie.");
     qsTranslate("BlockHelp", "Plays a sound file and moves on while it plays, or with 'and wait until done' from the +, once it ends. On Windows use a .wav file.");
-    qsTranslate("BlockHelp", "Presses a virtual controller button for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. While steering, a guarded pulse takes over the controller. Observe the window again after the pulse before resuming steering. The pulse stops if focus is lost or cannot be verified.");
+    qsTranslate("BlockHelp", "Presses a virtual controller button for up to 1,000 ms, then waits for the backend to acknowledge its release. The minimum duration is 1 ms. Observed window focused requires a fresh Observe Window result for each pulse. On its own, the pulse takes the whole controller: it lets go of everything held inside Run within, and you observe the window again before going on. With other input, it runs beside holds, steering and other pulses and the macro doesn't wait for it. Over other input also wins against those pulses, for a dodge that can't wait. Both need Run within, and give the control back when the time is up. Pulsing the same control again starts its time over. The pulse stops if focus is lost or cannot be verified. Released lets go of a held button for that time.");
     qsTranslate("BlockHelp", "Presses, releases or clicks (press then release) a key or key combo like Control+C. Use press and release separately to hold a key down while other blocks run.");
-    qsTranslate("BlockHelp", "Presses, releases or clicks a logical virtual controller button. A click holds it for 50 ms. Requires Virtual controller output in Settings and Linux uinput. One strand owns the controller until it ends; stopping, pausing or an injection failure releases every control. Native output on Windows/macOS and synchronous embedding hosts is unsupported.");
+    qsTranslate("BlockHelp", "Presses, releases or clicks a logical virtual controller button. A click holds it for 50 ms. Requires Virtual controller output in Settings and Linux uinput. One strand owns the controller until it ends; stopping, pausing or an injection failure releases every control. Native output on Windows/macOS and synchronous embedding hosts is unsupported. Inside Run within it needs a fresh Observe window, stays set while you steer, and is let go when Run within ends. A click there doesn't make the macro wait.");
     qsTranslate("BlockHelp", "Presses, releases or clicks a mouse button where the pointer is now. Pair it with a move mouse block to click somewhere specific.");
     qsTranslate("BlockHelp", "Puts back what 'save clipboard' kept in this macro.");
     qsTranslate("BlockHelp", "Puts text into a field on the page, replacing what was there, the way typing would. It uses the first match; add 'which match' with the + to pick another. Works on text boxes, rich text editors and lists (pick an option by its text). A selector says which element: CSS like button.save, text=Save for what it reads (or its label), focused for the field with the cursor; join parts with >> to search inside the one before, and add >> near=button for the closest button, or >> nth=2 for the second match. The extension's picker makes one for you.");
@@ -5141,7 +5199,7 @@ function translationSources() {
     qsTranslate("BlockHelp", "Reads the matching native element's numeric value, such as a slider or spin box.");
     qsTranslate("BlockHelp", "Reads the matching native element's text through accessibility, up to 65536 characters. Password elements are excluded.");
     qsTranslate("BlockHelp", "Reads the text in a screen region (OCR). Uses Windows or macOS text recognition, or Tesseract on Linux. Windows reads the languages added in its Language settings.");
-    qsTranslate("BlockHelp", "Releases all buttons, centers both sticks and releases both triggers for this strand's virtual controller. It does not reset a controller owned by another strand.");
+    qsTranslate("BlockHelp", "Releases all buttons, centers both sticks and releases both triggers for this strand's virtual controller. It does not reset a controller owned by another strand. Inside Run within it also ends pulses that are still running.");
     qsTranslate("BlockHelp", "Removes a key and its value from the dict. Does nothing if the key isn't there.");
     qsTranslate("BlockHelp", "Removes every item from the list.");
     qsTranslate("BlockHelp", "Removes every key from the dict.");
@@ -5205,9 +5263,9 @@ function translationSources() {
     qsTranslate("BlockHelp", "Sets a global variable. Globals are shared by every macro and kept after Blockwork restarts.");
     qsTranslate("BlockHelp", "Sets a key in the dict to a number or text, adding the key if it isn't there yet.");
     qsTranslate("BlockHelp", "Sets a variable to a value, replacing what it held. Variables belong to this run of the macro and start at 0.");
-    qsTranslate("BlockHelp", "Sets a virtual controller trigger from 0 (released) to 1 (fully pressed). Requires Linux uinput and Virtual controller output in Settings.");
+    qsTranslate("BlockHelp", "Sets a virtual controller trigger from 0 (released) to 1 (fully pressed). Requires Linux uinput and Virtual controller output in Settings. Inside Run within it needs a fresh Observe window, stays set while you steer, and is let go when Run within ends.");
     qsTranslate("BlockHelp", "Sets a wall-clock time limit for this body. Use waits, control flow, variables, Observe Window, controller pulses, and Steer observed window. A timeout exits the body and can be handled outside it.");
-    qsTranslate("BlockHelp", "Sets both axes of a virtual controller stick from -1 to 1. Positive Y points upward. Requires Linux uinput and Virtual controller output in Settings.");
+    qsTranslate("BlockHelp", "Sets both axes of a virtual controller stick from -1 to 1. Positive Y points upward. Requires Linux uinput and Virtual controller output in Settings. Inside Run within it needs a fresh Observe window, stays set while you steer, and is let go when Run within ends.");
     qsTranslate("BlockHelp", "Sets the speaker volume, from 0 to 100.");
     qsTranslate("BlockHelp", "Shows a desktop notification.");
     qsTranslate("BlockHelp", "Shows a dialog asking for text and puts the answer in the variable. Cancel stops the run, unless it's inside a try block, where it's an error you can catch.");
@@ -5276,7 +5334,6 @@ function translationSources() {
     qsTranslate("BlockHelp", "Turns the mouse wheel by this many notches. Positive scrolls up (or right), negative down (or left).");
     qsTranslate("BlockHelp", "Type text");
     qsTranslate("BlockHelp", "Types the text as keystrokes into whatever app has focus. Without the typing speed option, typing goes at full speed, with keystrokes spaced about 0.5 ms apart so apps don't drop any. Add the option to wait per character, or give the whole text a total time divided evenly across it. For long text, a paste block is faster and more reliable.");
-    qsTranslate("BlockHelp", "Updates both virtual controller sticks inside Run within. Use a fresh Observe window before each update. Steering ends when the scope exits, the window changes or loses focus, or the observation expires.");
     qsTranslate("BlockHelp", "Variable");
     qsTranslate("BlockHelp", "Waits for the current form with this ID to close. If it's already closed, continues immediately.");
     qsTranslate("BlockHelp", "Waits while you type and puts what you typed in a variable, ending at the key you name (like Return, or several split by commas, like Return,Escape). The end key isn't kept. Backspace takes back a letter. With the + it can also end after a number of characters or a time.");

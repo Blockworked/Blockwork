@@ -1,7 +1,9 @@
 //! The input blocks: typing, keys, mouse buttons, moves and scrolls.
 
+use super::controller::{NO_OBSERVATION, Observed, Session};
+use super::pad::{Control, Pad};
 use super::*;
-use crate::input::gamepad::{GamepadState, GamepadStick};
+use crate::input::gamepad::{GamepadPulseMode, GamepadState, GamepadSteerSticks, GamepadStick};
 
 /// In a combo, plain Shift means the left one.
 fn normalize_modifier_key(key: MacroKey) -> MacroKey {
@@ -269,13 +271,7 @@ pub(super) fn run_token(
 
 /// Native contact sequences are preflighted in full before the first event.
 pub(super) fn run_extended(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), String> {
-    if matches!(
-        ins.kind,
-        InstructionKind::GamepadButton { .. }
-            | InstructionKind::GamepadStick { .. }
-            | InstructionKind::GamepadTrigger { .. }
-            | InstructionKind::ResetGamepad
-    ) {
+    if is_gamepad_hold(&ins.kind) {
         return run_gamepad(ins, ctx, depth);
     }
     if host_clock::enabled() {
@@ -375,6 +371,17 @@ pub(super) fn run_extended(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> 
     )
 }
 
+/// The blocks that keep a control as they set it.
+pub(super) fn is_gamepad_hold(kind: &InstructionKind) -> bool {
+    matches!(
+        kind,
+        InstructionKind::GamepadButton { .. }
+            | InstructionKind::GamepadStick { .. }
+            | InstructionKind::GamepadTrigger { .. }
+            | InstructionKind::ResetGamepad
+    )
+}
+
 pub(super) fn is_gamepad_pulse(kind: &InstructionKind) -> bool {
     matches!(
         kind,
@@ -384,61 +391,107 @@ pub(super) fn is_gamepad_pulse(kind: &InstructionKind) -> bool {
     )
 }
 
-pub(super) fn run_gamepad_pulse(
+/// Runs a controller block whose failure ends the strand: steering, pulses,
+/// and holds inside Run within. `None` for any other block.
+pub(super) fn run_strict_gamepad(
     kind: &InstructionKind,
     ctx: &mut ExecCtx,
     depth: u32,
-) -> Result<(), String> {
+) -> Option<Result<(), String>> {
+    type Run = fn(&InstructionKind, &mut ExecCtx, u32) -> Result<(), String>;
+    let (name, run): (_, Run) = if matches!(kind, InstructionKind::GamepadSteer { .. }) {
+        ("steering", run_gamepad_steer)
+    } else if is_gamepad_pulse(kind) {
+        ("pulse", run_gamepad_pulse)
+    } else if ctx.deadline.limit().is_some() && is_gamepad_hold(kind) {
+        ("hold", run_session_hold)
+    } else {
+        return None;
+    };
+    let result = match &ctx.input_unavailable {
+        Some(reason) => Err(reason.clone()),
+        None => run(kind, ctx, depth),
+    };
+    Some(result.map_err(|error| format!("Controller {name}: {error}")))
+}
+
+fn run_gamepad_pulse(kind: &InstructionKind, ctx: &mut ExecCtx, depth: u32) -> Result<(), String> {
     require_controller_clock()?;
     if ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active()) {
         return Err(
             "A controller pulse needs its own lease; end held controller input first".into(),
         );
     }
-    let mut state = GamepadState::default();
-    let (duration, guard_observation) = match kind {
+    let (control, duration, guard_observation, mode) = match kind {
         InstructionKind::GamepadButtonPulse {
             button,
             duration,
             guard_observation,
-        } => {
-            state.buttons.insert(*button);
-            (duration, *guard_observation)
-        }
+            mode,
+            release,
+        } => (
+            Control::Button(*button, !release),
+            duration,
+            *guard_observation,
+            *mode,
+        ),
         InstructionKind::GamepadStickPulse {
             stick,
             x,
             y,
             duration,
             guard_observation,
+            mode,
         } => {
             let (x, y) = stick_position(ctx, depth, x, y)?;
-            set_stick(&mut state, *stick, x, y);
-            (duration, *guard_observation)
+            (
+                Control::Stick(*stick, x, y),
+                duration,
+                *guard_observation,
+                *mode,
+            )
         }
         InstructionKind::GamepadTriggerPulse {
             left,
             amount,
             duration,
             guard_observation,
+            mode,
         } => {
-            set_trigger(&mut state, *left, trigger_amount(ctx, depth, amount)?);
-            (duration, *guard_observation)
+            let amount = trigger_amount(ctx, depth, amount)?;
+            (
+                Control::Trigger {
+                    left: *left,
+                    amount,
+                },
+                duration,
+                *guard_observation,
+                *mode,
+            )
         }
         _ => unreachable!("only controller pulse blocks use bounded controller output"),
     };
     let duration =
         Duration::from_secs_f64(controller_number(ctx, depth, duration, 1.0, 1000.0)? / 1000.0);
-    if let Some(session) = &ctx.controller {
+    if mode != GamepadPulseMode::Alone {
+        return change_pad(ctx, |pad| {
+            pad.pulse(control, mode == GamepadPulseMode::Urgent, duration)
+        });
+    }
+    if matches!(control, Control::Button(_, false)) {
+        return Err(
+            "A pulse on its own holds nothing to let go of: set it to run with other input".into(),
+        );
+    }
+    let mut state = GamepadState::default();
+    control.apply(&mut state);
+    if ctx.controller.is_some() {
         if !guard_observation {
             return Err("Enable Observed window focused to pulse during steering".into());
         }
-        let (_, observer) = ctx
-            .observation
-            .as_mut()
-            .ok_or("Observe the cue before pulsing during steering")?;
-        let (evidence, _) = observer.take_window_evidence()?;
-        return session.respond(state, evidence, duration);
+        let (fresh, _) = take_observation(ctx).unzip();
+        let session = ctx.controller.as_mut().unwrap();
+        return session.respond(state, fresh, duration);
     }
     let (focus, observed_until) = if guard_observation {
         let (_, worker) = ctx
@@ -479,50 +532,95 @@ pub(super) fn run_gamepad_pulse(
     )
 }
 
-pub(super) fn run_gamepad_steer(
-    kind: &InstructionKind,
-    ctx: &mut ExecCtx,
-    depth: u32,
-) -> Result<(), String> {
+fn run_gamepad_steer(kind: &InstructionKind, ctx: &mut ExecCtx, depth: u32) -> Result<(), String> {
     require_controller_clock()?;
-    let deadline = ctx
-        .deadline
-        .limit()
-        .ok_or("Use steering inside Run within")?;
     let InstructionKind::GamepadSteer {
         left_x,
         left_y,
         right_x,
         right_y,
+        sticks,
     } = kind
     else {
         unreachable!()
     };
-    let (left_x, left_y) = stick_position(ctx, depth, left_x, left_y)?;
-    let (right_x, right_y) = stick_position(ctx, depth, right_x, right_y)?;
-    let (_, observer) = ctx
-        .observation
-        .as_mut()
-        .ok_or("Observe the window before steering the controller")?;
-    let (evidence, focus) = observer.take_window_evidence()?;
-    let state = GamepadState {
-        left_x,
-        left_y,
-        right_x,
-        right_y,
-        ..GamepadState::default()
-    };
-    if let Some(session) = &ctx.controller {
-        return session.update(state, evidence);
+    let mut steered = Vec::with_capacity(2);
+    if *sticks != GamepadSteerSticks::Right {
+        steered.push((
+            GamepadStick::Left,
+            stick_position(ctx, depth, left_x, left_y)?,
+        ));
     }
+    if *sticks != GamepadSteerSticks::Left {
+        steered.push((
+            GamepadStick::Right,
+            stick_position(ctx, depth, right_x, right_y)?,
+        ));
+    }
+    let steer = |pad: &mut Pad, until| {
+        for (stick, position) in steered {
+            pad.steer(stick, position, until);
+        }
+    };
+    let fresh = take_observation(ctx);
+    if let Some(session) = &mut ctx.controller {
+        return session.steer(fresh.map(|(observed, _)| observed), steer);
+    }
+    let (observed, focus) = fresh.ok_or(NO_OBSERVATION)?;
+    let mut pad = Pad::default();
+    steer(&mut pad, observed.valid_until);
+    start_session(ctx, pad, observed, focus)?;
+    if let Some(session) = &mut ctx.controller {
+        session.forget_observation();
+    }
+    Ok(())
+}
+
+/// The last Observe window's picture, if no block has taken it yet.
+fn take_observation(
+    ctx: &mut ExecCtx,
+) -> Option<(
+    Arc<Observed>,
+    impl Fn() -> Result<(), String> + Send + 'static,
+)> {
+    let (_, observer) = ctx.observation.as_mut()?;
+    let (evidence, focus) = observer.take_window_evidence().ok()?;
+    Some((Arc::new(Observed::new(evidence)), focus))
+}
+
+/// Applies a hold or pulse to the Run within's controller session, starting
+/// one if there is something to send.
+fn change_pad(ctx: &mut ExecCtx, change: impl FnOnce(&mut Pad)) -> Result<(), String> {
+    let fresh = take_observation(ctx);
+    if let Some(session) = &mut ctx.controller {
+        return session.change(fresh.map(|(observed, _)| observed), change);
+    }
+    let mut pad = Pad::default();
+    change(&mut pad);
+    if pad == Pad::default() {
+        return Ok(());
+    }
+    let (observed, focus) = fresh.ok_or(NO_OBSERVATION)?;
+    start_session(ctx, pad, observed, focus)
+}
+
+fn start_session(
+    ctx: &mut ExecCtx,
+    pad: Pad,
+    observed: Arc<Observed>,
+    focus: impl Fn() -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    let deadline = ctx.deadline.limit().ok_or(
+        "The controller can only combine input for a set time: put this inside Run within",
+    )?;
     let stop = ctx.stop_flag.clone();
     let macro_id = ctx.source.macro_id.clone();
-    ctx.controller = Some(super::controller::Session::start(
+    ctx.controller = Some(Session::start(
         Arc::clone(&ctx.emulator),
         Arc::clone(&ctx.source),
         deadline,
-        state,
-        evidence,
+        pad,
+        observed,
         focus,
         move || {
             if stop.as_ref().is_some_and(stop_requested) {
@@ -581,52 +679,62 @@ fn trigger_amount(ctx: &mut ExecCtx, depth: u32, amount: &Value) -> Result<u16, 
     Ok((controller_number(ctx, depth, amount, 0.0, 1.0)? * 1023.0).round() as u16)
 }
 
-fn set_trigger(state: &mut GamepadState, left: bool, value: u16) {
-    if left {
-        state.left_trigger = value;
-    } else {
-        state.right_trigger = value;
-    }
+/// How long a controller click stays down.
+const CLICK: Duration = Duration::from_millis(50);
+
+/// The control a hold block sets; `None` for a reset, which lets go of all.
+fn held_control(
+    kind: &InstructionKind,
+    ctx: &mut ExecCtx,
+    depth: u32,
+) -> Result<Option<Control>, String> {
+    Ok(match kind {
+        InstructionKind::GamepadButton { button, direction } => Some(Control::Button(
+            *button,
+            !matches!(direction, Direction::Release),
+        )),
+        InstructionKind::GamepadStick { stick, x, y } => {
+            let (x, y) = stick_position(ctx, depth, x, y)?;
+            Some(Control::Stick(*stick, x, y))
+        }
+        InstructionKind::GamepadTrigger { left, amount } => Some(Control::Trigger {
+            left: *left,
+            amount: trigger_amount(ctx, depth, amount)?,
+        }),
+        _ => None,
+    })
+}
+
+/// A hold block inside Run within: it joins the controller session there.
+fn run_session_hold(kind: &InstructionKind, ctx: &mut ExecCtx, depth: u32) -> Result<(), String> {
+    require_controller_clock()?;
+    let control = held_control(kind, ctx, depth)?;
+    let click = matches!(
+        kind,
+        InstructionKind::GamepadButton {
+            direction: Direction::Click,
+            ..
+        }
+    );
+    change_pad(ctx, |pad| match control {
+        Some(control) if click => pad.pulse(control, false, CLICK),
+        Some(control) => pad.hold(control),
+        None => pad.clear(),
+    })
 }
 
 fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), String> {
     require_controller_clock()?;
-    enum Update {
-        Button(crate::input::gamepad::GamepadButton, Direction),
-        Stick(GamepadStick, i16, i16),
-        Trigger(bool, u16),
-        Reset,
-    }
-    let update = match &ins.kind {
-        InstructionKind::GamepadButton { button, direction } => {
-            Update::Button(*button, direction.clone())
-        }
-        InstructionKind::GamepadStick { stick, x, y } => {
-            let (x, y) = stick_position(ctx, depth, x, y)?;
-            Update::Stick(*stick, x, y)
-        }
-        InstructionKind::GamepadTrigger { left, amount } => {
-            Update::Trigger(*left, trigger_amount(ctx, depth, amount)?)
-        }
-        InstructionKind::ResetGamepad => Update::Reset,
-        _ => return Ok(()),
-    };
+    let control = held_control(&ins.kind, ctx, depth)?;
     let mut state = ctx
         .gamepad
         .as_ref()
         .filter(|lease| lease.is_active())
         .map(|lease| lease.state().clone())
         .unwrap_or_default();
-    match update {
-        Update::Button(button, Direction::Release) => {
-            state.buttons.remove(&button);
-        }
-        Update::Button(button, _) => {
-            state.buttons.insert(button);
-        }
-        Update::Stick(stick, x, y) => set_stick(&mut state, stick, x, y),
-        Update::Trigger(left, value) => set_trigger(&mut state, left, value),
-        Update::Reset => state = Default::default(),
+    match control {
+        Some(control) => control.apply(&mut state),
+        None => state = Default::default(),
     }
     if ctx.gamepad.as_ref().is_some_and(|lease| !lease.is_active()) {
         ctx.gamepad = None;
@@ -652,7 +760,7 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         direction: Direction::Click,
     } = &ins.kind
     {
-        let until = Instant::now() + Duration::from_millis(50);
+        let until = Instant::now() + CLICK;
         while Instant::now() < until {
             if !lease.is_active() {
                 return Err("Controller click was cancelled".into());
@@ -663,17 +771,4 @@ fn run_gamepad(ins: &Instruction, ctx: &mut ExecCtx, depth: u32) -> Result<(), S
         lease.set(state)?;
     }
     Ok(())
-}
-
-fn set_stick(state: &mut GamepadState, stick: GamepadStick, x: i16, y: i16) {
-    match stick {
-        GamepadStick::Left => {
-            state.left_x = x;
-            state.left_y = y;
-        }
-        GamepadStick::Right => {
-            state.right_x = x;
-            state.right_y = y;
-        }
-    }
 }

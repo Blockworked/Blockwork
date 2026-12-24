@@ -45,6 +45,7 @@ fn document(detector: &str, steering: bool) -> Macro {
                         left_y: Value::number(0.5),
                         right_x: Value::number(right),
                         right_y: Value::number(0.0),
+                        sticks: Default::default(),
                     },
                     K::Wait(Value::number(50.0)),
                 ]
@@ -57,6 +58,8 @@ fn document(detector: &str, steering: bool) -> Macro {
                 button: GamepadButton::South,
                 duration: duration.clone(),
                 guard_observation: true,
+                mode: Default::default(),
+                release: false,
             },
             observe(),
             K::GamepadTriggerPulse {
@@ -64,6 +67,7 @@ fn document(detector: &str, steering: bool) -> Macro {
                 amount: Value::number(0.5),
                 duration: duration.clone(),
                 guard_observation: true,
+                mode: Default::default(),
             },
             observe(),
             K::GamepadStickPulse {
@@ -72,6 +76,7 @@ fn document(detector: &str, steering: bool) -> Macro {
                 y: Value::number(-0.25),
                 duration,
                 guard_observation: true,
+                mode: Default::default(),
             },
         ]
     };

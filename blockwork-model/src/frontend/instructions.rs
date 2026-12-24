@@ -7,10 +7,13 @@
 //! `tests/wire_blocks.rs` holds every block's round trip.
 
 use super::*;
-use crate::input::gamepad::{GamepadAxis, GamepadButton, GamepadStick};
+use crate::input::gamepad::{
+    GamepadAxis, GamepadButton, GamepadPulseMode, GamepadSteerSticks, GamepadStick,
+};
 use crate::input::index_to_mouse_button;
 use crate::input::touch::TouchGestureKind;
 use crate::input::ui::{UiAction, UiProperty};
+use crate::macros::is_default;
 use crate::macros::{Body, StopScope, empty_text};
 
 /// One field's wire form: the same value for most types, the DTO list for a
@@ -158,12 +161,12 @@ wire_blocks! {
     }
     named {
         GamepadButton {button:GamepadButton,direction:Direction},
-        GamepadButtonPulse {button:GamepadButton,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
+        GamepadButtonPulse {button:GamepadButton,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool,#[serde(default, skip_serializing_if = "is_default")] mode:GamepadPulseMode,#[serde(default, skip_serializing_if = "std::ops::Not::not")] release:bool},
         GamepadStick {stick:GamepadStick,x:Value,y:Value},
-        GamepadSteer {left_x:Value,left_y:Value,right_x:Value,right_y:Value},
-        GamepadStickPulse {stick:GamepadStick,x:Value,y:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
+        GamepadSteer {left_x:Value,left_y:Value,right_x:Value,right_y:Value,#[serde(default, skip_serializing_if = "is_default")] sticks:GamepadSteerSticks},
+        GamepadStickPulse {stick:GamepadStick,x:Value,y:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool,#[serde(default, skip_serializing_if = "is_default")] mode:GamepadPulseMode},
         GamepadTrigger {left:bool,amount:Value},
-        GamepadTriggerPulse {left:bool,amount:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool},
+        GamepadTriggerPulse {left:bool,amount:Value,duration:Value,#[serde(default, skip_serializing_if = "std::ops::Not::not")] guard_observation:bool,#[serde(default, skip_serializing_if = "is_default")] mode:GamepadPulseMode},
         WhenNativeUiChanged {selector:Value,property:UiProperty},
         WhenGamepadButton {controller:Value,button:GamepadButton,pressed:bool},
         WhenGamepadConnection {controller:Value,connected:bool},
