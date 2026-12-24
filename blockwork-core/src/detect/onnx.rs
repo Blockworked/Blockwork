@@ -14,7 +14,7 @@ const DEFAULT_SIZE: usize = 640;
 /// Boxes below this never leave the model; blocks filter further.
 const FLOOR_SCORE: f32 = 0.05;
 
-type Plan = dyn Runnable;
+pub(super) type Plan = dyn Runnable;
 
 pub struct OnnxDetector {
     plan: Arc<Plan>,
@@ -55,6 +55,7 @@ impl OnnxDetector {
         if let Some(cache) = cache.as_mut() {
             cache.remove(path);
         }
+        super::answer_model::AnswerModel::forget(path);
     }
 
     /// Class names from the model's metadata, in class order.
@@ -65,6 +66,12 @@ impl OnnxDetector {
 
 fn build(path: &Path) -> TractResult<(Arc<Plan>, usize, Vec<String>)> {
     let model = tract_onnx::onnx().model_for_path(path)?;
+    if model.properties.contains_key(&format!(
+        "onnx.metadata_props.{}",
+        super::answers::METADATA_KEY
+    )) {
+        return Err(TractError::msg(super::answer_model::NOT_BOXES));
+    }
     let names = model
         .properties
         .get("onnx.metadata_props.names")
@@ -88,7 +95,7 @@ fn build(path: &Path) -> TractResult<(Arc<Plan>, usize, Vec<String>)> {
         .with_input_fact(0, f32::fact([1, 3, size, size]).into())?
         .into_typed()?
         .into_decluttered()?;
-    let plan: Arc<Plan> = prepare(model)?.into();
+    let plan: Arc<Plan> = prepare(model, Device::Auto)?.into();
     // The first run sets the device up (and compiles GPU kernels); do it now
     // rather than on a macro's first frame.
     plan.run(tvec!(
@@ -97,8 +104,34 @@ fn build(path: &Path) -> TractResult<(Arc<Plan>, usize, Vec<String>)> {
     Ok((plan, size, names))
 }
 
+/// Where a model runs. Macros always use `Auto`; the benchmark picks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Device {
+    /// The GPU when it works, else the CPU.
+    Auto,
+    Cpu,
+    /// Fails instead of falling back.
+    Gpu,
+}
+
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+const GPU_RUNTIME: &str = "metal";
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+const GPU_RUNTIME: &str = "cuda";
+
+pub(super) fn prepare(model: TypedModel, device: Device) -> TractResult<Box<Plan>> {
+    let name = match device {
+        Device::Auto => return prepare_fastest(model),
+        Device::Cpu => "cpu",
+        Device::Gpu => GPU_RUNTIME,
+    };
+    runtime_for_name(name)?
+        .ok_or_else(|| TractError::msg(format!("there's no {name} runtime on this computer")))?
+        .prepare(model)
+}
+
 /// The GPU runtime when CUDA works, else the CPU.
-fn prepare(model: TypedModel) -> TractResult<Box<Plan>> {
+fn prepare_fastest(model: TypedModel) -> TractResult<Box<Plan>> {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     {
         use tract_metal as _;

@@ -26,6 +26,14 @@ gpu = ["onnx", "dep:tract-cuda", "dep:tract-metal"]
 # build time; not yet tried on a real desktop.
 portal-stream = ["dep:ashpd", "dep:pipewire"]
 
+[[example]]
+name = "model_benchmark"
+required-features = ["onnx"]
+
+[[test]]
+name = "model_answers"
+required-features = ["onnx"]
+
 [lints.rust]
 # The local trace integrations require Blockstitch BlockTrace and CallSite.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(blockwork_nested_trace_proof)', 'cfg(blockwork_run_trace)'] }
@@ -57,6 +65,12 @@ gilrs = "0.11.2"
 tract-onnx = { version = "0.23.9", optional = true }
 # Pins downloaded model files.
 sha2 = "0.10.9"
+
+[dev-dependencies]
+# Writes the tiny ONNX files the tests and the model benchmark run (Apache-2.0).
+prost = "0.14"
+# Lets the model benchmark compare one CPU thread with several (MIT or Apache-2.0).
+tract-linalg = { version = "=0.23.9", features = ["multithread-mm"] }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

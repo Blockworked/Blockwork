@@ -76,6 +76,9 @@ the Observe window block. Use a smaller `imgsz` (such as 320) for faster
 detection of large objects. YOLOv8 weights are AGPL-3.0, so a model trained
 from them is too.
 
+For a model that reports something other than boxes, such as a position, see
+[model answers](model-answers.md).
+
 ## Replay and install
 
 Replay test split runs a model over the approved examples in the test split

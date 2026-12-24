@@ -163,9 +163,18 @@ fn import_in(dir: &Path, path: &str) -> Result<String, String> {
         .and_then(|s| s.to_str())
         .ok_or("that file name isn't usable")?
         .to_string();
+    // A broken description is easier to fix now than from a run log.
+    let description = super::answer_model::describe(&source)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
-    std::fs::copy(&source, dir.join(format!("{id}.onnx")))
-        .map_err(|e| format!("couldn't copy the model: {e}"))?;
+    let dest = dir.join(format!("{id}.onnx"));
+    std::fs::copy(&source, &dest).map_err(|e| format!("couldn't copy the model: {e}"))?;
+    if let Some(description) = description {
+        let details = serde_json::json!({"about": description.summary()});
+        std::fs::write(dir.join(format!("{id}.json")), details.to_string())
+            .map_err(|e| format!("couldn't save the model details: {e}"))?;
+    }
+    // Adding a newer file under the same name replaces the loaded one.
+    super::onnx::OnnxDetector::forget(&dest);
     Ok(id)
 }
 
@@ -362,6 +371,18 @@ mod tests {
             rows.last().map(|r| (r.id.as_str(), r.installed)),
             Some(("mine", true))
         );
+        // A model with a description shows it, and a broken one isn't added.
+        let good = super::super::answer_model::tests::known_map().bytes();
+        std::fs::write(src.join("where.onnx"), good).unwrap();
+        import_in(&dir, &src.join("where.onnx").display().to_string()).unwrap();
+        assert_eq!(
+            catalog_in(&dir).last().map(|r| r.about.clone()),
+            Some("Reports position".into())
+        );
+        let bad = super::super::answer_model::tests::badly_described().bytes();
+        std::fs::write(src.join("bad.onnx"), bad).unwrap();
+        assert!(import_in(&dir, &src.join("bad.onnx").display().to_string()).is_err());
+        assert!(!dir.join("bad.onnx").exists());
         let _ = std::fs::remove_dir_all(dir);
         let _ = std::fs::remove_dir_all(src);
     }

@@ -163,8 +163,21 @@ impl Observation {
                 ("captureScale".into(), json!(capture.geometry.scale)),
             ]);
         }
+        // Only models that give answers add these, so box records stay as they were.
+        if let Some(answers) = &self.frame.answers {
+            fields.insert("answers".into(), json!(answers));
+            fields.insert("capturedAtMs".into(), json!(unix_ms(self.captured)));
+        }
         StructuredValue::Record(fields)
     }
+}
+
+/// When `at` was, in milliseconds since 1970.
+fn unix_ms(at: Instant) -> f64 {
+    let since_1970 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    (since_1970.saturating_sub(at.elapsed()).as_secs_f64() * 1000.0).round()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -367,6 +380,7 @@ impl Request {
         let captured = shot.captured;
         self.check_frame(captured)?;
         let mut detector_image_size = (shot.image.width, shot.image.height);
+        let mut answers = None;
         let mut frame = detect_shot(query, shot, window, capture_ms, |source| {
             self.check()?;
             self.check_frame(captured)?;
@@ -381,9 +395,11 @@ impl Request {
             detector_image_size = (image.width, image.height);
             self.check()?;
             self.check_frame(captured)?;
-            let result = detector.detect_until(image, self.deadline);
+            let result = detector.look(image, self.deadline);
             self.check()?;
-            let mut detections = result.map_err(ObserveError::from)?;
+            let seen = result.map_err(ObserveError::from)?;
+            answers = seen.answers;
+            let mut detections = seen.detections;
             if factor > 1 {
                 for detection in &mut detections {
                     let x = |edge| source_edge(edge, factor, image.width, source.width);
@@ -399,6 +415,7 @@ impl Request {
             Ok::<_, ObserveError>(detections)
         })?;
         self.check()?;
+        frame.answers = answers;
         sort(&mut frame.detections, query.sort, frame.crosshair);
         Ok((frame, detector_image_size))
     }

@@ -5,6 +5,9 @@
 //! other players.
 
 pub mod aim;
+#[cfg(feature = "onnx")]
+pub mod answer_model;
+pub mod answers;
 pub mod bounded;
 pub mod http;
 #[cfg(feature = "onnx")]
@@ -150,6 +153,22 @@ pub trait Detector {
     ) -> Result<Vec<Detection>, String> {
         self.detect(image)
     }
+
+    /// Everything the model says about the image: boxes, or named answers.
+    fn look(&self, image: &Image, deadline: std::time::Instant) -> Result<Seen, String> {
+        self.detect_until(image, deadline).map(|detections| Seen {
+            detections,
+            answers: None,
+        })
+    }
+}
+
+/// What [`Detector::look`] found.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Seen {
+    pub detections: Vec<Detection>,
+    /// Set by models with a description (see [`answers`]).
+    pub answers: Option<answers::Answers>,
 }
 
 /// The real screen.
@@ -281,6 +300,8 @@ pub fn parse_region(text: &str) -> Result<Option<Rect>, String> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     pub detections: Vec<Detection>,
+    /// Named answers, from a model that gives them to Observe window.
+    pub answers: Option<answers::Answers>,
     /// The window center, where a first-person game draws its crosshair.
     pub crosshair: (f64, f64),
     /// The window's height in screen units.
@@ -349,6 +370,7 @@ fn detect_shot<E: From<String>>(
         .collect();
     Ok(Frame {
         detections,
+        answers: None,
         crosshair,
         window_height: window.height,
         capture_ms,
@@ -397,6 +419,9 @@ pub fn detector_for(text: &str) -> Result<Box<dyn Detector>, String> {
     #[cfg(feature = "onnx")]
     {
         let path = models::resolve(text, &models::ask_to_download)?;
+        if let Some(model) = answer_model::AnswerModel::load(&path)? {
+            return Ok(Box::new(model));
+        }
         Ok(Box::new(onnx::OnnxDetector::load(&path)?))
     }
     #[cfg(not(feature = "onnx"))]
@@ -450,7 +475,7 @@ mod tests {
         }
     }
 
-    pub(super) fn query(label: &str, min_score: f64) -> Query {
+    pub(crate) fn query(label: &str, min_score: f64) -> Query {
         Query {
             pattern: String::new(),
             by: MatchBy::Any,

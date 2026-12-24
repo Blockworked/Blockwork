@@ -1086,6 +1086,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "pipewire",
  "png",
+ "prost",
  "rand 0.10.3",
  "regex",
  "security-framework",
@@ -1099,6 +1100,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tract-cuda",
+ "tract-linalg",
  "tract-metal",
  "tract-onnx",
  "ureq",
@@ -8362,6 +8364,7 @@ dependencies = [
  "minijinja",
  "num-traits",
  "pastey 0.2.3",
+ "rayon",
  "tract-data",
  "walkdir",
 ]
