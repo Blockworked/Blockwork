@@ -415,6 +415,17 @@ pub(super) fn run_strict_gamepad(
     Some(result.map_err(|error| format!("Controller {name}: {error}")))
 }
 
+/// Whether a block only changes the pad steering shares, without a wait. Like
+/// steering, it leaves a picture taken meanwhile good enough to use.
+pub(super) fn shares_steering(kind: &InstructionKind, in_run_within: bool) -> bool {
+    match kind {
+        InstructionKind::GamepadButtonPulse { mode, .. }
+        | InstructionKind::GamepadStickPulse { mode, .. }
+        | InstructionKind::GamepadTriggerPulse { mode, .. } => *mode != GamepadPulseMode::Alone,
+        _ => in_run_within && is_gamepad_hold(kind),
+    }
+}
+
 fn run_gamepad_pulse(kind: &InstructionKind, ctx: &mut ExecCtx, depth: u32) -> Result<(), String> {
     require_controller_clock()?;
     if ctx.gamepad.as_ref().is_some_and(|lease| lease.is_active()) {

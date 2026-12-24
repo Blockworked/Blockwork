@@ -191,10 +191,11 @@ looks use more of the computer, so leave the option off where 10 are enough.
 A loop that counts its passes finishes sooner with it on.
 
 A picture taken ahead is used only when the blocks since the last look were
-logic, variables, lists, logging or **Steer observed window**. After any
-other block, such as a pulse, a click or a wait, the next look takes a new
-picture, so it shows what that block did. Blocks in other strands don't
-count, so keep the ones that change the window in the same strand.
+logic, variables, lists, logging, **Steer observed window**, or holds and
+pulses that run along with steering. After any other block, such as a pulse on
+its own, a mouse click or a wait, the next look takes a new picture, so it
+shows what that block did. Blocks in other strands don't count, so keep the
+ones that change the window in the same strand.
 
 Each result has these numbers, in milliseconds:
 

@@ -82,6 +82,7 @@ fn a_macro_reads_named_answers_alone_and_inside_a_time_limit() {
         let position = || field("position", field("answers", var("seen")));
         vec![
             InstructionKind::ObserveWindow {
+                max_rate: None,
                 pattern: Value::text("test window"),
                 by: "Title".into(),
                 detector: Value::text(path.display().to_string()),

@@ -369,6 +369,35 @@ fn blocks_change_only_their_own_control() {
     );
 }
 
+/// Pictures taken ahead have to satisfy the session's own freshness rules.
+#[test]
+fn fast_looks_drive_steering_holds_and_taps_together() {
+    let bench = Bench::new();
+    let mut look = observe(&detector(200), 500.0);
+    let K::ObserveWindow { max_rate, .. } = &mut look else {
+        unreachable!()
+    };
+    *max_rate = Some(number(60.0));
+    let finished = bench.play(vec![
+        look.clone(),
+        hold_zl(),
+        K::Repeat {
+            count: number(24.0),
+            body: vec![
+                look,
+                steer_left(1.0, 0.0),
+                tap(GamepadButton::North, 40.0, Mode::Together),
+            ]
+            .into_iter()
+            .map(Instruction::new)
+            .collect(),
+        },
+    ]);
+    assert!(finished, "{:#?}", blockwork_core::run_log::snapshot());
+    let all = state((32767, 0), ZL, &[GamepadButton::North]);
+    assert!(bench.changes().contains(&all));
+}
+
 #[test]
 fn steering_centers_when_only_other_blocks_keep_looking() {
     let bench = Bench::new();

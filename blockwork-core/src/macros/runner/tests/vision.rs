@@ -559,6 +559,28 @@ fn a_wait_between_looks_still_gets_a_picture_taken_after_it() {
 }
 
 #[test]
+fn input_that_joins_steering_does_not_slow_the_looks() {
+    use crate::input::gamepad::{GamepadButton, GamepadPulseMode};
+    use crate::macros::runner::input::shares_steering;
+    let tap = |mode| InstructionKind::GamepadButtonPulse {
+        button: GamepadButton::North,
+        duration: Value::number(50.0),
+        guard_observation: false,
+        mode,
+        release: false,
+    };
+    let hold = InstructionKind::GamepadTrigger {
+        left: true,
+        amount: Value::number(1.0),
+    };
+    assert!(shares_steering(&tap(GamepadPulseMode::Together), true));
+    assert!(shares_steering(&tap(GamepadPulseMode::Urgent), true));
+    // A pulse on its own waits, and a hold outside Run within has no session.
+    assert!(!shares_steering(&tap(GamepadPulseMode::Alone), true));
+    assert!(shares_steering(&hold, true) && !shares_steering(&hold, false));
+}
+
+#[test]
 fn a_rate_out_of_range_names_the_fix() {
     use crate::macros::BlockKind;
     let mut block = Instruction::new(InstructionKind::Wait(Value::number(1.0)));

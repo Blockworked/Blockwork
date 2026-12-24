@@ -1307,7 +1307,9 @@ fn run_block_on_schedule(
         // their strands out of `entry_strands`, and a watcher starts from the
         // block after the header.
         let _timer = BlockTimer::start(ins, &ctx.source);
-        if !vision::keeps_pictures(&ins.kind) {
+        if !vision::keeps_pictures(&ins.kind)
+            && !input::shares_steering(&ins.kind, ctx.deadline.limit().is_some())
+        {
             ctx.acted = true;
             if let Some((_, worker)) = &mut ctx.observation {
                 worker.cancel_ahead();
