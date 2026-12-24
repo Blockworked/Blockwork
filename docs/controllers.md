@@ -176,3 +176,37 @@ The run log records the end reason and backend neutral acknowledgement
 separately. A native write that already passed authorization can still finish
 after revocation. The lease stays reserved through reset, including when the
 runner has already reported neutral pending.
+
+## Look more often
+
+**Observe window** looks about 10 times a second. For a macro that reacts to
+a moving picture, add **looks per second** to the block and set the most
+looks you want, from 10 to 120. Blockwork then takes and searches the next
+picture while your blocks use the last result.
+
+The number is a limit, not a promise. The slowest of taking the picture,
+finding objects and running your blocks sets the real rate, and Blockwork
+always uses the newest picture rather than working through old ones. More
+looks use more of the computer, so leave the option off where 10 are enough.
+A loop that counts its passes finishes sooner with it on.
+
+A picture taken ahead is used only when the blocks since the last look were
+logic, variables, lists, logging or **Steer observed window**. After any
+other block, such as a pulse, a click or a wait, the next look takes a new
+picture, so it shows what that block did. Blocks in other strands don't
+count, so keep the ones that change the window in the same strand.
+
+Each result has these numbers, in milliseconds:
+
+| Key | Meaning |
+| --- | --- |
+| `delayMs` | From the start of taking the picture until your macro got the result |
+| `frameAgeMs` | The same, from when the picture was finished |
+| `captureMs` | Taking the picture |
+| `queueMs` | The picture waiting for the detector |
+| `detectMs` | Finding objects |
+| `holdMs` | The result waiting for your macro |
+| `intervalMs` | Since the picture before (not on the first look) |
+
+`skippedFrames` counts pictures that were taken but never used. When a strand
+ends, Blockwork's log shows its rate and average times.

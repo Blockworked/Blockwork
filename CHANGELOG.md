@@ -27,6 +27,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - Physical controller triggers and reporters, and on Linux a virtual controller for playback ([docs](docs/controllers.md)).
 - Controller button and trigger pulses support Run within and can require the observed window to stay focused.
 - The whole virtual controller works at once inside Run within: hold buttons, triggers and sticks while steering, tap on top of them, and let an urgent pulse take a stick or button for a moment and hand it back. Steering can move just one stick ([docs](docs/controllers.md)).
+- Observe window can look more than 10 times a second: add "looks per second" to the block. The next picture is taken and searched while your blocks use the last result, always from the newest picture, and each result says how old its picture is and how long each step took ([docs](docs/controllers.md#look-more-often)).
 - Native UI automation on Linux and Windows: read and control other apps' buttons, fields and sliders by selector. Pick an element by pointing at it on screen, or search a list ([docs](docs/native-ui.md)).
 - Window title inputs in blocks and reporters can be filled by pointing at a window on screen and clicking it.
 - Recording can include touchscreen gestures and a controller, and opens a review before the blocks are added ([docs](docs/recording.md)).
@@ -68,6 +69,7 @@ section below as the GitHub release notes, followed by the downloads table.
 ### Fixed
 - On KDE Wayland, the background input plugin now lets Zed and other GPUI apps receive keyboard and mouse input, copy and paste, move by the title bar, and resize from window edges. Update the plugin in Settings > Access, then log out and back in.
 - F13-F24 work everywhere keys are picked up: on Windows the global key hook now reports them by name instead of as unknown keys, so hotkeys, triggers and recordings can use them, and the Copilot key (Shift+Meta+F23) is taken properly - including when it is pressed into a key field while a capture is running.
+- Observe window waits for a detector that is running late, up to its time limit, instead of failing over and over in a fast loop.
 - Macro imports grant permissions only when you select them in the import review.
 - Toolbar buttons such as Hide sidebar work again with Qt 6.12.
 - Mouse button blocks set to Click register reliably: the button is held for 10 ms instead of being released in the same instant, which Linux dropped and games missed.

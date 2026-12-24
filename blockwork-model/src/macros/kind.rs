@@ -882,6 +882,10 @@ pub enum InstructionKind {
         max_age: Value,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_detector_side: Option<Value>,
+        /// Looks per second to aim for. `None` keeps about 10, each picture
+        /// taken after the block starts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_rate: Option<Value>,
         variable: String,
         #[serde(default)]
         region: String,

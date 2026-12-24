@@ -142,6 +142,37 @@ pub(super) fn detect_query(
     })
 }
 
+/// Looks per second a block may ask for. The lower end is the pace without one.
+const LOOKS_PER_SECOND: std::ops::RangeInclusive<f64> = 10.0..=120.0;
+
+/// Blocks that leave the watched window alone, so a picture taken while they
+/// ran is still good. Steering is a held state the next look corrects.
+pub(super) fn keeps_pictures(kind: &InstructionKind) -> bool {
+    use InstructionKind as K;
+    matches!(
+        kind,
+        K::Comment(_)
+            | K::If { .. }
+            | K::IfElse { .. }
+            | K::Repeat { .. }
+            | K::Forever { .. }
+            | K::While { .. }
+            | K::ForEachItem { .. }
+            | K::ForEachKey { .. }
+            | K::ForEachPart { .. }
+            | K::EscapeLoop
+            | K::ContinueLoop
+            | K::TryCatch { .. }
+            | K::ThrowError(_)
+            | K::CallBlock { .. }
+            | K::RunBranch(_)
+            | K::Return(_)
+            | K::Log(_)
+            | K::ObserveWindow { .. }
+            | K::GamepadSteer { .. }
+    ) || kind.info().role == Role::Data
+}
+
 fn observe_window(
     ctx: &mut ExecCtx,
     query: crate::detect::Query,
@@ -173,9 +204,12 @@ fn observe_window(
         ctx.observation = None;
         let worker = ObservationWorker::for_latest_window(query.clone())?;
         ctx.observation = Some((query, worker));
+        ctx.acted = true;
     }
     let (_, worker) = ctx.observation.as_mut().unwrap();
-    worker.set_capture_barrier(barrier);
+    if std::mem::take(&mut ctx.acted) || options.period.is_none() {
+        worker.set_capture_barrier(barrier);
+    }
     worker.observe_with_options(deadline, options, stopped)
 }
 
@@ -672,6 +706,7 @@ pub(super) fn run_screen_block(
             timeout,
             max_age,
             max_detector_side,
+            max_rate,
             variable,
             region,
         } => {
@@ -699,9 +734,24 @@ pub(super) fn run_screen_block(
                         "Detector image side must be a nonnegative whole number of pixels".into(),
                     );
                 }
+                let period = match max_rate {
+                    None => None,
+                    Some(rate) => {
+                        let rate = ctx.resolve(rate, depth)?.eval_number()?;
+                        if !LOOKS_PER_SECOND.contains(&rate) {
+                            return Err(format!(
+                                "{rate} looks a second is out of range: use {} to {}",
+                                LOOKS_PER_SECOND.start(),
+                                LOOKS_PER_SECOND.end()
+                            ));
+                        }
+                        Some(Duration::from_secs_f64(1.0 / rate))
+                    }
+                };
                 let options = ObservationOptions {
                     max_age,
                     max_detector_side: side as u32,
+                    period,
                 };
                 let deadline = started
                     .checked_add(timeout)

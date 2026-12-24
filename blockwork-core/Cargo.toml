@@ -22,7 +22,8 @@ onnx = ["dep:tract-onnx"]
 # without a usable GPU/runtime fall back to the CPU.
 gpu = ["onnx", "dep:tract-cuda", "dep:tract-metal"]
 # Wayland captures from one held ScreenCast portal stream instead of a
-# screenshot per check. Needs libpipewire at build time; untested so far.
+# screenshot per check, where nothing faster works. Needs libpipewire at
+# build time; not yet tried on a real desktop.
 portal-stream = ["dep:ashpd", "dep:pipewire"]
 
 [lints.rust]

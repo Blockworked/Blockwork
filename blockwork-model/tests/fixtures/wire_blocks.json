@@ -973,6 +973,7 @@
   "timeout": {"kind": "Number", "value": 750},
   "max_age": {"kind": "Number", "value": 250},
   "max_detector_side": {"kind": "Number", "value": 768},
+  "max_rate": {"kind": "Number", "value": 30},
   "variable": "ObserveWindow.variable",
   "region": "10,20,40,50",
   "id": "observewindow"

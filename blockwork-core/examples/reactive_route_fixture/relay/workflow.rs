@@ -96,6 +96,7 @@ pub(super) fn observe_sign(detector: Value, label: Value, confidence: Value, var
         timeout: number(225.0),
         max_age: number(225.0),
         max_detector_side: Some(number(256.0)),
+        max_rate: None,
         variable: variable.into(),
         region: String::new(),
     }

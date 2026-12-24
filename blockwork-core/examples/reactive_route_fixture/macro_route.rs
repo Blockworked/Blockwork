@@ -162,6 +162,7 @@ pub(super) fn graph(detector: &str, deadline_ms: f64) -> Macro {
             timeout: Value::number(220.0),
             max_age: Value::number(85.0),
             max_detector_side: Some(Value::number(80.0)),
+            max_rate: None,
             variable: "observation".into(),
             region: String::new(),
         },

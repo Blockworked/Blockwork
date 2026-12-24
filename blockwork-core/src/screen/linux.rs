@@ -97,10 +97,15 @@ fn wayland_capture() -> Result<Image, String> {
         return Ok(image);
     }
     #[cfg(feature = "portal-stream")]
-    if let Some(b) = wayland_display::logical_desktop_bounds()
-        && let Some(image) = super::portal_stream::frame((b.x, b.y, b.width, b.height))
     {
-        return Ok(image);
+        // One monitor of several can't stand in for the whole desktop.
+        let desktop = wayland_display::logical_outputs()
+            .filter(|outputs| outputs.len() == 1)
+            .map(|outputs| outputs[0].bounds)
+            .map(|b| (b.x, b.y, b.width, b.height));
+        if let Some(image) = super::portal_stream::frame(desktop) {
+            return Ok(image);
+        }
     }
     if !NO_GRIM.waiting() {
         match grim() {

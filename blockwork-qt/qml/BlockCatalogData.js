@@ -3341,6 +3341,17 @@ var data = {
             {"kind": "value", "field": "ObservationMaxDetectorSide", "key": "max_detector_side"},
             {"kind": "label", "text": {"$tr": "px on its longest side"}}
           ]
+        },
+        {
+          "key": "max_rate",
+          "label": {"$tr": "looks per second"},
+          "icon": "gauge",
+          "fresh": {"$fresh": {"kind": "Number", "value": 30}},
+          "pieces": [
+            {"kind": "label", "text": {"$tr": "look up to"}},
+            {"kind": "value", "field": "ObservationMaxRate", "key": "max_rate"},
+            {"kind": "label", "text": {"$tr": "times a second"}}
+          ]
         }
       ],
       "head": [
@@ -4106,7 +4117,7 @@ var data = {
       "$tr": "Captures the window and finds the objects in it, with a built-in model (the name of a .onnx file in Blockwork's models folder, or a path to one) or a detector running on this computer (a local http:// address). Each one becomes a list item, ordered best, closest to the window's center, or largest first; read them with 'detection of'. Objects keep their id from one run of this block to the next. Click the region button to search only part of the window; the aim still uses the window's center. On Windows, games in exclusive fullscreen capture as black: switch them to borderless windowed. Only use it where automation is allowed, never against other players."
     },
     "ObserveWindow": {
-      "$tr": "Takes a fresh observation from the same window each time this strand uses the same settings. Read the record's status before using its detections. Add detector image size to shrink the image sent to the detector. Detection coordinates still refer to the window."
+      "$tr": "Takes a fresh observation from the same window each time this strand uses the same settings. Read the record's status before using its detections. Add detector image size to shrink the image sent to the detector. Detection coordinates still refer to the window. It looks about 10 times a second; add looks per second to go faster, which uses more of the computer."
     },
     "WaitForDetection": {
       "$tr": "Pauses until the detector sees the label in the window (or stops seeing it). If that hasn't happened within the time limit it's an error; 0 waits forever. Only use it where automation is allowed, never against other players."
@@ -4829,6 +4840,8 @@ function translationSources() {
     qsTranslate("BlockCatalog", "log");
     qsTranslate("BlockCatalog", "log out");
     qsTranslate("BlockCatalog", "long press");
+    qsTranslate("BlockCatalog", "look up to");
+    qsTranslate("BlockCatalog", "looks per second");
     qsTranslate("BlockCatalog", "macro");
     qsTranslate("BlockCatalog", "make folder");
     qsTranslate("BlockCatalog", "match");
@@ -5001,6 +5014,7 @@ function translationSources() {
     qsTranslate("BlockCatalog", "this strand");
     qsTranslate("BlockCatalog", "throw error");
     qsTranslate("BlockCatalog", "time changed");
+    qsTranslate("BlockCatalog", "times a second");
     qsTranslate("BlockCatalog", "times,");
     qsTranslate("BlockCatalog", "timestamp now");
     qsTranslate("BlockCatalog", "timestamp of");
@@ -5287,7 +5301,7 @@ function translationSources() {
     qsTranslate("BlockHelp", "Stops every run of the named macro.");
     qsTranslate("BlockHelp", "Subtract");
     qsTranslate("BlockHelp", "Subtracts the second number from the first.");
-    qsTranslate("BlockHelp", "Takes a fresh observation from the same window each time this strand uses the same settings. Read the record's status before using its detections. Add detector image size to shrink the image sent to the detector. Detection coordinates still refer to the window.");
+    qsTranslate("BlockHelp", "Takes a fresh observation from the same window each time this strand uses the same settings. Read the record's status before using its detections. Add detector image size to shrink the image sent to the detector. Detection coordinates still refer to the window. It looks about 10 times a second; add looks per second to go faster, which uses more of the computer.");
     qsTranslate("BlockHelp", "Text expansion: runs when you type the text anywhere, like ;addr. With 'erase it' the typed text is deleted first, so a paste block can replace it. With the + it can match in any case, only at the start of a word or only as a whole word (after a space, Enter or punctuation; with 'erase it' that character is typed again after the expansion), or only while a condition is true. Uses a US keyboard layout for symbols.");
     qsTranslate("BlockHelp", "The app name of the window that has focus.");
     qsTranslate("BlockHelp", "The average color of a screen region, as #rrggbb.");

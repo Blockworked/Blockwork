@@ -385,6 +385,7 @@ fn observation_failure_replaces_an_older_result_with_a_readable_status() {
                     timeout: Value::number(timeout),
                     max_age: Value::number(250.0),
                     max_detector_side: side.map(Value::number),
+                    max_rate: None,
                     variable: "observation".into(),
                     region: String::new(),
                 }),
@@ -424,4 +425,174 @@ fn observation_failure_replaces_an_older_result_with_a_readable_status() {
         };
         assert!(record["reason"].as_str().unwrap().starts_with(expected));
     }
+}
+
+/// Runs `looks` observations with `between` after each, against a window and a
+/// local detector that take 30 ms each. Returns the time taken and last record.
+fn timed_looks(
+    looks: f64,
+    max_rate: Option<f64>,
+    between: Vec<Instruction>,
+) -> (
+    Duration,
+    std::collections::BTreeMap<String, serde_json::Value>,
+) {
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    const STAGE: Duration = Duration::from_millis(30);
+    struct SlowWindow;
+    impl crate::screen::FrameSource for SlowWindow {
+        fn shot(&self) -> Result<crate::screen::Shot, String> {
+            std::thread::sleep(STAGE);
+            Ok(crate::screen::Shot {
+                image: crate::screen::Image::new(16, 16),
+                origin: (0.0, 0.0),
+                scale: 1.0,
+                captured: Instant::now(),
+            })
+        }
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    // Ends with the test process.
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = BufReader::new(stream.unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                if stream.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+                if let Some((key, value)) = line.split_once(':')
+                    && key.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let _ = stream.read_exact(&mut vec![0; length]);
+            std::thread::sleep(STAGE);
+            let _ = stream.get_mut().write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]",
+            );
+        }
+    });
+    let mut body = vec![Instruction::new(InstructionKind::ObserveWindow {
+        pattern: Value::text("fixture"),
+        by: "Title".into(),
+        detector: Value::text(url),
+        label: Value::text(""),
+        confidence: Value::number(50.0),
+        timeout: Value::number(2000.0),
+        max_age: Value::number(1000.0),
+        max_detector_side: None,
+        max_rate: max_rate.map(Value::number),
+        variable: "observation".into(),
+        region: String::new(),
+    })];
+    body.extend(between);
+    let vars = empty_vars();
+    let previous = crate::screen::set_frame_source(Some(Arc::new(SlowWindow)));
+    let started = Instant::now();
+    run_instructions(
+        vec![Instruction::new(InstructionKind::RunWithin {
+            duration: Value::number(60_000.0),
+            body: vec![Instruction::new(InstructionKind::Repeat {
+                count: Value::number(looks),
+                body: body.into(),
+            })]
+            .into(),
+        })]
+        .into(),
+        noop_emulator(),
+        None,
+        1.0,
+        Arc::clone(&vars),
+    );
+    let elapsed = started.elapsed();
+    crate::screen::set_frame_source(previous);
+    let Some(Evaluated::Structured(blockstitch_core::value::StructuredValue::Record(record))) =
+        vars.lock().unwrap().remove("observation")
+    else {
+        panic!("expected an observation");
+    };
+    assert_eq!(record["status"], "ready", "{record:?}");
+    (elapsed, record)
+}
+
+#[test]
+fn a_macro_can_ask_to_look_faster_than_ten_times_a_second() {
+    let logic = || vec![set("seen", Value::number(1.0))];
+    let (normal, _) = timed_looks(12.0, None, logic());
+    assert!(
+        normal >= Duration::from_millis(1000),
+        "an existing macro's loop sped up to {normal:?}"
+    );
+    // The best of a few runs: a busy computer only makes them slower.
+    let (fast, record) = (0..5)
+        .map(|_| timed_looks(24.0, Some(60.0), logic()))
+        .min_by_key(|(elapsed, _)| *elapsed)
+        .unwrap();
+    println!(
+        "12 looks took {normal:?} without a rate, 24 took {fast:?} with one: {}",
+        serde_json::to_string(&record).unwrap()
+    );
+    assert!(fast < Duration::from_millis(1200), "24 looks took {fast:?}");
+    let number = |key: &str| record[key].as_f64().unwrap();
+    let parts = ["captureMs", "queueMs", "detectMs", "holdMs"];
+    let sum: f64 = parts.into_iter().map(number).sum();
+    assert!(number("captureMs") >= 30.0 && number("detectMs") >= 30.0);
+    assert!(
+        sum <= number("delayMs") + 0.1,
+        "{sum} is more than {record:?}"
+    );
+    assert!(number("intervalMs") > 0.0 && number("skippedFrames") >= 0.0);
+}
+
+#[test]
+fn a_wait_between_looks_still_gets_a_picture_taken_after_it() {
+    let wait = vec![Instruction::new(InstructionKind::Wait(Value::number(1.0)))];
+    let (elapsed, record) = timed_looks(10.0, Some(60.0), wait);
+    // Capture and detector can't overlap when each picture has to be new.
+    assert!(elapsed >= Duration::from_millis(600), "took {elapsed:?}");
+    assert!(record["holdMs"].as_f64().unwrap() < 30.0);
+}
+
+#[test]
+fn a_rate_out_of_range_names_the_fix() {
+    use crate::macros::BlockKind;
+    let mut block = Instruction::new(InstructionKind::Wait(Value::number(1.0)));
+    assert!(!block.kind.is_header() && !keeps_pictures(&block.kind));
+    block.kind = InstructionKind::ObserveWindow {
+        pattern: Value::text("fixture"),
+        by: "Title".into(),
+        detector: Value::text("unused"),
+        label: Value::text(""),
+        confidence: Value::number(50.0),
+        timeout: Value::number(100.0),
+        max_age: Value::number(100.0),
+        max_detector_side: None,
+        max_rate: Some(Value::number(500.0)),
+        variable: "observation".into(),
+        region: String::new(),
+    };
+    assert!(keeps_pictures(&block.kind));
+    let vars = empty_vars();
+    run_instructions(
+        vec![block].into(),
+        noop_emulator(),
+        None,
+        1.0,
+        Arc::clone(&vars),
+    );
+    let vars = vars.lock().unwrap();
+    let Some(Evaluated::Structured(blockstitch_core::value::StructuredValue::Record(record))) =
+        vars.get("observation")
+    else {
+        panic!("expected a failure record");
+    };
+    assert_eq!(
+        record["reason"],
+        "500 looks a second is out of range: use 10 to 120"
+    );
 }

@@ -68,6 +68,8 @@ pub enum FrameError {
 
 #[derive(Debug, Clone, Copy)]
 pub struct CaptureOptions {
+    /// The longest gap between captures. A reader that asks for a rate gets
+    /// pictures sooner.
     pub interval: Duration,
     /// Window-relative logical pixels.
     pub region: Option<Rect>,
@@ -89,9 +91,37 @@ struct State {
     generation: u64,
     sequence: u64,
     latest: Option<Arc<CapturedFrame>>,
-    error: Option<String>,
+    /// The last failure and when it was found.
+    error: Option<(String, Instant)>,
     closed: bool,
     done: bool,
+    /// When the capture in progress started.
+    capturing: Option<Instant>,
+    last_started: Option<Instant>,
+    /// When a reader wants the next capture to start.
+    wanted: Option<Instant>,
+    /// How long a capture takes: rises at once, falls slowly, so a capture
+    /// timed to end at some moment is rarely late.
+    capture_time: Duration,
+}
+
+impl State {
+    /// Moves the next capture up to `at`, no sooner than `period` after the
+    /// last one. A failing source keeps its own slower retry.
+    fn want(&mut self, at: Instant, period: Duration) -> bool {
+        if self.error.is_some() {
+            return false;
+        }
+        let at = self
+            .last_started
+            .and_then(|last| last.checked_add(period))
+            .map_or(at, |next| at.max(next));
+        let sooner = self.wanted.is_none_or(|wanted| at < wanted);
+        if sooner {
+            self.wanted = Some(at);
+        }
+        sooner
+    }
 }
 
 struct Shared {
@@ -113,7 +143,7 @@ impl Shared {
         {
             return Err(FrameError::Changed);
         }
-        if let Some(error) = &state.error {
+        if let Some((error, _)) = &state.error {
             return Err(FrameError::Unavailable(error.clone()));
         }
         Ok(())
@@ -220,7 +250,8 @@ impl LatestFrames {
         deadline: Instant,
         cancelled: impl Fn() -> bool,
     ) -> Result<Arc<CapturedFrame>, FrameError> {
-        self.reader().wait(watermark, max_age, deadline, cancelled)
+        self.reader()
+            .wait(watermark, max_age, deadline, None, cancelled)
     }
 }
 
@@ -234,26 +265,56 @@ impl FrameReader {
         Ok(())
     }
 
+    /// Times the next capture to start at `at`, or `period` after the last.
+    pub(crate) fn want(&self, at: Instant, period: Duration) {
+        if self.0.state().want(at, period) {
+            self.0.changed.notify_all();
+        }
+    }
+
+    pub(crate) fn capture_time(&self) -> Duration {
+        self.0.state().capture_time
+    }
+
+    /// With a `period`, a wait that no capture is about to satisfy starts one
+    /// instead of leaving it to the interval.
     pub(crate) fn wait(
         &self,
         watermark: Watermark,
         max_age: Duration,
         deadline: Instant,
+        period: Option<Duration>,
         cancelled: impl Fn() -> bool,
     ) -> Result<Arc<CapturedFrame>, FrameError> {
         let shared = &self.0;
+        let asked = Instant::now();
         loop {
             if cancelled() {
                 return Err(FrameError::Cancelled);
             }
-            let state = shared.state();
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Err(FrameError::Deadline);
+            let mut state = shared.state();
+            let now = Instant::now();
+            let remaining = deadline.saturating_duration_since(now);
+            match shared.check(&state, watermark.after) {
+                // An old failure waits for the next try, so a loop asking a
+                // broken source runs at the source's retry pace.
+                Err(FrameError::Unavailable(_))
+                    if !remaining.is_zero()
+                        && state.error.as_ref().is_some_and(|(_, at)| *at < asked) => {}
+                Err(FrameError::Unavailable(error)) => return Err(FrameError::Unavailable(error)),
+                _ if remaining.is_zero() => return Err(FrameError::Deadline),
+                checked => checked?,
             }
-            shared.check(&state, watermark.after)?;
             if let Some(frame) = select(&state, watermark, max_age) {
                 return Ok(frame);
+            }
+            if let Some(period) = period {
+                let coming = state.capturing.is_some_and(|started| {
+                    watermark.after_time.is_none_or(|barrier| started > barrier)
+                });
+                if !coming && state.want(now, period) {
+                    shared.changed.notify_all();
+                }
             }
             drop(
                 shared
@@ -335,10 +396,18 @@ fn produce(
 ) {
     let shared = &producer.0;
     loop {
-        if shared.state().closed {
-            return;
-        }
-        let started = Instant::now();
+        let started = {
+            let mut state = shared.state();
+            if state.closed {
+                return;
+            }
+            let started = Instant::now();
+            state.capturing = Some(started);
+            state.last_started = Some(started);
+            // An interval capture leaves a later timed one in place.
+            state.wanted = state.wanted.filter(|wanted| *wanted > started);
+            started
+        };
         let sample = capture();
         let finished = Instant::now();
         let sample = sample.and_then(|(window, shot)| prepare(window, shot, options));
@@ -346,6 +415,9 @@ fn produce(
         if state.closed {
             return;
         }
+        state.capturing = None;
+        let took = finished.duration_since(started);
+        state.capture_time = took.max((state.capture_time * 3 + took) / 4);
         match sample {
             Ok((geometry, shot)) => {
                 if state
@@ -376,16 +448,24 @@ fn produce(
                     state.generation += 1;
                 }
                 state.latest = None;
-                state.error = Some(error);
+                state.error = Some((error, finished));
+                state.wanted = None;
             }
         }
         shared.changed.notify_all();
-        let pause = options.interval.saturating_sub(started.elapsed());
-        drop(
-            shared
+        let tick = started + options.interval;
+        while !state.closed {
+            let due = state.wanted.map_or(tick, |wanted| wanted.min(tick));
+            let pause = due.saturating_duration_since(Instant::now());
+            if pause.is_zero() {
+                break;
+            }
+            state = shared
                 .changed
-                .wait_timeout_while(state, pause, |state| !state.closed),
-        );
+                .wait_timeout(state, pause)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
     }
 }
 
@@ -542,12 +622,78 @@ mod tests {
         assert!(started.elapsed() < LIMIT);
         assert_eq!(
             reader
-                .wait(Watermark::default(), LIMIT, Instant::now() + LIMIT, || {
-                    false
-                })
+                .wait(
+                    Watermark::default(),
+                    LIMIT,
+                    Instant::now() + LIMIT,
+                    None,
+                    || false
+                )
                 .err(),
             Some(FrameError::Closed)
         );
         drop(supply);
+    }
+
+    #[test]
+    fn a_reader_with_a_rate_gets_a_picture_before_the_interval() {
+        const HOUR: Duration = Duration::from_secs(3600);
+        const PERIOD: Duration = Duration::from_millis(20);
+        let (frames, supply, requests) = replay(CaptureOptions {
+            interval: HOUR,
+            ..CaptureOptions::default()
+        });
+        for _ in 0..3 {
+            supply.send(Ok((WINDOW, 1))).unwrap();
+        }
+        let reader = frames.reader();
+        let mut watermark = Watermark::default();
+        let mut started: Option<Instant> = None;
+        for _ in 0..3 {
+            let frame = reader
+                .wait(
+                    watermark,
+                    HOUR,
+                    Instant::now() + LIMIT,
+                    Some(PERIOD),
+                    || false,
+                )
+                .unwrap();
+            if let Some(last) = started.replace(frame.meta.started) {
+                assert!(frame.meta.started.duration_since(last) >= PERIOD);
+            }
+            watermark.after = Some(frame.meta.key);
+        }
+        // Nobody is waiting, so nothing more is captured.
+        assert_eq!(requests.try_iter().count(), 3);
+        std::thread::sleep(PERIOD * 3);
+        assert_eq!(requests.try_iter().count(), 0);
+    }
+
+    #[test]
+    fn a_broken_source_is_retried_at_its_interval() {
+        let interval = Duration::from_millis(40);
+        let options = CaptureOptions {
+            interval,
+            ..CaptureOptions::default()
+        };
+        let frames = LatestFrames::start(options, || Err("window disappeared".into())).unwrap();
+        let reader = frames.reader();
+        let started = Instant::now();
+        for _ in 0..6 {
+            assert_eq!(
+                reader
+                    .wait(
+                        Watermark::default(),
+                        LIMIT,
+                        Instant::now() + LIMIT,
+                        Some(Duration::from_millis(1)),
+                        || false,
+                    )
+                    .err(),
+                Some(FrameError::Unavailable("window disappeared".into()))
+            );
+        }
+        assert!(started.elapsed() >= interval * 4);
     }
 }

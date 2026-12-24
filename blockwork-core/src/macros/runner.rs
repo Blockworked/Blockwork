@@ -82,6 +82,9 @@ struct ExecCtx<'a> {
         crate::detect::Query,
         crate::detect::bounded::ObservationWorker,
     )>,
+    /// Whether a block since the last observation may have changed the window
+    /// or waited for it, so the next picture has to be a new one.
+    acted: bool,
     stop_flag: Option<StrandStop>,
     speed_multiplier: f64,
     variables: VariableStore,
@@ -1048,6 +1051,7 @@ pub(super) fn run_strand(run: StrandRun, instructions: Body) {
             controller: None,
             deadline: Deadline::unbounded(),
             observation: None,
+            acted: true,
             emulator: Arc::clone(&emulator),
             desktop_emulator: None,
             stop_flag,
@@ -1267,6 +1271,7 @@ fn run_block_on_schedule(
                 &held,
             );
             if !paused.is_zero() {
+                ctx.acted = true;
                 if let Some(deadline) = &mut wait_schedule {
                     *deadline += paused;
                 }
@@ -1302,6 +1307,12 @@ fn run_block_on_schedule(
         // their strands out of `entry_strands`, and a watcher starts from the
         // block after the header.
         let _timer = BlockTimer::start(ins, &ctx.source);
+        if !vision::keeps_pictures(&ins.kind) {
+            ctx.acted = true;
+            if let Some((_, worker)) = &mut ctx.observation {
+                worker.cancel_ahead();
+            }
+        }
         match ins.kind.info().role {
             Role::Header | Role::Trigger | Role::Comment => {
                 if ins.kind.is_window_part() {

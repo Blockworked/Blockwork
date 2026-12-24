@@ -72,6 +72,7 @@ pub enum FieldId {
     WaitTimeout,
     ObservationMaxAge,
     ObservationMaxDetectorSide,
+    ObservationMaxRate,
     WaitErrorTimeout,
     ImageTolerance,
     ImageIndex,
@@ -645,6 +646,7 @@ pub(crate) fn slots_mut<'a>(
             timeout,
             max_age,
             max_detector_side,
+            max_rate,
             ..
         } => {
             f(F::WindowPattern, pattern, Any);
@@ -655,6 +657,9 @@ pub(crate) fn slots_mut<'a>(
             f(F::ObservationMaxAge, max_age, Any);
             if let Some(side) = max_detector_side {
                 f(F::ObservationMaxDetectorSide, side, Any);
+            }
+            if let Some(rate) = max_rate {
+                f(F::ObservationMaxRate, rate, Any);
             }
         }
         InstructionKind::WaitForDetection {

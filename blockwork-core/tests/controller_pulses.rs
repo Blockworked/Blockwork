@@ -168,6 +168,7 @@ fn observe(detector: &str, max_age: f64) -> InstructionKind {
         timeout: Value::number(750.0),
         max_age: Value::number(max_age),
         max_detector_side: None,
+        max_rate: None,
         variable: "observation".into(),
         region: String::new(),
     }

@@ -39,6 +39,7 @@ fn document(detector: &str, case: Case) -> Macro {
         timeout: Value::number(220.0),
         max_age: Value::number(max_age),
         max_detector_side: Some(Value::number(80.0)),
+        max_rate: None,
         variable: OBSERVATION.into(),
         region: String::new(),
     };

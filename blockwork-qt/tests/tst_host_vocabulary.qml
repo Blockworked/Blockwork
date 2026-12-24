@@ -88,6 +88,9 @@ Item {
             const size = BlockRegistry.row("ObserveWindow").components.find(component => component.key === "max_detector_side");
             compare(size.fresh().value, 768);
             compare(size.pieces.find(piece => piece.key === "max_detector_side").field, "ObservationMaxDetectorSide");
+            const rate = BlockRegistry.row("ObserveWindow").components.find(component => component.key === "max_rate");
+            compare(rate.fresh().value, 30);
+            compare(rate.pieces.find(piece => piece.key === "max_rate").field, "ObservationMaxRate");
         }
         function test_model_and_usb_screens_use_the_shared_router() {
             const page = createTemporaryObject(editorComponent, scene);
