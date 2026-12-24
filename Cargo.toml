@@ -31,9 +31,9 @@ rust-version = "1.91"
 [workspace.dependencies]
 # One blockstitch commit for every crate; change it with scripts/set-blockstitch-rev.js,
 # or build against a checkout with `just blockstitch-local`.
-blockstitch-qml = { git = "https://github.com/Blockworked/blockstitch", rev = "9eef8729e41e371c306e486c223a1a6729864666" }
-blockstitch-ffi = { git = "https://github.com/Blockworked/blockstitch", rev = "9eef8729e41e371c306e486c223a1a6729864666" }
-blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "9eef8729e41e371c306e486c223a1a6729864666" }
+blockstitch-qml = { git = "https://github.com/Blockworked/blockstitch", rev = "abe2bdd0166fd35e7ac9b9e038b6eea8864f4199" }
+blockstitch-ffi = { git = "https://github.com/Blockworked/blockstitch", rev = "abe2bdd0166fd35e7ac9b9e038b6eea8864f4199" }
+blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "abe2bdd0166fd35e7ac9b9e038b6eea8864f4199" }
 tracing = "0.1.44"
 tracing-log = "0.2.0"
 tracing-subscriber = "0.3.23"
@@ -95,7 +95,7 @@ zbus = { version = "5.19", default-features = false, features = ["blocking-api",
 # Only blockwork-gpui pulls in accesskit. Keep the rev in step with
 # blockwork-gpui's blockstitch pins.
 [patch.crates-io]
-accesskit_atspi_common = { git = "https://github.com/Blockworked/blockstitch", rev = "9eef8729e41e371c306e486c223a1a6729864666" }
+accesskit_atspi_common = { git = "https://github.com/Blockworked/blockstitch", rev = "abe2bdd0166fd35e7ac9b9e038b6eea8864f4199" }
 
 # blockwork-gpui's rendering path is unusably slow unoptimized; this keeps
 # debug builds of the rest of the workspace unchanged.

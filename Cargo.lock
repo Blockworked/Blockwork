@@ -15,7 +15,7 @@ dependencies = [
 [[package]]
 name = "accesskit_atspi_common"
 version = "0.19.1"
-source = "git+https://github.com/Blockworked/blockstitch?rev=9eef8729e41e371c306e486c223a1a6729864666#9eef8729e41e371c306e486c223a1a6729864666"
+source = "git+https://github.com/Blockworked/blockstitch?rev=abe2bdd0166fd35e7ac9b9e038b6eea8864f4199#abe2bdd0166fd35e7ac9b9e038b6eea8864f4199"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -948,7 +948,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-core"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=9eef8729e41e371c306e486c223a1a6729864666#9eef8729e41e371c306e486c223a1a6729864666"
+source = "git+https://github.com/Blockworked/blockstitch?rev=abe2bdd0166fd35e7ac9b9e038b6eea8864f4199#abe2bdd0166fd35e7ac9b9e038b6eea8864f4199"
 dependencies = [
  "chrono",
  "imbl",
@@ -961,7 +961,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-ffi"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=9eef8729e41e371c306e486c223a1a6729864666#9eef8729e41e371c306e486c223a1a6729864666"
+source = "git+https://github.com/Blockworked/blockstitch?rev=abe2bdd0166fd35e7ac9b9e038b6eea8864f4199#abe2bdd0166fd35e7ac9b9e038b6eea8864f4199"
 dependencies = [
  "blockstitch-core",
  "serde",
@@ -971,7 +971,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-gpui"
 version = "0.0.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=9eef8729e41e371c306e486c223a1a6729864666#9eef8729e41e371c306e486c223a1a6729864666"
+source = "git+https://github.com/Blockworked/blockstitch?rev=abe2bdd0166fd35e7ac9b9e038b6eea8864f4199#abe2bdd0166fd35e7ac9b9e038b6eea8864f4199"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -988,7 +988,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-qml"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=9eef8729e41e371c306e486c223a1a6729864666#9eef8729e41e371c306e486c223a1a6729864666"
+source = "git+https://github.com/Blockworked/blockstitch?rev=abe2bdd0166fd35e7ac9b9e038b6eea8864f4199#abe2bdd0166fd35e7ac9b9e038b6eea8864f4199"
 dependencies = [
  "cxx-qt",
  "cxx-qt-build",
@@ -1000,7 +1000,7 @@ dependencies = [
 [[package]]
 name = "blockstitch-view"
 version = "0.1.0"
-source = "git+https://github.com/Blockworked/blockstitch?rev=9eef8729e41e371c306e486c223a1a6729864666#9eef8729e41e371c306e486c223a1a6729864666"
+source = "git+https://github.com/Blockworked/blockstitch?rev=abe2bdd0166fd35e7ac9b9e038b6eea8864f4199#abe2bdd0166fd35e7ac9b9e038b6eea8864f4199"
 dependencies = [
  "serde",
  "serde_json",
