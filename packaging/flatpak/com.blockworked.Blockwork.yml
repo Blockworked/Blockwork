@@ -95,6 +95,13 @@ modules:
   - name: blockwork
     build-options:
       prepend-path: /app/lib/blockwork-build-rust/bin
+      # Rust links with its own LLD on x86_64 only, and GNU ld can't order Qt's static libraries.
+      arch:
+        aarch64:
+          env:
+            RUSTFLAGS: >-
+              -Clink-arg=-B/app/lib/blockwork-build-rust/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld
+              -Clink-arg=-fuse-ld=lld
     buildsystem: simple
     build-commands:
       # blockwork-qt intentionally consumes the QML module from the sibling
