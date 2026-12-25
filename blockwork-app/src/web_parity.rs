@@ -436,6 +436,12 @@ fn script() -> Vec<(&'static str, Value)> {
             "key_capture_event",
             json!({ "keys": [["AltLeft", "Alt"], ["KeyK", "k"]] }),
         ),
+        /* 97 */
+        (
+            "move_instructions",
+            json!({ "strandId": "$1", "path": at(1), "targetId": null, "x": 400, "y": 700 }),
+        ),
+        /* 98 */ ("undo", json!({})),
     ]
 }
 
