@@ -10,6 +10,8 @@
 mod damage;
 mod find;
 #[cfg(any(test, all(target_os = "linux", feature = "portal-stream")))]
+mod hdr;
+#[cfg(any(test, all(target_os = "linux", feature = "portal-stream")))]
 mod held_stream;
 pub mod image;
 pub mod latest;

@@ -3,6 +3,7 @@
 
 use super::Image;
 use super::damage::Area;
+use super::hdr::{Color, Converter};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -48,12 +49,15 @@ enum Status {
     GaveUp,
 }
 
-/// A stream's frame layout: 4 bytes per pixel with red, green and blue at `order`.
+/// A stream's frame layout. A pixel is a little-endian `u32` with red, green
+/// and blue at `shifts`, `bits` wide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layout {
     pub width: u32,
     pub height: u32,
-    pub order: [usize; 3],
+    pub shifts: [u32; 3],
+    pub bits: u32,
+    pub color: Color,
 }
 
 /// One buffer from the stream.
@@ -78,6 +82,8 @@ pub struct Held {
     last_used: Instant,
     release: Option<Ended>,
     layout: Option<Layout>,
+    /// Set when the pixels aren't sRGB bytes.
+    converter: Option<Converter>,
     streaming: bool,
     image: Option<Arc<Image>>,
     seq: Option<u64>,
@@ -93,6 +99,7 @@ impl Held {
             last_used: now,
             release: None,
             layout: None,
+            converter: None,
             streaming: false,
             image: None,
             seq: None,
@@ -183,6 +190,10 @@ impl Held {
                 if self.layout.is_some_and(|old| size(old) != size(layout)) {
                     self.release.get_or_insert(Ended::Changed);
                 }
+                if self.layout.map(|old| (old.color, old.bits)) != Some((layout.color, layout.bits))
+                {
+                    self.converter = Converter::new(layout.color, layout.bits);
+                }
                 self.layout = Some(layout);
             }
             Err(why) => {
@@ -230,7 +241,7 @@ impl Held {
         let pixels = Arc::make_mut(&mut image);
         if areas
             .into_iter()
-            .all(|area| copy(&frame, layout.order, pixels, area))
+            .all(|area| copy(&frame, layout, self.converter.as_ref(), pixels, area))
         {
             self.image = Some(image);
         } else {
@@ -262,11 +273,24 @@ pub fn clip((x, y, w, h): (i32, i32, u32, u32), width: u32, height: u32) -> Opti
     })
 }
 
-/// Copies `area` into `image` as RGBA. False when the buffer is too short.
-fn copy(frame: &Incoming, order: [usize; 3], image: &mut Image, area: Area) -> bool {
+/// Copies `area` into `image` as sRGB. False when the buffer is too short.
+fn copy(
+    frame: &Incoming,
+    layout: Layout,
+    converter: Option<&Converter>,
+    image: &mut Image,
+    area: Area,
+) -> bool {
     let width = image.width as usize;
     if frame.stride < width * 4 {
         return false;
+    }
+    let mask = (1 << layout.bits) - 1;
+    // Neighbours are often the same, which saves converting them again.
+    let mut last = (0, [0, 0, 0, 255]);
+    if let Some(converter) = converter {
+        let [r, g, b] = converter.pixel([0; 3]);
+        last.1 = [r, g, b, 255];
     }
     for y in area.y as usize..(area.y + area.height) as usize {
         let from = y * frame.stride + area.x as usize * 4;
@@ -274,13 +298,27 @@ fn copy(frame: &Incoming, order: [usize; 3], image: &mut Image, area: Area) -> b
             return false;
         };
         let to = (y * width + area.x as usize) * 4;
-        for (d, s) in image.rgba[to..to + row.len()]
+        let pixels = image.rgba[to..to + row.len()]
             .as_chunks_mut::<4>()
             .0
             .iter_mut()
-            .zip(row.as_chunks::<4>().0)
-        {
-            *d = [s[order[0]], s[order[1]], s[order[2]], 255];
+            .zip(row.as_chunks::<4>().0);
+        if let Some(converter) = converter {
+            for (d, s) in pixels {
+                let word = u32::from_le_bytes(*s);
+                if word != last.0 {
+                    let values = layout.shifts.map(|shift| (word >> shift & mask) as usize);
+                    let [r, g, b] = converter.pixel(values);
+                    last = (word, [r, g, b, 255]);
+                }
+                *d = last.1;
+            }
+        } else {
+            let [r, g, b] = layout.shifts;
+            for (d, s) in pixels {
+                let word = u32::from_le_bytes(*s);
+                *d = [(word >> r) as u8, (word >> g) as u8, (word >> b) as u8, 255];
+            }
         }
     }
     true
@@ -288,13 +326,16 @@ fn copy(frame: &Incoming, order: [usize; 3], image: &mut Image, area: Area) -> b
 
 #[cfg(test)]
 mod tests {
+    use super::super::hdr::{Primaries, Transfer};
     use super::*;
 
     const DESKTOP: Bounds = (0, 0, 4, 2);
     const BGR: Layout = Layout {
         width: 4,
         height: 2,
-        order: [2, 1, 0],
+        shifts: [16, 8, 0],
+        bits: 8,
+        color: Color::SRGB,
     };
     const STRIDE: usize = 20;
 
@@ -424,7 +465,7 @@ mod tests {
         let mut held = open(now);
         // The same size in another format carries on.
         held.set_layout(Ok(Layout {
-            order: [0, 1, 2],
+            shifts: [0, 8, 16],
             ..BGR
         }));
         assert_eq!(held.should_end(now), None);
@@ -506,5 +547,124 @@ mod tests {
         held.opened((0, 0, 2, 2));
         assert_eq!(held.take(Some(DESKTOP), now), (None, false));
         assert!(matches!(held.should_end(now), Some(Ended::Unusable(_))));
+    }
+
+    const HDR: Layout = Layout {
+        width: 4,
+        height: 2,
+        shifts: [20, 10, 0],
+        bits: 10,
+        color: Color {
+            transfer: Transfer::Pq,
+            primaries: Primaries::Bt2020,
+            limited: false,
+        },
+    };
+
+    #[test]
+    fn hdr_frames_become_srgb() {
+        let now = Instant::now();
+        let mut held = open(now);
+        // Turning HDR on keeps the size, so the stream carries on.
+        held.set_layout(Ok(HDR));
+        assert_eq!(held.should_end(now), None);
+        assert_eq!(shown(&mut held, now), None);
+        // SDR white with the two spare bits set, then half of it.
+        let white = (3 << 30 | 594 << 20 | 594 << 10 | 594_u32).to_le_bytes();
+        let grey = (438 << 20 | 438 << 10 | 438_u32).to_le_bytes();
+        let row = [white, grey, grey, white, [9; 4]].concat();
+        held.frame(frame(&row.repeat(2), 1, None));
+        let (image, _) = held.take(Some(DESKTOP), now);
+        let image = image.unwrap();
+        assert_eq!(image.pixel(0, 0), [255; 3]);
+        assert!(image.pixel(1, 1).iter().all(|c| c.abs_diff(128) <= 1));
+        assert_eq!(image.pixel(3, 1), [255; 3]);
+        // And turning it off goes back to plain bytes.
+        held.set_layout(Ok(BGR));
+        held.frame(frame(&pixels([200, 100, 50]), 2, None));
+        assert_eq!(shown(&mut held, now), Some([[200, 100, 50]; 2]));
+    }
+
+    #[test]
+    #[ignore = "timing: needs optimized code and a quiet computer"]
+    fn time_a_laptop_sized_frame() {
+        let (width, height) = (2560, 1600);
+        let size = Layout {
+            width,
+            height,
+            ..BGR
+        };
+        let hlg = Color {
+            transfer: Transfer::Hlg,
+            ..HDR.color
+        };
+        // Noise is the worst case: no two neighbours are the same.
+        let mut seed = 1_u32;
+        let noise: Vec<u8> = (0..width * height)
+            .flat_map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                seed.to_le_bytes()
+            })
+            .collect();
+        // A desktop is mostly flat: runs of 16 equal pixels.
+        let flat: Vec<u8> = noise
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .step_by(16)
+            .flat_map(|pixel| pixel.repeat(16))
+            .collect();
+        let damage = Area {
+            x: 100,
+            y: 100,
+            width: 200,
+            height: 100,
+        };
+        for (name, layout) in [
+            ("8-bit sRGB", size),
+            (
+                "10-bit PQ",
+                Layout {
+                    width,
+                    height,
+                    ..HDR
+                },
+            ),
+            (
+                "10-bit HLG",
+                Layout {
+                    width,
+                    height,
+                    color: hlg,
+                    ..HDR
+                },
+            ),
+        ] {
+            let mut held = Held::new(Instant::now());
+            held.set_streaming(true);
+            held.set_layout(Ok(layout));
+            let mut seq = 0;
+            for (content, bytes) in [("noise", &noise), ("flat", &flat)] {
+                for (part, damage) in [("full", None), ("200x100", Some(vec![damage]))] {
+                    let mut times: Vec<f64> = (0..15)
+                        .map(|_| {
+                            seq += 1;
+                            let incoming = Incoming {
+                                bytes,
+                                stride: width as usize * 4,
+                                seq: Some(seq),
+                                gap: false,
+                                damage: damage.clone(),
+                            };
+                            let started = Instant::now();
+                            held.frame(incoming);
+                            started.elapsed().as_secs_f64() * 1000.0
+                        })
+                        .collect();
+                    times.sort_by(f64::total_cmp);
+                    println!("{name}, {content}, {part}: {:.3} ms", times[7]);
+                }
+            }
+        }
     }
 }

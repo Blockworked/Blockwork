@@ -200,14 +200,56 @@ mod kwin {
             return None;
         }
         try_window(id, native)
+            .and_then(|raw| raw.image())
             .inspect_err(|e| tracing::debug!("KWin CaptureWindow failed: {e}"))
             .ok()
     }
 
-    fn try_window(id: &str, native: bool) -> Result<Image, String> {
+    /// KWin's answer: a `QImage::Format` and its pixels.
+    struct Raw {
+        format: u32,
+        width: u32,
+        height: u32,
+        stride: u32,
+        data: Vec<u8>,
+    }
+
+    impl Raw {
+        fn read(reply: &zbus::Message, mut pixels: std::io::PipeReader) -> Result<Self, String> {
+            let mut data = Vec::new();
+            pixels.read_to_end(&mut data).map_err(|e| e.to_string())?;
+            let results: HashMap<String, OwnedValue> =
+                reply.body().deserialize().map_err(|e| e.to_string())?;
+            let number = |key: &str| {
+                results
+                    .get(key)
+                    .and_then(|v| u32::try_from(v).ok())
+                    .ok_or(format!("KWin's screenshot has no {key}"))
+            };
+            Ok(Raw {
+                format: number("format")?,
+                width: number("width")?,
+                height: number("height")?,
+                stride: number("stride")?,
+                data,
+            })
+        }
+
+        fn image(&self) -> Result<Image, String> {
+            decode(
+                self.format,
+                self.width,
+                self.height,
+                self.stride,
+                &self.data,
+            )
+        }
+    }
+
+    fn try_window(id: &str, native: bool) -> Result<Raw, String> {
         let _runtime = crate::dbus::enter();
         let connection = crate::kwin::connection()?;
-        let (mut read, write) = std::io::pipe().map_err(|e| e.to_string())?;
+        let (read, write) = std::io::pipe().map_err(|e| e.to_string())?;
         let mut options: HashMap<&str, Value> = HashMap::new();
         options.insert("native-resolution", native.into());
         options.insert("include-decoration", false.into());
@@ -224,30 +266,14 @@ mod kwin {
             .map_err(|e| e.to_string())?;
         drop(fd);
         drop(write);
-        let mut data = Vec::new();
-        read.read_to_end(&mut data).map_err(|e| e.to_string())?;
-        let results: HashMap<String, OwnedValue> =
-            reply.body().deserialize().map_err(|e| e.to_string())?;
-        let number = |key: &str| {
-            results
-                .get(key)
-                .and_then(|v| u32::try_from(v).ok())
-                .ok_or(format!("KWin's screenshot has no {key}"))
-        };
-        decode(
-            number("format")?,
-            number("width")?,
-            number("height")?,
-            number("stride")?,
-            &data,
-        )
+        Raw::read(&reply, read)
     }
 
     fn capture(method: &str, area: Option<(i32, i32, u32, u32)>, native: bool) -> Option<Image> {
         if UNAVAILABLE.waiting() {
             return None;
         }
-        match try_capture(method, area, native) {
+        match try_capture(method, area, native).and_then(|raw| raw.image()) {
             Ok(image) => {
                 UNAVAILABLE.succeeded();
                 Some(image)
@@ -263,10 +289,10 @@ mod kwin {
         method: &str,
         area: Option<(i32, i32, u32, u32)>,
         native: bool,
-    ) -> Result<Image, String> {
+    ) -> Result<Raw, String> {
         let _runtime = crate::dbus::enter();
         let connection = crate::kwin::connection()?;
-        let (mut read, write) = std::io::pipe().map_err(|e| e.to_string())?;
+        let (read, write) = std::io::pipe().map_err(|e| e.to_string())?;
         let mut options: HashMap<&str, Value> = HashMap::new();
         options.insert("native-resolution", native.into());
         // Blockwork may run inside the window it's watching (blockwork-ffi).
@@ -292,23 +318,39 @@ mod kwin {
         // KWin writes the pixels after replying; closing our end ends the read.
         drop(fd);
         drop(write);
-        let mut data = Vec::new();
-        read.read_to_end(&mut data).map_err(|e| e.to_string())?;
-        let results: HashMap<String, OwnedValue> =
-            reply.body().deserialize().map_err(|e| e.to_string())?;
-        let number = |key: &str| {
-            results
-                .get(key)
-                .and_then(|v| u32::try_from(v).ok())
-                .ok_or(format!("KWin's screenshot has no {key}"))
-        };
-        decode(
-            number("format")?,
-            number("width")?,
-            number("height")?,
-            number("stride")?,
-            &data,
-        )
+        Raw::read(&reply, read)
+    }
+
+    /// Reads part of each monitor and prints only its format and value range.
+    #[cfg(test)]
+    #[test]
+    #[ignore = "reads the real screen: needs a KDE Wayland session"]
+    fn each_monitor_arrives_as_plain_8_bit() {
+        let outputs = wayland_display::logical_outputs().expect("no Wayland outputs");
+        for output in outputs {
+            let b = &output.bounds;
+            let (width, height) = (b.width.min(640), b.height.min(480));
+            let (x, y) = (b.x + (b.width - width) / 2, b.y + (b.height - height) / 2);
+            let area = Some((x, y, width as u32, height as u32));
+            let raw = try_capture("CaptureArea", area, true).unwrap();
+            let image = raw.image().unwrap();
+            print!(
+                "monitor at {},{}: QImage format {}, {}x{}, {} bytes a row",
+                b.x, b.y, raw.format, raw.width, raw.height, raw.stride
+            );
+            for (channel, name) in ["red", "green", "blue"].iter().enumerate() {
+                let values = || image.rgba.iter().skip(channel).step_by(4).copied();
+                let count = values().count() as f64;
+                print!(
+                    ", {name} {} to {} (mean {:.0}, {:.1}% at 255)",
+                    values().min().unwrap(),
+                    values().max().unwrap(),
+                    values().map(f64::from).sum::<f64>() / count,
+                    values().filter(|v| *v == 255).count() as f64 / count * 100.0
+                );
+            }
+            println!();
+        }
     }
 
     /// Raw QImage pixels to RGBA. Alpha is dropped: the desktop is opaque.

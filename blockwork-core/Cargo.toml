@@ -23,7 +23,7 @@ onnx = ["dep:tract-onnx"]
 gpu = ["onnx", "dep:tract-cuda", "dep:tract-metal"]
 # Wayland captures from one held ScreenCast portal stream instead of a
 # screenshot per check, where nothing faster works. Needs libpipewire at
-# build time; not yet tried on a real desktop.
+# build time; not yet tried on a real desktop. HDR streams become sRGB.
 portal-stream = ["dep:ashpd", "dep:pipewire"]
 
 [[example]]

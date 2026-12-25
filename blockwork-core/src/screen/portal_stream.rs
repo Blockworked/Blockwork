@@ -6,6 +6,7 @@
 //! skips it after that until the user revokes it.
 
 use super::Image;
+use super::hdr::{Color, Primaries, Transfer};
 use super::held_stream::{Bounds, Ended, Held, Incoming, Layout, clip};
 use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 use ashpd::desktop::{PersistMode, ResponseError, Session};
@@ -16,7 +17,7 @@ use pw::stream::StreamState;
 use spa::buffer::ChunkFlags;
 use spa::buffer::meta::{MetaHeader, MetaHeaderFlags, MetaVideoDamage};
 use spa::param::video::{VideoFormat, VideoInfoRaw};
-use spa::pod::{Object, Pod, Property, Value, serialize::PodSerializer};
+use spa::pod::{Object, Pod, Property, PropertyFlags, Value, serialize::PodSerializer};
 use spa::utils::{Choice, ChoiceEnum, ChoiceFlags, Id};
 use std::cell::RefCell;
 use std::os::fd::OwnedFd;
@@ -277,9 +278,10 @@ fn receive(
         })
         .register()?;
 
-    let format = format_pod();
-    let mut params: Vec<&Pod> = format
+    let formats = [plain_format(), hdr_format()];
+    let mut params: Vec<&Pod> = formats
         .iter()
+        .flatten()
         .filter_map(|bytes| Pod::from_bytes(bytes))
         .collect();
     stream.connect(
@@ -309,26 +311,50 @@ fn receive(
     }
 }
 
-/// The frame layout in a negotiated format, if its colors read as plain RGB.
+/// The frame layout in a negotiated format, if its colors can be read.
 fn layout(param: &Pod) -> Result<Layout, String> {
     let mut format = VideoInfoRaw::default();
     format
         .parse(param)
         .map_err(|e| format!("unreadable stream format: {e}"))?;
-    let order = match format.format() {
-        VideoFormat::BGRx | VideoFormat::BGRA => [2, 1, 0],
-        VideoFormat::RGBx | VideoFormat::RGBA => [0, 1, 2],
+    let (bits, shifts) = match format.format() {
+        VideoFormat::BGRx | VideoFormat::BGRA => (8, [16, 8, 0]),
+        VideoFormat::RGBx | VideoFormat::RGBA => (8, [0, 8, 16]),
+        VideoFormat::xRGB_210LE | VideoFormat::ARGB_210LE => (10, [20, 10, 0]),
+        VideoFormat::xBGR_210LE | VideoFormat::ABGR_210LE => (10, [0, 10, 20]),
+        VideoFormat::RGBx_102LE | VideoFormat::RGBA_102LE => (10, [22, 12, 2]),
+        VideoFormat::BGRx_102LE | VideoFormat::BGRA_102LE => (10, [2, 12, 22]),
         other => return Err(format!("unsupported pixel format {other:?}")),
     };
-    // 8-bit HDR would come out washed out and never match a saved image.
-    if matches!(
-        format.transfer_function(),
-        spa::sys::SPA_VIDEO_TRANSFER_SMPTE2084
-            | spa::sys::SPA_VIDEO_TRANSFER_ARIB_STD_B67
-            | spa::sys::SPA_VIDEO_TRANSFER_GAMMA10
-    ) {
-        return Err("the monitor streams HDR colors: turn HDR off to use the stream".into());
-    }
+    // Most desktops leave these out for plain 8-bit sRGB. Anything else has
+    // to say what it is: a wrong guess would never match a saved image.
+    let transfer = match format.transfer_function() {
+        spa::sys::SPA_VIDEO_TRANSFER_UNKNOWN if bits == 8 => Transfer::Srgb,
+        spa::sys::SPA_VIDEO_TRANSFER_SRGB
+        | spa::sys::SPA_VIDEO_TRANSFER_GAMMA22
+        | spa::sys::SPA_VIDEO_TRANSFER_BT709
+        | spa::sys::SPA_VIDEO_TRANSFER_BT601
+        | spa::sys::SPA_VIDEO_TRANSFER_BT2020_10
+        | spa::sys::SPA_VIDEO_TRANSFER_BT2020_12 => Transfer::Srgb,
+        spa::sys::SPA_VIDEO_TRANSFER_SMPTE2084 => Transfer::Pq,
+        spa::sys::SPA_VIDEO_TRANSFER_ARIB_STD_B67 => Transfer::Hlg,
+        spa::sys::SPA_VIDEO_TRANSFER_GAMMA10 => Transfer::Linear,
+        other => return Err(format!("unsupported stream transfer function {other}")),
+    };
+    let primaries = match format.color_primaries() {
+        spa::sys::SPA_VIDEO_COLOR_PRIMARIES_UNKNOWN if bits == 8 && transfer == Transfer::Srgb => {
+            Primaries::Bt709
+        }
+        spa::sys::SPA_VIDEO_COLOR_PRIMARIES_BT709 => Primaries::Bt709,
+        spa::sys::SPA_VIDEO_COLOR_PRIMARIES_BT2020 => Primaries::Bt2020,
+        other => return Err(format!("unsupported stream color primaries {other}")),
+    };
+    // RGB is full range unless it says otherwise.
+    let limited = match format.color_range() {
+        spa::sys::SPA_VIDEO_COLOR_RANGE_UNKNOWN | spa::sys::SPA_VIDEO_COLOR_RANGE_0_255 => false,
+        spa::sys::SPA_VIDEO_COLOR_RANGE_16_235 => true,
+        other => return Err(format!("unsupported stream color range {other}")),
+    };
     let size = format.size();
     if size.width == 0 || size.height == 0 {
         return Err("the stream has no size".into());
@@ -336,7 +362,13 @@ fn layout(param: &Pod) -> Result<Layout, String> {
     Ok(Layout {
         width: size.width,
         height: size.height,
-        order,
+        shifts,
+        bits,
+        color: Color {
+            transfer,
+            primaries,
+            limited,
+        },
     })
 }
 
@@ -399,25 +431,77 @@ fn meta(kind: u32, size: Choice<i32>) -> Option<Vec<u8>> {
     })
 }
 
-/// Raw 8-bit RGB frames in shared memory, any size and rate.
-fn format_pod() -> Option<Vec<u8>> {
+/// A property that may be any of `ids`, the first one preferred.
+fn one_of(key: u32, ids: &[u32], flags: PropertyFlags) -> Property {
+    let alternatives: Vec<Id> = ids.iter().copied().map(Id).collect();
+    let value = Value::Choice(spa::pod::ChoiceValue::Id(Choice(
+        ChoiceFlags::empty(),
+        ChoiceEnum::Enum {
+            default: alternatives[0],
+            alternatives,
+        },
+    )));
+    Property { key, flags, value }
+}
+
+/// 8-bit RGB, offered first: the desktop then converts HDR itself, just as
+/// it does for screenshots.
+fn plain_format() -> Option<Vec<u8>> {
+    serialize(raw_format(&[
+        VideoFormat::BGRx,
+        VideoFormat::BGRA,
+        VideoFormat::RGBx,
+        VideoFormat::RGBA,
+    ]))
+}
+
+/// 10-bit RGB that says which colors it holds. Both are mandatory, or
+/// PipeWire would fill in PQ for a desktop that doesn't say.
+fn hdr_format() -> Option<Vec<u8>> {
+    let mut object = raw_format(&[
+        VideoFormat::xRGB_210LE,
+        VideoFormat::xBGR_210LE,
+        VideoFormat::RGBx_102LE,
+        VideoFormat::BGRx_102LE,
+        VideoFormat::ARGB_210LE,
+        VideoFormat::ABGR_210LE,
+        VideoFormat::RGBA_102LE,
+        VideoFormat::BGRA_102LE,
+    ]);
+    object.properties.extend([
+        one_of(
+            spa::sys::SPA_FORMAT_VIDEO_transferFunction,
+            &[
+                spa::sys::SPA_VIDEO_TRANSFER_SMPTE2084,
+                spa::sys::SPA_VIDEO_TRANSFER_ARIB_STD_B67,
+                spa::sys::SPA_VIDEO_TRANSFER_GAMMA10,
+                spa::sys::SPA_VIDEO_TRANSFER_SRGB,
+                spa::sys::SPA_VIDEO_TRANSFER_GAMMA22,
+                spa::sys::SPA_VIDEO_TRANSFER_BT709,
+            ],
+            PropertyFlags::MANDATORY,
+        ),
+        one_of(
+            spa::sys::SPA_FORMAT_VIDEO_colorPrimaries,
+            &[
+                spa::sys::SPA_VIDEO_COLOR_PRIMARIES_BT2020,
+                spa::sys::SPA_VIDEO_COLOR_PRIMARIES_BT709,
+            ],
+            PropertyFlags::MANDATORY,
+        ),
+    ]);
+    serialize(object)
+}
+
+/// Raw frames in shared memory, any size and rate.
+fn raw_format(formats: &[VideoFormat]) -> Object {
     use spa::param::format::{FormatProperties, MediaSubtype, MediaType};
-    let object = spa::pod::object!(
+    let ids: Vec<u32> = formats.iter().map(|format| format.as_raw()).collect();
+    let mut object = spa::pod::object!(
         spa::utils::SpaTypes::ObjectParamFormat,
         spa::param::ParamType::EnumFormat,
         spa::pod::property!(FormatProperties::MediaType, Id, MediaType::Video),
         spa::pod::property!(FormatProperties::MediaSubtype, Id, MediaSubtype::Raw),
-        spa::pod::property!(
-            FormatProperties::VideoFormat,
-            Choice,
-            Enum,
-            Id,
-            VideoFormat::BGRx,
-            VideoFormat::BGRx,
-            VideoFormat::BGRA,
-            VideoFormat::RGBx,
-            VideoFormat::RGBA
-        ),
         spa::pod::property!(
             FormatProperties::VideoSize,
             Choice,
@@ -449,7 +533,12 @@ fn format_pod() -> Option<Vec<u8>> {
             }
         ),
     );
-    serialize(object)
+    object.properties.push(one_of(
+        FormatProperties::VideoFormat.as_raw(),
+        &ids,
+        PropertyFlags::empty(),
+    ));
+    object
 }
 
 /// Buffers in shared memory. A GPU buffer could be read while it's drawn.
@@ -497,11 +586,21 @@ mod tests {
     const SIZE: (u32, u32) = (64, 48);
     const LIMIT: Duration = Duration::from_secs(10);
 
-    fn parsed(format: VideoFormat, transfer: u32) -> Result<Layout, String> {
+    /// Transfer function, primaries and range, as a desktop names them.
+    type Named = (u32, u32, u32);
+    const UNNAMED: Named = (0, 0, 0);
+    const PQ: Named = (
+        spa::sys::SPA_VIDEO_TRANSFER_SMPTE2084,
+        spa::sys::SPA_VIDEO_COLOR_PRIMARIES_BT2020,
+        0,
+    );
+
+    /// One fixed format, with its colors mandatory the way GNOME sends them.
+    fn fixed(id: spa::param::ParamType, format: VideoFormat, named: Named) -> Vec<u8> {
         use spa::param::format::{FormatProperties, MediaSubtype, MediaType};
         let mut object = spa::pod::object!(
             spa::utils::SpaTypes::ObjectParamFormat,
-            spa::param::ParamType::Format,
+            id,
             spa::pod::property!(FormatProperties::MediaType, Id, MediaType::Video),
             spa::pod::property!(FormatProperties::MediaSubtype, Id, MediaSubtype::Raw),
             spa::pod::property!(FormatProperties::VideoFormat, Id, format),
@@ -513,39 +612,101 @@ mod tests {
                     height: SIZE.1
                 }
             ),
+            spa::pod::property!(
+                FormatProperties::VideoFramerate,
+                Fraction,
+                spa::utils::Fraction { num: 0, denom: 1 }
+            ),
         );
-        object.properties.push(Property::new(
-            spa::sys::SPA_FORMAT_VIDEO_transferFunction,
-            Value::Id(Id(transfer)),
-        ));
-        let bytes = serialize(object).unwrap();
+        for (key, value) in [
+            (spa::sys::SPA_FORMAT_VIDEO_transferFunction, named.0),
+            (spa::sys::SPA_FORMAT_VIDEO_colorPrimaries, named.1),
+            (spa::sys::SPA_FORMAT_VIDEO_colorRange, named.2),
+        ] {
+            if value != 0 {
+                object.properties.push(Property {
+                    key,
+                    flags: PropertyFlags::MANDATORY,
+                    value: Value::Id(Id(value)),
+                });
+            }
+        }
+        serialize(object).unwrap()
+    }
+
+    fn parsed(format: VideoFormat, named: Named) -> Result<Layout, String> {
+        let bytes = fixed(spa::param::ParamType::Format, format, named);
         layout(Pod::from_bytes(&bytes).unwrap())
     }
 
     #[test]
-    fn only_plain_eight_bit_colors_are_accepted() {
-        let srgb = spa::sys::SPA_VIDEO_TRANSFER_SRGB;
-        for (format, order) in [
-            (VideoFormat::BGRx, [2, 1, 0]),
-            (VideoFormat::RGBA, [0, 1, 2]),
-        ] {
-            let expected = Layout {
+    fn formats_are_read_or_refused() {
+        use spa::sys::*;
+        let srgb = (SPA_VIDEO_TRANSFER_SRGB, SPA_VIDEO_COLOR_PRIMARIES_BT709, 0);
+        let expected = |shifts, bits, color| {
+            Ok(Layout {
                 width: SIZE.0,
                 height: SIZE.1,
-                order,
-            };
-            assert_eq!(parsed(format, srgb), Ok(expected));
-            assert_eq!(parsed(format, 0), Ok(expected));
+                shifts,
+                bits,
+                color,
+            })
+        };
+        for named in [UNNAMED, srgb] {
+            for (format, shifts) in [
+                (VideoFormat::BGRx, [16, 8, 0]),
+                (VideoFormat::RGBA, [0, 8, 16]),
+            ] {
+                assert_eq!(parsed(format, named), expected(shifts, 8, Color::SRGB));
+            }
         }
-        assert!(parsed(VideoFormat::xRGB_210LE, srgb).is_err());
-        assert!(parsed(VideoFormat::NV12, srgb).is_err());
-        let hdr = parsed(VideoFormat::BGRx, spa::sys::SPA_VIDEO_TRANSFER_SMPTE2084);
-        assert!(hdr.unwrap_err().contains("HDR"));
+        let pq = Color {
+            transfer: Transfer::Pq,
+            primaries: Primaries::Bt2020,
+            limited: false,
+        };
+        for (format, shifts) in [
+            (VideoFormat::xRGB_210LE, [20, 10, 0]),
+            (VideoFormat::ABGR_210LE, [0, 10, 20]),
+            (VideoFormat::RGBx_102LE, [22, 12, 2]),
+            (VideoFormat::BGRA_102LE, [2, 12, 22]),
+        ] {
+            assert_eq!(parsed(format, PQ), expected(shifts, 10, pq));
+        }
+        let limited = Color {
+            transfer: Transfer::Hlg,
+            limited: true,
+            ..pq
+        };
+        let named = (
+            SPA_VIDEO_TRANSFER_ARIB_STD_B67,
+            PQ.1,
+            SPA_VIDEO_COLOR_RANGE_16_235,
+        );
+        assert_eq!(
+            parsed(VideoFormat::xRGB_210LE, named),
+            expected([20, 10, 0], 10, limited)
+        );
+        for (format, named) in [
+            (VideoFormat::NV12, srgb),
+            (VideoFormat::RGBA_F16, PQ),
+            // 10 bits, or HDR, without saying which colors.
+            (VideoFormat::xRGB_210LE, UNNAMED),
+            (VideoFormat::xRGB_210LE, (PQ.0, 0, 0)),
+            (VideoFormat::BGRx, (PQ.0, 0, 0)),
+            (VideoFormat::BGRx, (SPA_VIDEO_TRANSFER_LOG100, PQ.1, 0)),
+            (
+                VideoFormat::xRGB_210LE,
+                (PQ.0, SPA_VIDEO_COLOR_PRIMARIES_ADOBERGB, 0),
+            ),
+        ] {
+            assert!(parsed(format, named).is_err(), "{format:?} {named:?}");
+        }
     }
 
     #[test]
     fn the_stream_parameters_are_valid() {
-        for bytes in [format_pod(), buffers(), damage_meta()] {
+        for bytes in [plain_format(), hdr_format(), buffers(), damage_meta()] {
             assert!(Pod::from_bytes(&bytes.unwrap()).is_some());
         }
     }
@@ -634,8 +795,9 @@ context.modules = [
         }
     }
 
-    /// Streams frames of one color, 50 a second, until `stop`.
-    fn monitor(socket: &Path, color: Arc<AtomicU32>, stop: Arc<AtomicBool>) {
+    /// Offers `formats` and streams frames of one pixel value, 50 a second,
+    /// until `stop`.
+    fn monitor(socket: &Path, formats: Vec<Vec<u8>>, color: Arc<AtomicU32>, stop: Arc<AtomicBool>) {
         let fd = UnixStream::connect(socket).unwrap().into();
         pw::init();
         let mainloop = pw::main_loop::MainLoopRc::new(None).unwrap();
@@ -685,13 +847,16 @@ context.modules = [
             })
             .register()
             .unwrap();
-        let format = fixed_format();
+        let mut formats: Vec<&Pod> = formats
+            .iter()
+            .map(|bytes| Pod::from_bytes(bytes).unwrap())
+            .collect();
         stream
             .connect(
                 spa::utils::Direction::Output,
                 None,
                 pw::stream::StreamFlags::DRIVER | pw::stream::StreamFlags::MAP_BUFFERS,
-                &mut [Pod::from_bytes(&format).unwrap()],
+                &mut formats,
             )
             .unwrap();
         while !stop.load(Ordering::Relaxed) {
@@ -704,48 +869,36 @@ context.modules = [
         }
     }
 
-    /// The one format the synthetic monitor offers.
-    fn fixed_format() -> Vec<u8> {
-        use spa::param::format::{FormatProperties, MediaSubtype, MediaType};
-        serialize(spa::pod::object!(
-            spa::utils::SpaTypes::ObjectParamFormat,
-            spa::param::ParamType::EnumFormat,
-            spa::pod::property!(FormatProperties::MediaType, Id, MediaType::Video),
-            spa::pod::property!(FormatProperties::MediaSubtype, Id, MediaSubtype::Raw),
-            spa::pod::property!(FormatProperties::VideoFormat, Id, VideoFormat::BGRx),
-            spa::pod::property!(
-                FormatProperties::VideoSize,
-                Rectangle,
-                spa::utils::Rectangle {
-                    width: SIZE.0,
-                    height: SIZE.1
-                }
-            ),
-            spa::pod::property!(
-                FormatProperties::VideoFramerate,
-                Fraction,
-                spa::utils::Fraction { num: 0, denom: 1 }
-            ),
-        ))
-        .unwrap()
+    /// A desktop of its own that streams to `receive`.
+    struct Share {
+        server: Server,
+        shared: Shared,
+        color: Arc<AtomicU32>,
+        quit: Arc<AtomicBool>,
+        source: Option<std::thread::JoinHandle<()>>,
+        stopped: Arc<AtomicBool>,
+        receiver: Option<std::thread::JoinHandle<Ended>>,
     }
 
-    #[test]
-    #[ignore = "starts a private PipeWire: needs pipewire and pw-link"]
-    fn frames_arrive_from_a_private_pipewire_until_it_ends() {
-        let desktop = (0, 0, SIZE.0 as i32, SIZE.1 as i32);
-        for user_stops in [true, false] {
-            let mut server = Server::start();
-            let color = Arc::new(AtomicU32::new(0x00ff_0000));
+    const DESKTOP: Bounds = (0, 0, SIZE.0 as i32, SIZE.1 as i32);
+
+    impl Share {
+        fn start(formats: &[(VideoFormat, Named)], pixel: u32) -> Self {
+            let server = Server::start();
+            let color = Arc::new(AtomicU32::new(pixel));
             let quit = Arc::new(AtomicBool::new(false));
             let source = {
                 let (socket, color, quit) = (server.socket(), color.clone(), quit.clone());
-                std::thread::spawn(move || monitor(&socket, color, quit))
+                let formats = formats
+                    .iter()
+                    .map(|&(format, named)| fixed(spa::param::ParamType::EnumFormat, format, named))
+                    .collect();
+                std::thread::spawn(move || monitor(&socket, formats, color, quit))
             };
             let shared: Shared = Arc::new(Mutex::new(Held::new(Instant::now())));
-            assert!(lock(&shared).take(Some(desktop), Instant::now()).1);
+            assert!(lock(&shared).take(Some(DESKTOP), Instant::now()).1);
             lock(&shared).set_restorable(true);
-            lock(&shared).opened(desktop);
+            lock(&shared).opened(DESKTOP);
             let stopped = Arc::new(AtomicBool::new(false));
             let receiver = {
                 let (shared, stopped) = (shared.clone(), stopped.clone());
@@ -758,33 +911,99 @@ context.modules = [
                 })
             };
             server.link();
-            let corner = || {
-                lock(&shared)
-                    .take(Some(desktop), Instant::now())
-                    .0
-                    .map(|image| image.pixel(SIZE.0 - 1, SIZE.1 - 1))
-            };
-            until("a red frame", || {
-                (corner() == Some([255, 0, 0])).then_some(())
+            Share {
+                server,
+                shared,
+                color,
+                quit,
+                source: Some(source),
+                stopped,
+                receiver: Some(receiver),
+            }
+        }
+
+        fn corner(&self) -> Option<[u8; 3]> {
+            lock(&self.shared)
+                .take(Some(DESKTOP), Instant::now())
+                .0
+                .map(|image| image.pixel(SIZE.0 - 1, SIZE.1 - 1))
+        }
+
+        fn wait_for(&self, color: Option<[u8; 3]>) {
+            until(&format!("{color:?}"), || {
+                (self.corner() == color).then_some(())
             });
-            color.store(0x0000_00ff, Ordering::Relaxed);
-            until("a blue frame", || {
-                (corner() == Some([0, 0, 255])).then_some(())
-            });
+        }
+
+        fn stop_source(&mut self) {
+            self.quit.store(true, Ordering::Relaxed);
+            if let Some(source) = self.source.take() {
+                source.join().unwrap();
+            }
+        }
+
+        fn ended(&mut self) -> Ended {
+            self.receiver.take().unwrap().join().unwrap()
+        }
+    }
+
+    impl Drop for Share {
+        fn drop(&mut self) {
+            self.quit.store(true, Ordering::Relaxed);
+            self.stopped.store(true, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    #[ignore = "starts a private PipeWire: needs pipewire and pw-link"]
+    fn frames_arrive_from_a_private_pipewire_until_it_ends() {
+        for user_stops in [true, false] {
+            let mut share = Share::start(&[(VideoFormat::BGRx, UNNAMED)], 0x00ff_0000);
+            share.wait_for(Some([255, 0, 0]));
+            share.color.store(0x0000_00ff, Ordering::Relaxed);
+            share.wait_for(Some([0, 0, 255]));
 
             // The monitor goes away: no picture rather than the last one.
-            quit.store(true, Ordering::Relaxed);
-            source.join().unwrap();
-            until("no frame", || corner().is_none().then_some(()));
+            share.stop_source();
+            share.wait_for(None);
 
             if user_stops {
-                stopped.store(true, Ordering::Relaxed);
+                share.stopped.store(true, Ordering::Relaxed);
             } else {
-                server.child.kill().unwrap();
+                share.server.child.kill().unwrap();
             }
-            let why = receiver.join().unwrap();
+            let why = share.ended();
             assert_eq!(why == Ended::Refused, user_stops, "{why:?}");
             assert_eq!(matches!(why, Ended::Failed(_)), !user_stops, "{why:?}");
         }
+    }
+
+    #[test]
+    #[ignore = "starts a private PipeWire: needs pipewire and pw-link"]
+    fn hdr_is_converted_from_a_private_pipewire() {
+        let hdr = (VideoFormat::xRGB_210LE, PQ);
+        // 594 is SDR white in PQ, 438 is sRGB 128 on that white.
+        let share = Share::start(&[hdr], 594 << 20 | 594 << 10 | 594);
+        share.wait_for(Some([255; 3]));
+        share
+            .color
+            .store(438 << 20 | 438 << 10 | 438, Ordering::Relaxed);
+        until("grey", || {
+            let grey = share.corner()?;
+            grey.iter().all(|c| c.abs_diff(128) <= 1).then_some(())
+        });
+        drop(share);
+
+        // Plain colors win, even when the desktop lists them last.
+        let share = Share::start(&[hdr, (VideoFormat::BGRx, UNNAMED)], 0x00ff_0000);
+        share.wait_for(Some([255, 0, 0]));
+        assert_eq!(lock(&share.shared).layout().map(|l| l.bits), Some(8));
+        drop(share);
+
+        // 10-bit frames that don't name their colors are never used.
+        let share = Share::start(&[(VideoFormat::xRGB_210LE, UNNAMED)], 0);
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(share.corner(), None);
+        assert_eq!(lock(&share.shared).layout(), None);
     }
 }
