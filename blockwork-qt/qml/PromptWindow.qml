@@ -266,12 +266,27 @@ ApplicationWindow {
                 Accessible.onPressAction: root.answer("ok", modelData)
                 width: menuList.width; height: 30; radius: 4
                 color: ListView.isCurrentItem ? Theme.selection : menuHover.hovered ? Theme.panel : "transparent"
-                HoverHandler { id: menuHover; onHoveredChanged: if (hovered) menuList.currentIndex = index }
+                HoverHandler { id: menuHover }
                 Text { anchors.verticalCenter: parent.verticalCenter; x: 10; width: parent.width - 20; text: modelData; elide: Text.ElideRight; color: Theme.text; font.pixelSize: 13 }
                 TapHandler { onTapped: root.answer("ok", modelData) }
             }
             Keys.onUpPressed: decrementCurrentIndex()
             Keys.onDownPressed: incrementCurrentIndex()
+            onVisibleChanged: menuPointer.last = null
+            // Only a moving pointer selects, so items scrolling or opening under a still one don't undo the arrow keys.
+            HoverHandler {
+                id: menuPointer
+                property var last: null
+                onPointChanged: {
+                    if (!hovered) return;
+                    const at = point.scenePosition;
+                    const moved = last !== null && (last.x !== at.x || last.y !== at.y);
+                    last = Qt.point(at.x, at.y);
+                    const spot = menuList.contentItem.mapFromItem(null, at.x, at.y);
+                    const under = moved ? menuList.indexAt(spot.x, spot.y) : -1;
+                    if (under >= 0) menuList.currentIndex = under;
+                }
+            }
         }
     }
 

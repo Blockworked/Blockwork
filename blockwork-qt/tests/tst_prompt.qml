@@ -193,6 +193,20 @@ Item {
             keyClick(Qt.Key_Return);
             reply("ok", "Paste");
         }
+        function test_menu_follows_a_moving_pointer_only() {
+            configure("menu", {options: Array.from({length: 20}, (_, i) => "Item " + i), x: 40, y: 40});
+            const list = control("promptMenu");
+            tryCompare(list, "activeFocus", true);
+            mouseMove(list, 20, 15);
+            mouseMove(list, 24, 45);
+            tryCompare(list, "currentIndex", 1);
+            // Scrolling to the end slides other items under the still pointer.
+            for (let i = 0; i < 18; i++) keyClick(Qt.Key_Down);
+            tryVerify(() => list.atYEnd);
+            compare(list.currentIndex, 19);
+            mouseMove(list, 24, 47);
+            tryVerify(() => list.currentIndex < 19);
+        }
         function test_tooltip_closes_after_its_time() {
             bridge.requestJson = JSON.stringify({kind: "tooltip", title: "tip", message: "Saved!", duration_ms: 200, default: "BottomRight"});
             compare(control("promptTooltip").text, "Saved!");
