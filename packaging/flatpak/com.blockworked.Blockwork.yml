@@ -104,6 +104,8 @@ modules:
       - |
         set -e
         cp -a .flatpak-blockstitch ../blockstitch
+        # GPUI compiles in its README, a symlink out of the crate that vendoring leaves dangling.
+        cp flatpak-cargo/git/gpui-*/README.md cargo/README.md
         # The SDK's Qt; without QMAKE, CXX-Qt only takes exact x.y.0 versions and tries to download one.
         export QMAKE="$(command -v qmake6 || command -v qmake)"
         test -n "$QMAKE"

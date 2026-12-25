@@ -133,6 +133,21 @@ pub fn web_code_to_rdev_name(code: &str) -> Option<String> {
     Some(name.to_string())
 }
 
+pub fn is_modifier_code(code: &str) -> bool {
+    matches!(
+        code,
+        "ShiftLeft"
+            | "ShiftRight"
+            | "ControlLeft"
+            | "ControlRight"
+            | "AltLeft"
+            | "AltRight"
+            | "MetaLeft"
+            | "MetaRight"
+            | "CapsLock"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,19 +163,4 @@ mod tests {
             assert!(web_code_to_macro_key(&code).is_some(), "{code}");
         }
     }
-}
-
-pub fn is_modifier_code(code: &str) -> bool {
-    matches!(
-        code,
-        "ShiftLeft"
-            | "ShiftRight"
-            | "ControlLeft"
-            | "ControlRight"
-            | "AltLeft"
-            | "AltRight"
-            | "MetaLeft"
-            | "MetaRight"
-            | "CapsLock"
-    )
 }

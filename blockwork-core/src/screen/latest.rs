@@ -538,7 +538,8 @@ mod tests {
             Some(FrameError::Cancelled)
         );
         drop(frames);
-        assert!(started.elapsed() < Duration::from_millis(150));
+        // The capture never finishes, so a slow machine still tells bounded from hung.
+        assert!(started.elapsed() < LIMIT);
         assert_eq!(
             reader
                 .wait(Watermark::default(), LIMIT, Instant::now() + LIMIT, || {

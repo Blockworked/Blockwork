@@ -239,11 +239,7 @@ pub(crate) fn build(id: &str) -> Result<Macro, String> {
         .into_iter()
         .find(|t| t.info.id == id)
         .ok_or("unknown template")?;
-    let mut mac = Macro::new(
-        template.info.name.into(),
-        template.info.description.into(),
-        vec![],
-    );
+    let mut mac = Macro::new(template.info.name, template.info.description, vec![]);
     std::sync::Arc::make_mut(&mut mac.graph.strands[0]).instructions = (template.build)().into();
     for (index, instructions) in (template.more)().into_iter().enumerate() {
         let mut strand = blockwork_core::macros::Strand::new(0, 160 * (index as i32 + 1));

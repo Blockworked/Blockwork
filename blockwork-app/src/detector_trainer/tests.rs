@@ -132,22 +132,22 @@ fn dispatch_capture(
 fn capture_region_survives_reopening_and_crops_frames() {
     let root = TempProject::new();
     let mut project = Project::create(&root.0, vec!["target".into()]).unwrap();
-    let region = Some(Rect {
+    let region = Rect {
         x: 2.0,
         y: 2.0,
         width: 2.0,
         height: 2.0,
-    });
-    project.set_capture_region(region).unwrap();
+    };
+    project.set_capture_region(Some(region)).unwrap();
     let mut project = Project::open(&root.0).unwrap();
-    assert_eq!(project.capture_region(), region);
+    assert_eq!(project.capture_region(), Some(region));
 
     let source = Fixture::default();
     let window = window("selected");
     let shot = source.capture(&window.window_ref()).unwrap();
     let larger = Rect {
         width: 8.0,
-        ..region.unwrap()
+        ..region
     };
     assert!(crop_capture(source.capture(&window.window_ref()).unwrap(), Some(larger)).is_err());
     let shot = crop_capture(shot, project.capture_region()).unwrap();

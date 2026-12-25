@@ -27,7 +27,11 @@ jobs:
           key: macos-core-${{ matrix.runner }}
       # Deliberately no Qt/app dependency to supply core features by unification:
       # the Geode embedder must also compile on its own.
-      - run: cargo test -p blockwork-core -p blockwork-ffi
+      # macOS has no virtual gamepad, and these runners stall threads past the
+      # 100 ms focus limit the pulse test needs. Linux and Windows run it.
+      - run: >
+          cargo test -p blockwork-core -p blockwork-ffi --
+          --skip timed_pulses_observe_then_apply_and_release_each_control
       - name: Test native macOS bundle validation
         run: python3 scripts/macos/test-verify-bundle.py
 
