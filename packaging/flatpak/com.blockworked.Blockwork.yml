@@ -105,9 +105,11 @@ modules:
         set -e
         cp -a .flatpak-blockstitch ../blockstitch
         # Files the vendored crates compile in from outside their own folder:
-        # GPUI's README (a symlink) and blockstitch's icon list.
+        # GPUI's README (a symlink), and blockstitch's icon list and fonts.
         cp flatpak-cargo/git/gpui-*/README.md cargo/README.md
         cp -r flatpak-cargo/git/blockstitch-*/qml cargo/qml
+        mkdir -p cargo/tests/parity
+        cp -r flatpak-cargo/git/blockstitch-*/tests/parity/fonts cargo/tests/parity/fonts
         # The SDK's Qt; without QMAKE, CXX-Qt only takes exact x.y.0 versions and tries to download one.
         export QMAKE="$(command -v qmake6 || command -v qmake)"
         test -n "$QMAKE"

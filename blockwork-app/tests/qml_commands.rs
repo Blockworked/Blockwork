@@ -88,14 +88,15 @@ fn arms() -> Vec<(Vec<String>, String)> {
     arms
 }
 
-/// Every command name some dispatcher matches, and the gestures
-/// blockstitch translates for both.
+/// Every command name some dispatcher matches, the gestures blockstitch
+/// translates for both, and the one the daemon answers itself (`server.rs`).
 fn dispatched() -> BTreeSet<String> {
     let shared = CANVAS_EDIT_ARGS.iter().map(|(name, _)| name.to_string());
     arms()
         .into_iter()
         .flat_map(|(names, _)| names)
         .chain(shared)
+        .chain(["switch_interface".to_string()])
         .collect()
 }
 

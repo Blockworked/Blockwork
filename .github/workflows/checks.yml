@@ -126,7 +126,7 @@ jobs:
         run: cargo clippy --workspace --exclude blockwork-gpui --all-targets -- -D warnings
 
       - name: Tests
-        run: cargo test --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
+        run: cargo test --no-fail-fast --workspace --exclude blockwork-linux-bridge --exclude blockwork-gpui
 
       # Records from a fake touchscreen and plays into a fake uinput.
       - name: Touch on a fake touchscreen
