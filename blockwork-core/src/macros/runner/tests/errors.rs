@@ -499,3 +499,28 @@ fn canvas_marks_show_a_strand_the_debugger_holds() {
     assert_eq!(paused.running_ids, [held_id]);
     assert_eq!(marks(), Default::default(), "the strand ran on and ended");
 }
+
+#[test]
+fn waited_sound_remains_outside_run_within() {
+    let play = InstructionKind::PlaySound {
+        path: Value::text(""),
+        wait: true,
+    };
+    assert!(!supports_deadline(&play));
+    let vars = empty_vars();
+    run_instructions(
+        vec![Instruction::new(InstructionKind::TryCatch {
+            body: vec![Instruction::new(play)].into(),
+            catch_body: vec![set("caught", Value::number(1.0))].into(),
+        })]
+        .into(),
+        noop_emulator(),
+        None,
+        1.0,
+        vars.clone(),
+    );
+    assert_eq!(
+        vars.lock().unwrap().get("caught"),
+        Some(&Evaluated::Number(1.0))
+    );
+}

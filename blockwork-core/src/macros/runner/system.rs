@@ -320,9 +320,20 @@ pub(super) fn run_system_block(
             let done = ctx
                 .resolve(path, depth)
                 .and_then(|v| v.eval_text())
-                .and_then(|p| crate::sound::play(&p, *wait));
-            if let Err(e) = done {
-                soft_fail(ctx, &ins.id, "Play sound", e)?;
+                .and_then(|p| {
+                    crate::sound::play_for_run(&p, *wait, || {
+                        ctx.stop_flag.as_ref().is_some_and(stop_requested)
+                    })
+                });
+            match done {
+                Ok(crate::sound::Playback::Complete) => {}
+                Ok(crate::sound::Playback::Cancelled) => {
+                    // Keep this strand stopped even if a shared run flag is reset.
+                    if let Some(flag) = &ctx.stop_flag {
+                        flag.stop(StopScope::ThisStrand);
+                    }
+                }
+                Err(e) => soft_fail(ctx, &ins.id, "Play sound", e)?,
             }
         }
         InstructionKind::Power { action } => {

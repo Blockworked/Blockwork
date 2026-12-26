@@ -68,6 +68,7 @@ section below as the GitHub release notes, followed by the downloads table.
 - The "key held?" reporter records its key or combo with a click, like the Key block, instead of a text field.
 
 ### Fixed
+- On Linux outside Flatpak, stopping a macro also interrupts the sound it is waiting for. Sounds started without waiting can still finish.
 - On KDE Wayland, the background input plugin now lets Zed and other GPUI apps receive keyboard and mouse input, copy and paste, move by the title bar, and resize from window edges. Update the plugin in Settings > Access, then log out and back in.
 - F13-F24 work everywhere keys are picked up: on Windows the global key hook now reports them by name instead of as unknown keys, so hotkeys, triggers and recordings can use them, and the Copilot key (Shift+Meta+F23) is taken properly - including when it is pressed into a key field while a capture is running.
 - Observe window waits for a detector that is running late, up to its time limit, instead of failing over and over in a fast loop.

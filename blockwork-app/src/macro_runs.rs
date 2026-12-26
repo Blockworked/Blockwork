@@ -238,3 +238,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod waited_sound;

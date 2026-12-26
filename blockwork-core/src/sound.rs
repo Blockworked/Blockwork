@@ -3,6 +3,9 @@
 
 use blockwork_model::macros::MuteMode;
 
+#[cfg(target_os = "linux")]
+mod waited;
+
 /// The output volume, from 0 to 100.
 pub fn volume() -> Result<f64, String> {
     imp::volume().map(|v| (v * 100.0).round())
@@ -29,8 +32,7 @@ pub fn set_muted(mode: MuteMode) -> Result<(), String> {
     imp::set_muted(mute)
 }
 
-/// Plays a sound file; with `wait`, returns once it has ended.
-pub fn play(path: &str, wait: bool) -> Result<(), String> {
+fn sound_file(path: &str) -> Result<std::path::PathBuf, String> {
     let full = crate::files::expand(path);
     if path.trim().is_empty() {
         return Err("no sound file given".into());
@@ -38,6 +40,32 @@ pub fn play(path: &str, wait: bool) -> Result<(), String> {
     if !full.is_file() {
         return Err(format!("{} isn't a file", full.display()));
     }
+    Ok(full)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Playback {
+    Complete,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Cancelled,
+}
+
+pub(crate) fn play_for_run(
+    path: &str,
+    wait: bool,
+    _stopped: impl Fn() -> bool,
+) -> Result<Playback, String> {
+    // A Flatpak client doesn't own the host player.
+    #[cfg(target_os = "linux")]
+    if wait && !crate::flatpak::is_flatpak() {
+        return waited::play(&sound_file(path)?, _stopped);
+    }
+    play(path, wait).map(|()| Playback::Complete)
+}
+
+/// Plays a sound file. With `wait`, return once it has ended.
+pub fn play(path: &str, wait: bool) -> Result<(), String> {
+    let full = sound_file(path)?;
     if wait {
         return imp::play(&full);
     }
@@ -130,16 +158,23 @@ mod imp {
             .ok_or_else(no_mixer)
     }
 
+    pub(super) const PLAYERS: [&str; 3] = ["pw-play", "paplay", "aplay"];
+    pub(super) const NO_PLAYER: &str = "no sound player found (needs pw-play, paplay or aplay)";
+
+    pub(super) fn command(player: &str, path: &str) -> std::process::Command {
+        let mut command = crate::flatpak::host_command(player);
+        command
+            .arg(path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        command
+    }
+
     pub fn play(path: &Path) -> Result<(), String> {
         let path = path.to_string_lossy();
-        for player in ["pw-play", "paplay", "aplay"] {
-            if let Ok(status) = crate::flatpak::host_command(player)
-                .arg(path.as_ref())
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
-            {
+        for player in PLAYERS {
+            if let Ok(status) = command(player, &path).status() {
                 return if status.success() {
                     Ok(())
                 } else {
@@ -147,7 +182,7 @@ mod imp {
                 };
             }
         }
-        Err("no sound player found (needs pw-play, paplay or aplay)".into())
+        Err(NO_PLAYER.into())
     }
 }
 
