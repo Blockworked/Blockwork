@@ -1369,10 +1369,9 @@ impl Shell {
         } else {
             let mut list = div()
                 .id("trainer-examples")
-                .track_scroll(&page.examples_scroll)
+                .tracked_list_scroll(window, cx, 1., Some(page.examples_scroll.clone()))
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
                 .flex()
                 .flex_col()
                 .gap(px(2.0));

@@ -2,6 +2,7 @@
 use std::rc::Rc;
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_view::{snap::Step, value_drag::InstructionAt};
 use blockwork_client::daemon::Reply;
 use gpui::{Context, Div, PathPromptOptions, Window, div, prelude::*, px};
@@ -291,7 +292,7 @@ impl Shell {
                     div()
                         .id("image-error")
                         .min_h_0()
-                        .overflow_y_scroll()
+                        .list_scroll_y(window, cx)
                         .text_color(self.kit.c("danger"))
                         .text_size(px(12.))
                         .whitespace_normal()

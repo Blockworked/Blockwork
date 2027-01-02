@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use accesskit::ActionData;
 use blockstitch_gpui::controls::{Bare, ControlEvent, Kit, StitchControl};
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_gpui::progress::{Look, StitchProgress};
 use blockstitch_view::controls::{Button, Check, Combo, Control, Field};
 use blockstitch_view::measure::TextMeasure;
@@ -431,13 +432,13 @@ impl FormView {
                 }),
             )
             .child({
-                let area = div().id("form-scroll").overflow_y_scroll().child(grid);
+                let area = div().id("form-scroll").child(grid);
                 at(
                     20.0,
                     20.0,
                     inner_w,
                     avail,
-                    self.scrolled("form".into(), area, inner_w, avail, cx),
+                    self.scrolled("form".into(), area, inner_w, avail, window, cx),
                 )
             });
         if footer_h > 0.0 {
@@ -516,6 +517,7 @@ impl FormView {
         area: Stateful<Div>,
         w: f64,
         h: f64,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let handle = self.scrolls.entry(key.clone()).or_default().clone();
@@ -537,7 +539,10 @@ impl FormView {
                 }
                 cx.notify();
             }))
-            .child(area.size_full().track_scroll(&handle));
+            .child(
+                area.size_full()
+                    .tracked_list_scroll(window, cx, 1., Some(handle.clone())),
+            );
         if max > 0.5 && h > 24.0 && (over || pressed) {
             let (top, size) = thumb(h, max, offset);
             let grab = handle.clone();
@@ -938,9 +943,8 @@ impl FormView {
                 let body = self.grid(&kids, 1, w, None, h, enabled, window, cx);
                 let area = div()
                     .id(gpui::SharedString::from(format!("scroll-{k}")))
-                    .overflow_y_scroll()
                     .child(body);
-                self.scrolled(format!("scroll-{k}"), area, w, h, cx)
+                self.scrolled(format!("scroll-{k}"), area, w, h, window, cx)
                     .into_any_element()
             }
             "tabs" => self.tabs(node, path, w, h, enabled, window, cx),
@@ -1117,13 +1121,13 @@ impl FormView {
             }
             "table" => {
                 let rows = model::value_rows(&value);
-                self.table(node, &k, rows, false, w, ch, cx)
+                self.table(node, &k, rows, false, w, ch, window, cx)
             }
             "table-input" => {
                 let rows = model::table_rows(&self.form.text(node, "data"));
-                self.table(node, &k, rows, enabled, w, ch, cx)
+                self.table(node, &k, rows, enabled, w, ch, window, cx)
             }
-            "list" => self.list(node, &k, enabled, w, ch, cx),
+            "list" => self.list(node, &k, enabled, w, ch, window, cx),
             "chart" => chart(&kit, &model::chart_numbers(&value), ch),
             "file" | "folder" => {
                 let (bw, bh) = m.button("Browse\u{2026}", "");
@@ -1220,6 +1224,7 @@ impl FormView {
         selectable: bool,
         w: f64,
         h: f64,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let kit = self.kit.clone();
@@ -1296,7 +1301,6 @@ impl FormView {
         let list_h = (h - lh - 4.0).max(0.0);
         let mut list = div()
             .id(gpui::SharedString::from(format!("table-{k}")))
-            .overflow_y_scroll()
             .flex()
             .flex_col();
         for (index, row) in body.iter().enumerate() {
@@ -1330,7 +1334,7 @@ impl FormView {
             .flex_col()
             .gap(px(4.0))
             .child(head)
-            .child(self.scrolled(format!("table-{k}"), list, w, list_h, cx))
+            .child(self.scrolled(format!("table-{k}"), list, w, list_h, window, cx))
             .into_any_element()
     }
 
@@ -1341,6 +1345,7 @@ impl FormView {
         enabled: bool,
         w: f64,
         h: f64,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let kit = self.kit.clone();
@@ -1348,7 +1353,6 @@ impl FormView {
         let current = model::text_of(&self.form.value(node));
         let mut list = div()
             .id(gpui::SharedString::from(format!("list-{k}")))
-            .overflow_y_scroll()
             .flex()
             .flex_col();
         for (index, item) in items.into_iter().enumerate() {
@@ -1404,7 +1408,7 @@ impl FormView {
                     ),
             );
         }
-        self.scrolled(format!("list-{k}"), list, w, h, cx)
+        self.scrolled(format!("list-{k}"), list, w, h, window, cx)
             .into_any_element()
     }
 

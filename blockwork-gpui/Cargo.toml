@@ -11,9 +11,9 @@ accesskit = "0.24.1"
 blockwork-client = { path = "../blockwork-client" }
 # Same blockstitch commit as the Qt app's crates.
 # Move all three (and the root accesskit patch) together.
-blockstitch-gpui = { git = "https://github.com/Blockworked/blockstitch", rev = "978b263a8ec981a2ce75d4f81baf0f0801087cc5" }
-blockstitch-view = { git = "https://github.com/Blockworked/blockstitch", rev = "978b263a8ec981a2ce75d4f81baf0f0801087cc5" }
-blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "978b263a8ec981a2ce75d4f81baf0f0801087cc5" }
+blockstitch-gpui = { git = "https://github.com/Blockworked/blockstitch", rev = "d959fd9133c3e0f8372516884c38ffea753bfac4" }
+blockstitch-view = { git = "https://github.com/Blockworked/blockstitch", rev = "d959fd9133c3e0f8372516884c38ffea753bfac4" }
+blockstitch-core = { git = "https://github.com/Blockworked/blockstitch", rev = "d959fd9133c3e0f8372516884c38ffea753bfac4" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9" }
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9", features = ["wayland", "x11"] }

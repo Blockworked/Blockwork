@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_view::{
     controls::Control, popups::MenuItem, rows::Registry, snap::Step, value_drag::InstructionAt,
 };
@@ -1290,7 +1291,7 @@ impl Shell {
         let outline = self.designer_outline(ui, row_h, window, cx);
         // Outline 250 and properties 225, 14 apart: the preview takes the rest.
         let preview_w = (ui.width - 250.0 - 225.0 - 28.0).max(180.0);
-        let preview = self.designer_preview(preview_w, row_h, cx);
+        let preview = self.designer_preview(preview_w, row_h, window, cx);
         let inspector = self.designer_inspector(ui, window, cx);
         let mut cancel = button(t("Cancel"), "");
         cancel.enabled = !saving;
@@ -1614,8 +1615,7 @@ impl Shell {
                     .border_1()
                     .border_color(kit.c("borderSoft"))
                     .bg(kit.c("field"))
-                    .overflow_y_scroll()
-                    .track_scroll(&tree_scroll)
+                    .tracked_list_scroll(window, cx, 1., Some(tree_scroll))
                     .child(tree),
             );
         if let Some(moving) = picker {
@@ -1695,8 +1695,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(2.0))
-            .overflow_y_scroll()
-            .track_scroll(&scroll);
+            .tracked_list_scroll(window, cx, 1., Some(scroll));
         let mut last_group = None;
         for (i, (name, icon, group, depth)) in rows.iter().enumerate() {
             // Keep a single scroll target per choice, including its group heading.
@@ -1788,7 +1787,13 @@ impl Shell {
     }
 
     /// The preview: the real form renderer in preview mode, under the title.
-    fn designer_preview(&mut self, width: f64, height: f64, cx: &mut Context<Self>) -> AnyElement {
+    fn designer_preview(
+        &mut self,
+        width: f64,
+        height: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let kit = self.kit.clone();
         let d = self.pages.designer.as_ref().unwrap();
         let nodes = preview(&d.draft["body"], &self.record["lists"]);
@@ -1847,7 +1852,7 @@ impl Shell {
             .border_1()
             .border_color(kit.c("borderSoft"))
             .bg(kit.c("panel"))
-            .overflow_y_scroll()
+            .list_scroll_y(window, cx)
             .child(
                 div()
                     .flex()
@@ -2214,7 +2219,7 @@ impl Shell {
             .id("designer-inspector")
             .w(px(width as f32))
             .flex_none()
-            .overflow_y_scroll()
+            .list_scroll_y(window, cx)
             .child(column)
             .into_any_element()
     }

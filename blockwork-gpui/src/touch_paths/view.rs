@@ -1,5 +1,6 @@
 use super::{Editor, Kind, MAX_CONTACTS, MAX_FRAMES, Shell, TouchContact, tr};
 use crate::widgets::{Widget, button};
+use blockstitch_gpui::list_scroll::{ListScroll, vertical_list};
 use gpui::{
     AnyElement, Bounds, Context, Div, PathBuilder, Role, Window, canvas, div, fill, point,
     prelude::*, px, rgb, size, uniform_list,
@@ -113,6 +114,7 @@ impl Shell {
         &self,
         editor: &Editor,
         width: f32,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let list = uniform_list(
@@ -164,9 +166,8 @@ impl Shell {
                     })
                     .collect()
             }),
-        )
-        .track_scroll(&editor.list.0)
-        .size_full();
+        );
+        let list = vertical_list(list, &editor.list.0, window, cx).size_full();
         div()
             .w(px(width))
             .h_full()
@@ -279,7 +280,6 @@ impl Shell {
             .id(("touch-contacts", editor.selected))
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap_1();
@@ -326,8 +326,8 @@ impl Shell {
             ));
             fingers = fingers.child(line);
         }
-        details = details.child(fingers);
-        let list = self.touch_list(&editor, list_width as f32, cx);
+        details = details.child(fingers.list_scroll_y(window, cx));
+        let list = self.touch_list(&editor, list_width as f32, window, cx);
         let h = if f32::from(window.viewport_size().height) < 570. {
             72.
         } else {
@@ -395,7 +395,7 @@ impl Shell {
                     .id("touch-error")
                     .max_h(px(56.))
                     .flex_none()
-                    .overflow_y_scroll()
+                    .list_scroll_y(window, cx)
                     .text_color(kit.c("danger"))
                     .whitespace_normal()
                     .child(error),

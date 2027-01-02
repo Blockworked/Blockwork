@@ -6,6 +6,7 @@ use crate::{
     widgets::{Widget, button},
 };
 use blockstitch_gpui::controls::ControlEvent;
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockwork_client::i18n::translate;
 use gpui::{Context, Div, Window, div, prelude::*, px, uniform_list};
 use serde_json::{Value, json};
@@ -475,7 +476,7 @@ impl Shell {
                     .id("review-recording-options")
                     .w_full()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .list_scroll_y(window, cx)
                     .child(controls),
             )
             .child(

@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_gpui::progress::StitchProgress;
 use blockstitch_gpui::{
     controls::{ControlEvent, EditAction},
@@ -1110,7 +1111,7 @@ impl Shell {
             .id("trainer-training")
             .w_full()
             .h(px((content_height - TRAIN_FOOTER) as f32))
-            .overflow_y_scroll()
+            .list_scroll_y(window, cx)
             .flex()
             .flex_col()
             .gap(px(12.0));
@@ -1291,11 +1292,15 @@ impl Shell {
             column = column.child(
                 div()
                     .id("trainer-training-log")
-                    .track_scroll(&self.trainer.as_ref().unwrap().log_scroll)
+                    .tracked_list_scroll(
+                        window,
+                        cx,
+                        1.,
+                        Some(self.trainer.as_ref().unwrap().log_scroll.clone()),
+                    )
                     .h(px(118.0))
                     .flex_none()
                     .p(px(6.0))
-                    .overflow_y_scroll()
                     .rounded(px(6.0))
                     .bg(kit.c("field"))
                     .border_1()

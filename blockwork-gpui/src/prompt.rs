@@ -9,6 +9,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use blockstitch_gpui::controls::{ControlEvent, Kit};
+use blockstitch_gpui::list_scroll::ListScroll;
 use blockstitch_gpui::load_fonts;
 use blockstitch_view::controls::{Control, Field};
 use gpui::{
@@ -649,7 +650,13 @@ impl PromptView {
         }
     }
 
-    fn rows(&mut self, menu: bool, w: f64, cx: &mut Context<Self>) -> AnyElement {
+    fn rows(
+        &mut self,
+        menu: bool,
+        w: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let kit = self.kit.clone();
         let row_h = if menu { 30.0 } else { 34.0 };
         let mut list = div()
@@ -657,7 +664,7 @@ impl PromptView {
             .role(if menu { Role::Menu } else { Role::ListBox })
             .w(px(w as f32))
             .size_full()
-            .overflow_y_scroll()
+            .list_scroll_y(window, cx)
             .flex()
             .flex_col();
         for (i, option) in self.request.options.clone().into_iter().enumerate() {
@@ -823,7 +830,7 @@ impl PromptView {
                         .child(button)
                         .into_any_element()
                 }
-                "choices" => self.rows(false, 400.0, cx),
+                "choices" => self.rows(false, 400.0, window, cx),
                 _ => {
                     let mut row = div().flex().justify_end().gap(px(8.0));
                     for (label, answer, primary) in buttons(&request) {
@@ -875,7 +882,7 @@ impl Render for PromptView {
                     div()
                         .absolute()
                         .inset(px(3.0))
-                        .child(self.rows(true, 252.0, cx))
+                        .child(self.rows(true, 252.0, window, cx))
                         .into_any_element()
                 };
                 div()
